@@ -83,7 +83,6 @@ class RolePermissionsTableSeeder extends Seeder
             Permission::VIEW_PERSON_BSN_DATA,
             Permission::MAKE_DIRECT_PAYMENTS,
             Permission::MANAGE_REIMBURSEMENTS,
-            Permission::MANAGE_EMPLOYEES,
             Permission::VIEW_FINANCES,
             Permission::VIEW_IMPLEMENTATIONS,
         ],
