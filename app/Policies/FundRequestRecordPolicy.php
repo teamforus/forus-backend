@@ -168,7 +168,7 @@ class FundRequestRecordPolicy
     ): bool {
         return
             $fundRequest->fund_id === $fund->id &&
-            (!$fundRequestRecord || ($fundRequestRecord->fund_request_id !== $fundRequest->id));
+            (!$fundRequestRecord || ($fundRequestRecord->fund_request_id === $fundRequest->id));
     }
 
     /**
