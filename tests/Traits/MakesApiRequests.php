@@ -1724,6 +1724,156 @@ trait MakesApiRequests
     }
 
     /**
+     * @param array $headers
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassesRequest(array $headers, array $filters = []): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/voucher-passes?' . http_build_query($filters), $headers);
+    }
+
+    /**
+     * @param Identity $identity
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppPassesRequest(Identity $identity, array $filters = []): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.requester.v1.voucher-passes.index', $filters),
+            $this->makeRequesterAppHeaders($identity),
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppPassRequest(VoucherPass $pass, Identity $identity): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.requester.v1.voucher-passes.show', $pass),
+            $this->makeRequesterAppHeaders($identity),
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param Identity $identity
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppPassVouchersRequest(
+        VoucherPass $pass,
+        Identity $identity,
+        array $filters = [],
+    ): TestResponse {
+        return $this->getJson(
+            route('mobile.requester.v1.voucher-passes.vouchers', ['voucherPass' => $pass, ...$filters]),
+            $this->makeRequesterAppHeaders($identity),
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param Identity $identity
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppPassTransactionsRequest(
+        VoucherPass $pass,
+        Identity $identity,
+        array $filters = [],
+    ): TestResponse {
+        return $this->getJson(
+            route('mobile.requester.v1.voucher-passes.transactions', ['voucherPass' => $pass, ...$filters]),
+            $this->makeRequesterAppHeaders($identity),
+        );
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppVoucherRequest(Voucher $voucher, Identity $identity): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.requester.v1.vouchers.show', $voucher->number),
+            $this->makeRequesterAppHeaders($identity),
+        );
+    }
+
+    /**
+     * @param Identity $identity
+     * @return array
+     */
+    protected function makeRequesterAppHeaders(Identity $identity): array
+    {
+        return $this->makeApiHeaders($identity, [
+            'Client-Type' => Implementation::ME_APP_REQUESTER_ANDROID,
+            'Client-Key' => Implementation::KEY_GENERAL,
+            'Client-Version' => '1',
+        ]);
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassRequest(VoucherPass $pass, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/voucher-passes/$pass->id", $headers);
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassVouchersRequest(
+        VoucherPass $pass,
+        array $headers,
+        array $filters = [],
+    ): TestResponse {
+        return $this->getJson(
+            "/api/v1/platform/voucher-passes/$pass->id/vouchers?" . http_build_query($filters),
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassTransactionsRequest(
+        VoucherPass $pass,
+        array $headers,
+        array $filters = [],
+    ): TestResponse {
+        return $this->getJson(
+            "/api/v1/platform/voucher-passes/$pass->id/transactions?" . http_build_query($filters),
+            $headers,
+        );
+    }
+
+    /**
+     * @param array $headers
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetWebshopVouchersRequest(array $headers, array $filters = []): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/vouchers?' . http_build_query($filters), $headers);
+    }
+
+    /**
      * @param Organization $organization
      * @param Fund $fund
      * @param Identity $identity

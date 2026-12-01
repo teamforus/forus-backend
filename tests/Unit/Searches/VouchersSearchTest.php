@@ -22,6 +22,35 @@ class VouchersSearchTest extends SearchTestCase
     /**
      * @return void
      */
+    public function testOrdersBudgetAndProductVouchersByDisplayedAmount(): void
+    {
+        $fund = $this->makeTestFund($this->makeTestOrganization($this->makeIdentity()));
+        $owner = $this->makeIdentity();
+
+        $partlySpentVoucher = $this->makeTestVoucher($fund, $owner, amount: 100);
+        $partlySpentVoucher->makeTransaction(['amount' => 80]);
+        $unspentVoucher = $this->makeTestVoucher($fund, $owner, amount: 40);
+
+        $product = $this->makeTestProduct($fund->organization, price: 30);
+        $productVoucher = $this->makeTestProductVoucher($fund, $owner, productId: $product->id, price: 30);
+
+        $voucherIdsByAmountAscending = [$partlySpentVoucher->id, $productVoucher->id, $unspentVoucher->id];
+
+        $orders = ['asc' => $voucherIdsByAmountAscending, 'desc' => array_reverse($voucherIdsByAmountAscending)];
+
+        foreach ($orders as $direction => $expectedVoucherIds) {
+            $search = new VouchersSearch(
+                ['order_by' => 'amount', 'order_dir' => $direction],
+                Voucher::whereKey($expectedVoucherIds),
+            );
+
+            $this->assertSame($expectedVoucherIds, $search->query()->pluck('id')->all());
+        }
+    }
+
+    /**
+     * @return void
+     */
     public function testQueryBuilds(): void
     {
         $search = new VouchersSearch([], Voucher::query());

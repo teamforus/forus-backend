@@ -16,6 +16,122 @@ trait MakesTestVoucherPasses
     use MakesTestRequesterImports;
 
     /**
+     * @throws Throwable
+     * @return array
+     */
+    protected function makePassOwnerProfileFixture(): array
+    {
+        $fixture = $this->makeRequesterPassFixture();
+        ['organization' => $issuingOrganization, 'target' => $target, 'owner' => $owner] = $fixture;
+
+        $otherOrganization = $this->makeTestOrganization($this->makeIdentity());
+        $otherOrganization->findOrMakeProfile($owner)->updateRecords(['given_name' => 'Elsewhere']);
+        $issuingOrganization->findOrMakeProfile($target)->updateRecords(['given_name' => 'Recipient']);
+
+        $ownerProfile = $issuingOrganization->findOrMakeProfile($owner);
+        $ownerProfile->updateRecords(['given_name' => 'Old']);
+
+        $ownerProfile->updateRecords([
+            'given_name' => 'Ada',
+            'family_name_prefix' => 'van',
+            'family_name' => 'Dijk',
+            'birth_date' => '1990-05-12',
+            'municipality_code' => '0363',
+        ]);
+
+        $passWithoutOwnerProfile = $this->makeTestVoucherPass(
+            $this->makeTestOrganization($this->makeIdentity()),
+            $owner,
+            $target,
+        );
+
+        return [...$fixture, 'passWithoutOwnerProfile' => $passWithoutOwnerProfile];
+    }
+
+    /**
+     * @throws Throwable
+     * @return array
+     */
+    protected function makePassLabelFixture(): array
+    {
+        $fixture = $this->makeRequesterPassFixture();
+        [
+            'organization' => $org,
+            'target' => $target,
+            'owner' => $owner,
+            'type' => $type,
+            'fund' => $fund,
+        ] = $fixture;
+
+        $passWithTypeLabel = $this->makeTestVoucherPass($org, $owner, $target, ['print_label' => '']);
+        $passWithTypeLabel->types()->attach($type);
+
+        $unlabeledPass = $this->makeTestVoucherPass($org, $owner, $target, ['print_label' => '']);
+        $unlabeledPass->explicit_funds()->attach($fund);
+
+        return [...$fixture, 'passWithTypeLabel' => $passWithTypeLabel, 'unlabeledPass' => $unlabeledPass];
+    }
+
+    /**
+     * @throws Throwable
+     * @return array{targetOwnPass: VoucherPass, sharedPass: VoucherPass, target: Identity, fund: Fund}
+     */
+    protected function makeOwnedAndSharedPassesFixture(): array
+    {
+        [
+            'organization' => $organization,
+            'fund' => $fund,
+            'owner' => $owner,
+            'target' => $target,
+            'type' => $type,
+        ] = $this->makeVoucherPassFixture();
+
+        $sharedPass = $this->makeTestVoucherPass($organization, $owner, $target);
+        $targetOwnPass = $this->makeTestVoucherPass($organization, $target, $target);
+        $unrelatedIdentity = $this->makeIdentity();
+        $unrelatedPass = $this->makeTestVoucherPass($organization, $unrelatedIdentity, $unrelatedIdentity);
+
+        foreach ([$sharedPass, $targetOwnPass, $unrelatedPass] as $pass) {
+            $pass->types()->attach($type);
+        }
+
+        return compact('targetOwnPass', 'sharedPass', 'target', 'fund');
+    }
+
+    /**
+     * @throws Throwable
+     * @return array{
+     *     organization: Organization, fund: Fund, type: VoucherPassType, owner: Identity, target: Identity,
+     *     sharedPass: VoucherPass, targetHeaders: array,
+     * }
+     */
+    protected function makeSharedVoucherPassFixture(): array
+    {
+        $fixture = $this->makeRequesterPassFixture();
+
+        return [
+            ...$fixture,
+            'targetHeaders' => $this->makeWebshopHeaders($fixture['target'], $fixture['fund']),
+        ];
+    }
+
+    /**
+     * @throws Throwable
+     * @return array{
+     *     organization: Organization, fund: Fund, type: VoucherPassType, owner: Identity, target: Identity,
+     *     sharedPass: VoucherPass,
+     * }
+     */
+    protected function makeRequesterPassFixture(): array
+    {
+        $fixture = $this->makeVoucherPassFixture();
+        $sharedPass = $this->makeTestVoucherPass($fixture['organization'], $fixture['owner'], $fixture['target']);
+        $sharedPass->types()->attach($fixture['type']);
+
+        return [...$fixture, 'sharedPass' => $sharedPass];
+    }
+
+    /**
      * @param Organization $organization
      * @param Identity $owner
      * @param Identity $target

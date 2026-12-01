@@ -24,7 +24,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 use Random\RandomException;
 use Tests\TestCase;
 use Tests\TestCases\VoucherTestCases;
@@ -59,6 +58,63 @@ class VoucherTest extends TestCase
      * @var string
      */
     protected string $apiBaseUrl = '/api/v1/platform';
+
+    /**
+     * @return void
+     */
+    public function testWebshopVoucherDetailHistoryShowsRequesterDebits(): void
+    {
+        $owner = $this->makeIdentity();
+        $fund = $this->makeTestFund($this->makeTestOrganization($this->makeIdentity()));
+        $voucher = $this->makeTestVoucher($fund, $owner);
+
+        $partialDebit = $voucher->makeTransaction(['amount' => 100, 'amount_voucher' => 70]);
+        $fallbackDebit = $voucher->makeTransaction(['amount' => 20]);
+        $zeroDebit = $voucher->makeTransaction(['amount' => 30, 'amount_voucher' => 0]);
+
+        $transactionsById = $this
+            ->apiGetVoucherRequest($owner, $voucher)
+            ->assertOk()
+            ->collect('data.transactions')
+            ->keyBy('id');
+
+        /**
+         * @var VoucherTransaction $transaction
+         * @var bool $expectedAmount
+         */
+        foreach ([[$partialDebit, 70], [$fallbackDebit, 20], [$zeroDebit, 0]] as [$transaction, $expectedAmount]) {
+            $this->assertSame(currency_format($expectedAmount), $transactionsById[$transaction->id]['amount']);
+            $this->assertSame(
+                currency_format_locale($expectedAmount),
+                $transactionsById[$transaction->id]['amount_locale'],
+            );
+        }
+    }
+
+    /**
+     * @return void
+     */
+    public function testWebshopListsOnlyOwnVouchersInSelectedFunds(): void
+    {
+        $owner = $this->makeIdentity();
+        $org = $this->makeTestOrganization($this->makeIdentity());
+        $firstFund = $this->makeTestFund($org);
+        $secondFund = $this->makeTestFund($org);
+
+        $firstFundVoucher = $this->makeTestVoucher($firstFund, $owner);
+        $secondFundVoucher = $this->makeTestVoucher($secondFund, $owner);
+
+        $this->makeTestVoucher($this->makeTestFund($org), $owner);
+        $this->makeTestVoucher($firstFund, $this->makeIdentity());
+
+        $headers = $this->makeWebshopHeaders($owner, $firstFund);
+        $response = $this->apiGetWebshopVouchersRequest($headers, ['fund_ids' => [$firstFund->id, $secondFund->id]]);
+
+        $this->assertEqualsCanonicalizing(
+            [$firstFundVoucher->id, $secondFundVoucher->id],
+            $response->assertOk()->collect('data')->pluck('id')->all(),
+        );
+    }
 
     /**
      * @throws Throwable
@@ -532,7 +588,7 @@ class VoucherTest extends TestCase
                 }
             } else {
                 $params[$assign_by] = match ($assign_by) {
-                    'bsn' => (string) $this->randomFakeBsn(),
+                    'bsn' => $this->randomFakeBsn(),
                     'email' => $this->makeUniqueEmail(),
                 };
             }

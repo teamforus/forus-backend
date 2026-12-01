@@ -58,6 +58,43 @@ class FundProviderProductsTest extends TestCase
     /**
      * @return void
      */
+    public function testWebshopVoucherPickerUsesMinimumBalanceForExternallyPaidProduct(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $fund = $fundProvider->fund;
+        $provider = $fundProvider->organization;
+
+        $fund->forceFill(['external_payment_min_voucher_balance' => 5])->save();
+        $fund->fund_config->forceFill(['allow_reservations' => true])->save();
+        $provider->forceFill(['reservations_enabled' => true])->save();
+
+        $productData = ['price' => 100, 'reservation_enabled' => true];
+        $product = $this->apiMakeProduct($provider, $productData, $provider->identity);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted', enable: [[
+            ...$this->productData($product->id, 'budget'),
+            'payment_source' => 'external',
+        ]]);
+
+        foreach ([[5, true], [4.99, false]] as [$balance, $expectedReservable]) {
+            $voucher = $this->setupVoucher($fundProvider, $balance);
+            $headers = $this->makeWebshopHeaders($voucher->identity, $fund);
+
+            $this
+                ->apiGetWebshopVouchersRequest($headers, [
+                    'product_id' => $product->id,
+                    'type' => 'regular',
+                    'state' => 'active',
+                ])
+                ->assertOk()
+                ->assertJsonPath('data.0.id', $voucher->id)
+                ->assertJsonPath('data.0.query_product.reservable', $expectedReservable);
+        }
+    }
+
+    /**
+     * @return void
+     */
     public function testProviderProductVisibilityOnWebshop(): void
     {
         $fundProvider = $this->setupFundProvider();
