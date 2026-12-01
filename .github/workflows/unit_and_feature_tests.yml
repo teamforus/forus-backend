@@ -73,7 +73,7 @@ jobs:
             start=\$(( (shard - 1) * shard_size )); \
             subset=( \"\${files[@]:start:shard_size}\" ); \
             if [ \${#subset[@]} -gt 0 ]; then \
-              ./vendor/bin/phpunit $DEBUG_FLAG \"\${subset[@]}\"; \
+              php -d memory_limit=512M ./vendor/bin/phpunit $DEBUG_FLAG \"\${subset[@]}\"; \
             else \
               echo \"No tests for shard \$shard\"; \
             fi"

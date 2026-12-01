@@ -952,6 +952,16 @@ trait MakesApiRequests
     }
 
     /**
+     * @param array $filters
+     * @param array $headers
+     * @return TestResponse
+     */
+    public function apiGetWebshopFundsRequest(array $filters = [], array $headers = []): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/funds?' . http_build_query($filters), $headers);
+    }
+
+    /**
      * @param Fund $fund
      * @param Identity $identity
      * @return TestResponse
