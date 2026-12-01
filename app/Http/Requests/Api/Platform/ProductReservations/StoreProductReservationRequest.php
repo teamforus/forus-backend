@@ -44,15 +44,25 @@ class StoreProductReservationRequest extends BaseProductReservationFieldRequest
      */
     public function baseRules(?Product $product): array
     {
+        $voucherId = $this->recordId('voucher_id');
+
         return [
             'voucher_id' => [
-                'required',
+                'required', ...$this->idRules('voucher_id'),
                 new IdentityVoucherAddressRule($this->identity(), Voucher::TYPE_BUDGET),
             ],
             'product_id' => [
                 'required',
+                ...$this->idRules('product_id'),
                 'exists:products,id',
-                new ProductIdToReservationRule($this->input('voucher_id'), true, true),
+                ...$voucherId !== null ? [
+                    new ProductIdToReservationRule(
+                        $voucherId,
+                        throttle: true,
+                        allowExtraPayment: true,
+                        allowExternalPayment: $this->isWebshop(),
+                    ),
+                ] : [],
             ],
             ...$this->fieldsRules($product),
             ...$this->customFieldRules($product),
@@ -95,7 +105,7 @@ class StoreProductReservationRequest extends BaseProductReservationFieldRequest
      */
     public function attributes(): array
     {
-        $fields = Product::find($this->input('product_id'))?->getAvailableReservationFieldsForRequester();
+        $fields = $this->getProduct()?->getAvailableReservationFieldsForRequester();
 
         return [
             ...parent::attributes(),
@@ -125,7 +135,18 @@ class StoreProductReservationRequest extends BaseProductReservationFieldRequest
      */
     protected function getProduct(): ?Product
     {
-        return Product::find($this->input('product_id'));
+        $productId = $this->recordId('product_id');
+
+        return $productId === null ? null : Product::find($productId);
+    }
+
+    /**
+     * @param string $key
+     * @return array
+     */
+    protected function idRules(string $key): array
+    {
+        return ['bail', is_string($this->input($key)) ? 'integer' : 'integer:strict', 'min:1'];
     }
 
     /**
@@ -154,6 +175,21 @@ class StoreProductReservationRequest extends BaseProductReservationFieldRequest
                 ...$birthDateRequested ? ['date_format:Y-m-d', 'before:today'] : [],
             ],
         ];
+    }
+
+    /**
+     * @param string $key
+     * @return int|null
+     */
+    private function recordId(string $key): ?int
+    {
+        $value = $this->input($key);
+
+        $id = is_int($value) || is_string($value)
+            ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+
+        return $id === false ? null : $id;
     }
 
     /**

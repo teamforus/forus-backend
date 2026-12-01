@@ -83,6 +83,8 @@ $regularFund = [
     'logo' => null,
     'limit' => null,
     'user_price' => $regularPrice,
+    'payment_source' => 'voucher',
+    'external_payment_required' => false,
     'feature_scanning_enabled' => true,
     'feature_reservations_enabled' => false,
     'feature_reservation_extra_payments_enabled' => false,
@@ -97,6 +99,22 @@ $subsidizedFund = [
     'id' => 2,
     'name' => 'Bike Subsidy Fund',
     'user_price' => $subsidizedPrice,
+];
+
+$externalBudgetFund = [
+    ...$regularFund,
+    'payment_source' => 'external',
+    'external_payment_required' => true,
+    'feature_scanning_enabled' => false,
+    'feature_reservations_enabled' => true,
+];
+
+$externalSubsidizedFund = [
+    ...$subsidizedFund,
+    'payment_source' => 'external',
+    'external_payment_required' => true,
+    'feature_scanning_enabled' => false,
+    'feature_reservations_enabled' => true,
 ];
 
 $regularProduct = [
@@ -116,6 +134,7 @@ $regularProduct = [
     'feature_reservation_extra_payments_enabled' => false,
     'bookmarked' => false,
     'user_price' => $regularPrice,
+    'user_discount' => null,
     'photos' => [
         [
             'sizes' => [
@@ -194,6 +213,7 @@ $childVoucher = [
 
 $budgetVoucher = [
     'id' => 41,
+    'number' => '123456789',
     'expired' => false,
     'deactivated' => false,
     'external' => false,
@@ -220,6 +240,7 @@ $voucherExamples = [
     'Product voucher' => [
         ...$budgetVoucher,
         'id' => $childVoucher['id'],
+        'number' => '123456790',
         'address' => '0x372ca85fc4f1430390eca00cc2ee298d7bdc4712',
         'type' => 'product',
         'amount' => $childVoucher['amount'],
@@ -309,6 +330,19 @@ $productExamples = [
         ...$regularProduct,
         'user_price' => $subsidizedPrice,
         'funds' => [$regularFund, $subsidizedFund],
+    ],
+    'Product paid directly to the provider' => [
+        ...$regularProduct,
+        'feature_scanning_enabled' => false,
+        'feature_reservations_enabled' => true,
+        'funds' => [$externalBudgetFund],
+    ],
+    'Product with a subsidy and direct requester payment' => [
+        ...$regularProduct,
+        'user_price' => $subsidizedPrice,
+        'feature_scanning_enabled' => false,
+        'feature_reservations_enabled' => true,
+        'funds' => [$externalSubsidizedFund],
     ],
 ];
 
@@ -416,6 +450,74 @@ $accessToken = str_repeat('0123456789abcdef0123', 10);
 $inlineResponse = static fn (array $examples, int $status = 200): array => [
     $status => [
         'application/json' => $examples,
+    ],
+];
+
+$pass = [
+    'id' => 12,
+    'state' => 'active',
+    'state_locale' => 'Active',
+    'label' => 'Family pass',
+    'style' => [
+        'background_color' => '#1600B8',
+        'text_color' => '#FFFFFF',
+        'label_background_color' => '#FF5A20',
+        'label_text_color' => '#000000',
+    ],
+    'code' => '0123-4567-89AB-CDEF',
+    'access_type' => 'owned',
+    'owner_name' => 'Alex Example',
+    'owner_birth_date' => '1990-05-12',
+    'owner_birth_date_locale' => '12 mei, 1990',
+    'owner_municipality_code' => '0363',
+    'organization' => ['id' => 8, 'name' => 'Mobility Foundation', 'logo' => null],
+    ...$creationTime,
+];
+
+$passExamples = [
+    'Your pass' => $pass,
+    'Pass shared with you' => [...$pass, 'access_type' => 'shared'],
+    'Deactivated pass' => [...$pass, 'state' => 'deactivated', 'state_locale' => 'Deactivated', 'code' => null],
+];
+
+$passVoucherExamples = [
+    'Budget voucher' => array_diff_key($budgetVoucher, [
+        'address' => true,
+        'offices' => true,
+        'transactions' => true,
+        'product_vouchers' => true,
+    ]),
+];
+
+$passTransaction = [
+    'id' => 84,
+    'address' => '0x1234567890abcdef1234567890abcdef12345678',
+    'organization_id' => 3,
+    'product_id' => null,
+    'state' => 'success',
+    'state_locale' => 'Voltooid',
+    'target' => 'provider',
+    'amount' => '5.00',
+    'amount_locale' => '€ 5,-',
+    'amount_extra_cash' => '0.00',
+    'amount_extra_cash_locale' => '€ 0,-',
+    'organization' => $providerOrganization,
+    'product' => null,
+    'fund' => ['id' => 1, 'name' => 'Mobility Fund'],
+    ...$creationTime,
+    'transfer_at' => null,
+    'transfer_at_locale' => null,
+];
+
+$passTransactionExamples = [
+    'Requester payment' => $passTransaction,
+    'Amount hidden' => [...$passTransaction, 'amount' => null, 'amount_locale' => null],
+    'Paid outside the voucher balance' => [
+        ...$passTransaction,
+        'amount' => '0.00',
+        'amount_locale' => '€ 0,-',
+        'amount_extra_cash' => '10.00',
+        'amount_extra_cash_locale' => '€ 10,-',
     ],
 ];
 
@@ -551,6 +653,8 @@ return [
                     metaByExample: [
                         'Product at regular price' => ['price_max' => '10.99'],
                         'Product with a subsidized price' => ['price_max' => '5.00'],
+                        'Product paid directly to the provider' => ['price_max' => '10.99'],
+                        'Product with a subsidy and direct requester payment' => ['price_max' => '5.00'],
                     ],
                 ),
             ],
@@ -568,6 +672,18 @@ return [
             ],
             'v1.vouchers.index' => [
                 'responses' => $pageResponse($voucherExamples, perPage: 1000),
+            ],
+            'v1.voucher-passes.index' => [
+                'responses' => $pageResponse($passExamples, emptyExample: 'No passes'),
+            ],
+            'v1.voucher-passes.show' => [
+                'responses' => $detailResponse($passExamples),
+            ],
+            'v1.voucher-passes.vouchers' => [
+                'responses' => $pageResponse($passVoucherExamples, emptyExample: 'No vouchers'),
+            ],
+            'v1.voucher-passes.transactions' => [
+                'responses' => $pageResponse($passTransactionExamples, perPage: 10, emptyExample: 'No transactions'),
             ],
             'v1.vouchers.show' => [
                 'responses' => $detailResponse($voucherExamples),
@@ -602,7 +718,10 @@ return [
             ],
             'ProductFundResource' => [
                 'examples' => [
+                    'Product paid from voucher balance' => $regularFund,
                     'Product with a fund subsidy' => $subsidizedFund,
+                    'External payment with a budget approval' => $externalBudgetFund,
+                    'External payment with a subsidy approval' => $externalSubsidizedFund,
                 ],
             ],
             'ProductOfficeResource' => [
@@ -689,6 +808,15 @@ return [
                 'examples' => [
                     'City bike rental voucher' => $childVoucher,
                 ],
+            ],
+            'VoucherPassResource' => [
+                'examples' => $passExamples,
+            ],
+            'VoucherPassVoucherResource' => [
+                'examples' => $passVoucherExamples,
+            ],
+            'VoucherPassTransactionResource' => [
+                'examples' => $passTransactionExamples,
             ],
             'VoucherResource' => [
                 'examples' => $voucherExamples,

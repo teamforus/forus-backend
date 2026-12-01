@@ -2,23 +2,23 @@
 
 namespace App\Services\MeAppApiService\Http\Resources\Requester;
 
-use App\Http\Resources\BaseJsonResource;
 use App\Http\Resources\Small\MediaSmallResource;
 use App\Models\Enums\VoucherTransactionState;
 use App\Models\Enums\VoucherTransactionTarget;
 use App\Models\VoucherTransaction;
+use App\Services\MeAppApiService\Http\Resources\MobileBaseJsonResource;
 use Illuminate\Http\Request;
 
 /**
  * @property-read VoucherTransaction $resource
  */
-class VoucherTransactionResource extends BaseJsonResource
+class VoucherTransactionResource extends MobileBaseJsonResource
 {
     /**
      * @var array
      */
     public const array LOAD = [
-        'product.organization', 'voucher.fund', 'reimbursement',
+        'product.organization', 'voucher.fund.fund_config', 'reimbursement',
     ];
 
     public const array LOAD_NESTED = [
@@ -37,6 +37,9 @@ class VoucherTransactionResource extends BaseJsonResource
         $transaction = $this->resource;
         $product = $transaction->product;
 
+        $amount = $transaction->voucher->fund->fund_config->hide_voucher_amount ?
+            null : $transaction->amount_voucher ?? $transaction->amount;
+
         return [
             ...$transaction->only([
                 'id', 'organization_id', 'product_id', 'address',
@@ -44,8 +47,8 @@ class VoucherTransactionResource extends BaseJsonResource
             'state' => VoucherTransactionState::forTransaction($transaction),
             'state_locale' => $transaction->state_locale,
             'target' => VoucherTransactionTarget::forTransaction($transaction),
-            'amount' => currency_format($transaction->amount),
-            'amount_locale' => currency_format_locale($transaction->amount),
+            'amount' => $amount === null ? null : currency_format($amount),
+            'amount_locale' => $amount === null ? null : currency_format_locale($amount),
             'amount_extra_cash' => currency_format($transaction->amount_extra_cash),
             'amount_extra_cash_locale' => currency_format_locale($transaction->amount_extra_cash),
             'organization' => $transaction->provider ? [
@@ -67,15 +70,31 @@ class VoucherTransactionResource extends BaseJsonResource
                 ]),
                 'photo' => $product->photos->isNotEmpty() ? new MediaSmallResource($product->photos->first()) : null,
             ] : null,
-            'fund' => $transaction->voucher->fund->only([
-                'id', 'name',
-            ]),
-            'reimbursement' => $transaction->reimbursement?->only([
-                'id', 'code', 'title',
-            ]),
+            'fund' => [
+                ...$transaction->voucher->fund->only([
+                    'id',
+                ]),
+                ...$transaction->voucher->fund->translateColumns($transaction->voucher->fund->only([
+                    'name',
+                ])),
+            ],
+            ...$this->getOptionalFields($transaction),
             ...$this->makeTimestamps($transaction->only([
                 'created_at', 'transfer_at',
             ])),
+        ];
+    }
+
+    /**
+     * @param VoucherTransaction $transaction
+     * @return array
+     */
+    protected function getOptionalFields(VoucherTransaction $transaction): array
+    {
+        return [
+            'reimbursement' => $transaction->reimbursement?->only([
+                'id', 'code', 'title',
+            ]),
         ];
     }
 }

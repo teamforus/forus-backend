@@ -28,7 +28,7 @@ class ProviderVoucherResource extends MobileBaseJsonResource
     public const array LOAD = [
         'token_without_confirmation',
         'fund.fund_config',
-        'product_vouchers',
+        'product_vouchers.product_reservation',
         'product_reservation.product',
     ];
 
@@ -180,6 +180,10 @@ class ProviderVoucherResource extends MobileBaseJsonResource
             });
 
             foreach ($voucher->product_vouchers as $product_voucher) {
+                if ($product_voucher->product_reservation?->usesExternalPayment()) {
+                    continue;
+                }
+
                 // Or where at least one of the product vouchers is available for usage
                 $builder->orWhere(function (Builder $builder) use ($identityAddress, $product_voucher) {
                     OrganizationQuery::whereHasPermissionToScanVoucher($builder, $identityAddress, $product_voucher);

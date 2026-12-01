@@ -13,9 +13,6 @@ use Illuminate\Http\Request;
  */
 class VoucherResource extends MobileBaseJsonResource
 {
-    /**
-     * @var array
-     */
     public const array LOAD = [
         'token_with_confirmation',
         'last_transaction',
@@ -49,15 +46,25 @@ class VoucherResource extends MobileBaseJsonResource
         $voucher = $this->resource;
 
         return [
-            ...$voucher->only([
-                'id', 'expired', 'deactivated', 'external',
-            ]),
             'address' => $voucher->token_with_confirmation->address,
+            ...$this->getSharedFields($voucher),
+            ...$this->getOptionalFields($voucher),
+        ];
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @return array
+     */
+    protected function getSharedFields(Voucher $voucher): array
+    {
+        return [
+            ...$voucher->only([
+                'id', 'number', 'expired', 'deactivated', 'external',
+            ]),
             'type' => VoucherType::forVoucher($voucher),
             ...$this->getBaseFields($voucher),
-            ...$this->getOptionalFields($voucher),
             'fund' => new VoucherFundResource($voucher->fund),
-            'product_vouchers' => VoucherProductVoucherResource::collection($voucher->product_vouchers),
             ...$this->makeTimestamps([
                 'last_active_day' => $voucher->last_active_day,
                 'last_transaction_at' => $voucher->last_transaction?->created_at,
@@ -116,6 +123,7 @@ class VoucherResource extends MobileBaseJsonResource
         return [
             'offices' => VoucherOfficeResource::collection($offices),
             'transactions' => VoucherTransactionResource::collection($voucher->all_transactions),
+            'product_vouchers' => VoucherProductVoucherResource::collection($voucher->product_vouchers),
         ];
     }
 }

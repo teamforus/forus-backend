@@ -26,7 +26,7 @@ class ProviderAppVoucherResource extends BaseJsonResource
     public const array LOAD = [
         'fund.organization',
         'fund.fund_config',
-        'product_vouchers',
+        'product_vouchers.product_reservation',
     ];
 
     public const array LOAD_NESTED = [
@@ -175,6 +175,10 @@ class ProviderAppVoucherResource extends BaseJsonResource
             });
 
             foreach ($voucher->product_vouchers as $product_voucher) {
+                if ($product_voucher->product_reservation?->usesExternalPayment()) {
+                    continue;
+                }
+
                 // Or where at least one of the product vouchers is available for usage
                 $builder->orWhere(function (Builder $builder) use ($identityAddress, $product_voucher) {
                     OrganizationQuery::whereHasPermissionToScanVoucher($builder, $identityAddress, $product_voucher);

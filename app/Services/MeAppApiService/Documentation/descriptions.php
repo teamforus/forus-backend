@@ -296,10 +296,81 @@ return [
             'description' => 'Forus Wallet Mobile App API.',
         ],
         'endpoints' => [
+            'v1.voucher-passes.index' => [
+                'description' => 'List passes you own or that someone has shared with you.',
+                'responses' => $paginationResponse(),
+                'parameters' => [
+                    'query' => [
+                        'state' =>
+                            'Defaults to active. Use deactivated for archived passes without QR codes or content.',
+                        'per_page' => 'Page size, up to 100. Defaults to 15.',
+                    ],
+                ],
+            ],
+            'v1.voucher-passes.show' => [
+                'description' => 'Get details of a pass you own or that someone has shared with you.',
+                'parameters' => ['path' => ['voucherPass' => 'Pass ID, not its printed code.']],
+            ],
+            'v1.voucher-passes.vouchers' => [
+                'description' => implode(' ', [
+                    'List the owner’s vouchers available through this pass. Requires an active pass.',
+                    'Use the pass QR code for scanning.',
+                ]),
+                'responses' => $paginationResponse(),
+                'parameters' => [
+                    'query' => [
+                        'archived' => 'Use 0 for active, unexpired vouchers or 1 for archived vouchers. Defaults to 0.',
+                        'fund_ids[]' => implode(' ', [
+                            'Filter by up to 50 fund IDs within the vouchers covered by this pass.',
+                            'Omit to include all accessible funds. An empty array returns no vouchers.',
+                        ]),
+                        'order_by' => 'Sort by created_at (default) or amount (remaining budget or product voucher value).',
+                        'order_dir' => 'Use desc (default) for newest or highest first, or asc for oldest or lowest first.',
+                        'per_page' => 'Page size, up to 100. Defaults to 15.',
+                    ],
+                ],
+            ],
+            'v1.voucher-passes.transactions' => [
+                'description' => 'List transactions for vouchers linked to this pass. Requires an active pass.',
+                'responses' => $paginationResponse(),
+                'parameters' => [
+                    'query' => [
+                        'order_by' => implode(' ', [
+                            'Sort by created_at (default) or amount deducted from or credited to the voucher.',
+                            'External payments are not included in amount sorting.',
+                        ]),
+                        'order_dir' => 'Use desc (default) for newest or highest first, or asc for oldest or lowest first.',
+                        'fund_ids[]' => implode(' ', [
+                            'Filter transactions by up to 50 fund IDs within this pass.',
+                            'Omit to include all accessible funds. An empty array returns no transactions.',
+                        ]),
+                        'direction' => implode(' ', [
+                            'Use incoming for credits (top-ups) or outgoing for debits.',
+                            'Omit to include both.',
+                        ]),
+                        'from' => 'Filter by creation date from this day, inclusive, in YYYY-MM-DD format.',
+                        'to' => 'Filter by creation date through this day, inclusive, in YYYY-MM-DD format.',
+                        'voucher_id' => implode(' ', [
+                            'Filter by a voucher ID from the pass’s voucher list.',
+                            'Includes transactions from reservations made with that voucher.',
+                        ]),
+                        'per_page' => 'Page size, up to 100. Defaults to 10.',
+                    ],
+                ],
+            ],
             'v1.vouchers.index' => [
                 'responses' => $paginationResponse(),
                 'parameters' => [
                     'query' => [
+                        'fund_ids[]' => implode(' ', [
+                            'Filter your vouchers by up to 50 fund IDs.',
+                            'Omit to include all accessible funds. An empty array returns no vouchers.',
+                        ]),
+                        'order_by' => implode(' ', [
+                            'Sort by created_at (default), amount (remaining budget or product voucher value),',
+                            'or voucher_type.',
+                        ]),
+                        'order_dir' => 'Use desc (default) for newest or highest first, or asc for oldest or lowest first.',
                         'implementation_id' => 'Must reference an existing implementation when non-null.',
                         'implementation_key' => 'Must reference an existing implementation key when non-null.',
                         'archived' => implode(' ', [
@@ -414,6 +485,10 @@ return [
                     ]),
                     'expire_at_locale' => 'Product expiry date formatted for display.',
                     'user_price' => 'Catalog price.',
+                    'user_discount' => implode(' ', [
+                        'Display-only discount calculated from the product’s original and selling prices.',
+                        'Null when disabled. Percentages are rounded down to whole numbers.',
+                    ]),
                     'photos' => 'Product photos. The product’s `alternative_text` applies to the collection.',
                     'product_category' => 'Category assigned to the product, or `null` if none is assigned.',
                     'funds' => 'Funds listed for this product, with the price, quantity limit, and deadline for each fund.',
@@ -444,6 +519,11 @@ return [
                     'name' => 'Fund name.',
                     'logo' => 'Fund logo, or `null` if the fund has no logo.',
                     'user_price' => 'Price with this fund.',
+                    'external_payment_required' => 'Whether the requester owes the provider money for a reservation.',
+                    'payment_source' => implode(' ', [
+                        '`voucher` means the requester pays from voucher balance.',
+                        '`external` means the requester pays their share directly to the provider outside the platform.',
+                    ]),
                     'feature_scanning_enabled' => implode(' ', [
                         'Whether this fund supports payment for this product',
                         'by scanning a voucher QR code.',
@@ -480,6 +560,19 @@ return [
                     'lat' => 'Latitude of the office, or `null` if unavailable.',
                     'lon' => 'Longitude of the office, or `null` if unavailable.',
                     'photo' => 'Office photo, or `null` if unavailable.',
+                ],
+            ],
+            'ProductUserDiscountResource' => [
+                'description' => implode(' ', [
+                    'Display-only discount for a regular-price product, calculated from its original and selling prices.',
+                    'Display `value` as provided. This metadata does not change the selling price.',
+                ]),
+                'fields' => [
+                    'type' => 'How the discount is displayed: `amount` or `percentage`.',
+                    'value' => implode(' ', [
+                        'Formatted discount label, such as “€ 25,-” or “25%”.',
+                        'Percentage values are rounded down to whole numbers.',
+                    ]),
                 ],
             ],
             'ProductUserPriceResource' => [
@@ -538,6 +631,86 @@ return [
                     'schedule' => 'Weekly opening hours. An empty list means no schedule entries are available.',
                 ],
             ],
+            'VoucherPassResource' => [
+                'description' => 'A pass owned by or shared with the signed-in requester.',
+                'fields' => [
+                    'id' => 'Pass ID used in pass API paths.',
+                    'state' => 'Pass state: active or deactivated.',
+                    'state_locale' => 'Pass state formatted for display.',
+                    'label' => 'Pass label for display, or null when unavailable.',
+                    'style' => 'Colors for the pass card and its label, in `#RRGGBB` format.',
+                    'code' => implode(' ', [
+                        'To display the QR code, encode `{"type":"pass","value":"<code>"}` using the exact `code` returned.',
+                        '`code` is `null` for a deactivated pass.',
+                    ]),
+                    'access_type' => implode(' ', [
+                        'owned when the signed-in requester owns the pass,',
+                        'or shared when another owner shares it with them.',
+                    ]),
+                    'owner_name' => 'Name of the pass owner, or `null` if unavailable.',
+                    'owner_birth_date' => 'Pass owner’s date of birth in `YYYY-MM-DD` format, or `null` if unavailable.',
+                    'owner_birth_date_locale' => 'Date of birth formatted for display, or `null` if unavailable.',
+                    'owner_municipality_code' => 'Owner’s municipality code with leading zeros, or `null` if unavailable.',
+                    'organization' => 'The organization that issued this pass.',
+                    ...$creationFields,
+                ],
+            ],
+            'VoucherPassVoucherResource' => [
+                'description' => 'Read-only voucher information accessed through a pass, without scanning credentials.',
+                'fields' => [
+                    'id' => 'Voucher ID accepted by the pass transaction filter.',
+                    'number' => 'Voucher number for display.',
+                    'expired' => 'True once either the voucher expiry date or the fund end date has passed.',
+                    'deactivated' => 'True if the voucher has been deactivated and can no longer be used for payments.',
+                    'external' => 'True if the fund uses an external voucher system.',
+                    'type' => '`regular` for a budget voucher, or `product` for a voucher tied to a specific product.',
+                    'used' => 'Zero available budget balance, or at least one transaction for a product voucher.',
+                    'amount' => 'Available budget balance or product voucher amount. Null when the fund hides amounts.',
+                    'amount_locale' => 'Amount formatted for display, or null when hidden.',
+                    'product' => 'The product for a product voucher, or null for a budget voucher.',
+                    'fund' => 'The voucher’s fund and issuing organization.',
+                    'last_active_day' => 'Calendar date of the voucher’s expiry, in `YYYY-MM-DD` format.',
+                    'last_active_day_locale' => 'Voucher expiry date formatted for display, without the time.',
+                    'last_transaction_at' => implode(' ', [
+                        'Date the most recent outgoing voucher transaction was created.',
+                        '`null` if there are no outgoing transactions.',
+                    ]),
+                    'last_transaction_at_locale' => implode(' ', [
+                        'Date of the most recent outgoing voucher transaction, formatted for display.',
+                        '`null` if there are no outgoing transactions.',
+                    ]),
+                    'expire_at' => implode(' ', [
+                        'Voucher expiry date in `YYYY-MM-DD 00:00:00` format.',
+                        'Use `expired` to check whether the voucher has expired.',
+                    ]),
+                    'expire_at_locale' => 'Voucher expiry date and time formatted for display.',
+                ],
+            ],
+            'VoucherPassTransactionResource' => [
+                'description' => 'A transaction for a voucher linked to the pass.',
+                'fields' => [
+                    'id' => 'Transaction ID.',
+                    'address' => 'Unique address identifying the transaction.',
+                    'organization_id' => 'ID of the provider linked to the transaction, or `null` if none is linked.',
+                    'product_id' => 'ID of the product linked to the transaction, or `null` if none is linked.',
+                    'state' => 'Pending, successful or canceled transaction status.',
+                    'state_locale' => 'Transaction status formatted for display.',
+                    'target' => 'Transaction target: `provider`, `top_up`, `payout`, or `iban`.',
+                    'amount' => implode(' ', [
+                        'Voucher debit or credit amount, as a decimal string.',
+                        '`null` when the fund hides amounts.',
+                    ]),
+                    'amount_locale' => 'Voucher amount formatted for display, or null when hidden.',
+                    'amount_extra_cash' => 'Recorded payment outside the voucher balance, or "0.00" if none is recorded.',
+                    'amount_extra_cash_locale' => 'Outside payment formatted for display.',
+                    'organization' => 'Provider linked to the transaction, or `null` if none is linked.',
+                    'product' => 'Product linked to the transaction, or `null` if none is linked.',
+                    'fund' => 'Fund that issued the voucher.',
+                    'transfer_at' => 'Scheduled transfer date and time, or `null` if unset.',
+                    'transfer_at_locale' => 'Scheduled transfer date and time formatted for display, or `null` if unset.',
+                    ...$creationFields,
+                ],
+            ],
             'VoucherProductResource' => [
                 'description' => 'The product linked to a product voucher, including its price, photos, and provider.',
                 'fields' => [
@@ -581,6 +754,7 @@ return [
                 ]),
                 'fields' => [
                     'id' => 'Voucher ID.',
+                    'number' => 'Voucher number for display.',
                     'expired' => 'True once either the voucher expiry date or the fund end date has passed.',
                     'deactivated' => 'True if the voucher has been deactivated and can no longer be used for payments.',
                     'external' => 'True if the fund uses an external voucher system.',
@@ -636,10 +810,13 @@ return [
                     'state' => 'Transaction status: `pending`, `success`, or `canceled`.',
                     'state_locale' => 'Transaction status formatted for display.',
                     'target' => 'Transaction target: `provider`, `top_up`, `payout`, or `iban`.',
-                    'amount' => 'Transaction amount as a decimal string.',
-                    'amount_locale' => 'Transaction amount formatted for display.',
-                    'amount_extra_cash' => 'Additional cash amount recorded for the transaction, as a decimal string.',
-                    'amount_extra_cash_locale' => 'Additional cash amount formatted for display.',
+                    'amount' => implode(' ', [
+                        'Voucher debit or credit amount, as a decimal string.',
+                        '`null` when the fund hides amounts.',
+                    ]),
+                    'amount_locale' => 'Voucher amount formatted for display, or null when hidden.',
+                    'amount_extra_cash' => 'Recorded payment outside the voucher balance, or "0.00" if none is recorded.',
+                    'amount_extra_cash_locale' => 'Outside payment formatted for display.',
                     'created_at' => implode(' ', [
                         'Date and time the transaction was created,',
                         'in `YYYY-MM-DD HH:mm:ss` format, or `null` if unavailable.',

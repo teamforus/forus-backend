@@ -26,6 +26,7 @@ use Random\RandomException;
  * @property string $code
  * @property string $print_label
  * @property string $state
+ * @property-read string $state_locale
  * @property bool $print_requested
  * @property int|null $employee_id
  * @property Carbon|null $created_at
@@ -44,12 +45,19 @@ class VoucherPass extends Model implements DCPOrderable
     public const string STATE_ACTIVE = 'active';
     public const string STATE_DEACTIVATED = 'deactivated';
 
+    public const array STATES = [
+        self::STATE_ACTIVE,
+        self::STATE_DEACTIVATED,
+    ];
+
     protected $fillable = [
         'organization_id', 'external_id', 'owner_identity_id', 'target_identity_id', 'code',
         'print_label', 'state', 'print_requested', 'employee_id',
     ];
 
-    protected $casts = ['print_requested' => 'boolean'];
+    protected $casts = [
+        'print_requested' => 'boolean',
+    ];
 
     protected $perPage = 10;
 
@@ -147,6 +155,14 @@ class VoucherPass extends Model implements DCPOrderable
     public function dcpPrintCode(): string
     {
         return $this->code;
+    }
+
+    /**
+     * @return string
+     */
+    public function getStateLocaleAttribute(): string
+    {
+        return trans('states.voucher_passes.' . $this->state);
     }
 
     /**

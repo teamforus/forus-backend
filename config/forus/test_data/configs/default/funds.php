@@ -271,6 +271,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
         ],
     ],
     'Nijmegen II' => [
@@ -287,6 +288,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
             'allow_physical_cards' => true,
         ],
         'fund_criteria' => [[
@@ -370,6 +372,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
             'allow_voucher_payouts' => true,
             'iban_record_key' => 'iban',
             'iban_name_record_key' => 'iban_name',
@@ -458,6 +461,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
         ],
         'fund_amount_presets' => [
             [ 'name' => 'Preset #1', 'amount' => '10.00'],
@@ -612,6 +616,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
             'allow_physical_cards' => true,
             'allow_fund_request_prefill' => true,
 
@@ -906,6 +911,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
             'allow_physical_cards' => true,
             'allow_fund_request_prefill' => true,
 
@@ -2495,6 +2501,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
         ],
     ],
     'Gelrepas (Arnhem)' => [
@@ -2512,9 +2519,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2551,9 +2559,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2590,9 +2599,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2626,9 +2636,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2667,9 +2678,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2706,9 +2718,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2747,9 +2760,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2809,9 +2823,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2844,9 +2859,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2885,9 +2901,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2920,9 +2937,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2956,9 +2974,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2992,9 +3011,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3031,9 +3051,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3072,9 +3093,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3110,9 +3132,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3149,9 +3172,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3188,9 +3212,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3229,9 +3254,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3267,9 +3293,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3306,9 +3333,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3345,9 +3373,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3384,9 +3413,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3425,9 +3455,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3463,9 +3494,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3502,9 +3534,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3541,9 +3574,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3580,9 +3614,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3621,9 +3656,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3656,9 +3692,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3692,9 +3729,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3728,9 +3766,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3764,9 +3803,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3805,9 +3845,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3840,9 +3881,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3876,9 +3918,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3917,9 +3960,10 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],

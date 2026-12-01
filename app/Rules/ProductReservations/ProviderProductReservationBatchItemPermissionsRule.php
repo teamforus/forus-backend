@@ -7,7 +7,6 @@ use App\Models\Organization;
 use App\Models\Product;
 use App\Models\Voucher;
 use App\Rules\BaseRule;
-use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
@@ -66,9 +65,10 @@ class ProviderProductReservationBatchItemPermissionsRule extends BaseRule
             return $this->reject('Aanbod niet gevonden.');
         }
 
-        // validate voucher and provider organization
-        if (($voucherAvailable = $this->validateVoucherAccess($voucher)) !== true) {
-            return $this->reject(is_string($voucherAvailable) ? $voucherAvailable : trans('invalid_provider'));
+        $access = Gate::inspect('availableForProviderReservation', $voucher);
+
+        if ($access->denied()) {
+            return $this->reject((string) $access ?: trans('invalid_provider'));
         }
 
         // validate product access
@@ -91,38 +91,23 @@ class ProviderProductReservationBatchItemPermissionsRule extends BaseRule
 
     /**
      * @param Voucher $voucher
-     * @return bool|string|null
-     */
-    protected function validateVoucherAccess(Voucher $voucher): bool|string|null
-    {
-        // only regular vouchers can be used for reservations
-        if (!$voucher->isBudgetType()) {
-            return 'Dit tegoed heeft geen budget.';
-        }
-
-        $sponsorIsValid = OrganizationQuery::whereHasPermissionToScanVoucher(
-            Organization::whereId($this->organization->id),
-            $this->request->auth_address(),
-            $voucher
-        )->exists();
-
-        if ($sponsorIsValid && $inspection = Gate::inspect('useAsProvider', $voucher)) {
-            return $inspection->allowed() ? true : $inspection->message();
-        }
-
-        return false;
-    }
-
-    /**
-     * @param Voucher $voucher
      * @param Product $product
      * @return bool|string
      */
     protected function validateProductAccess(Voucher $voucher, Product $product): bool|string
     {
-        // The provider didn't enable product reservation
-        if (!$product['reservations_enabled']) {
-            return 'U mag geen reserveringen plaatsen voor fondsen.';
+        if ($product->usesExternalPayment($voucher->fund)) {
+            if (!$this->request->isDashboard()) {
+                return trans('validation.product_reservation.external_payment_not_supported');
+            }
+
+            if (!$product->supportsExternalReservation()) {
+                return trans('validation.product_reservation.external_payment_product_type');
+            }
+        }
+
+        if (!$product->reservationsEnabled()) {
+            return trans('validation.product_reservation.reservation_not_enabled');
         }
 
         // The fund doesn't allow reservations

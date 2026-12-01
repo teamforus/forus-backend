@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\VoucherPass\Http\Controllers\Requester\VoucherPassesController;
 use App\Services\MeAppApiService\Http\Controllers\Requester\FundsController;
 use App\Services\MeAppApiService\Http\Controllers\Requester\ProductsController;
 use App\Services\MeAppApiService\Http\Controllers\Requester\ProvidersController;
@@ -7,6 +8,17 @@ use App\Services\MeAppApiService\Http\Controllers\Requester\VouchersController;
 use Illuminate\Support\Facades\Route;
 
 require __DIR__ . '/../shared/meapp-shared-v1.php';
+
+Route::middleware('api.auth')->prefix('voucher-passes')->name('voucher-passes.')->group(static function (): void {
+    Route::get('/', [VoucherPassesController::class, 'index'])->name('index');
+    Route::get('{voucherPass}', [VoucherPassesController::class, 'show'])->whereNumber('voucherPass')->name('show');
+
+    Route::get('{voucherPass}/vouchers', [VoucherPassesController::class, 'vouchers'])
+        ->whereNumber('voucherPass')->name('vouchers');
+
+    Route::get('{voucherPass}/transactions', [VoucherPassesController::class, 'transactions'])
+        ->whereNumber('voucherPass')->name('transactions');
+});
 
 // list funds for product filtering
 Route::get('funds', [FundsController::class, 'index'])->name('funds.index');

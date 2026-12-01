@@ -18,6 +18,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class ProductReservationsController extends Controller
@@ -66,7 +67,8 @@ class ProductReservationsController extends Controller
             $product = Product::find($request->input('product_id'));
             $voucher = Voucher::find($request->input('voucher_id'));
             $postCode = $request->input('postal_code') ?: '';
-            $extraPaymentRequired = $product->fundPrice($voucher->fund) > $voucher->amount_available;
+            $extraPaymentRequired = !$product->usesExternalPayment($voucher->fund) &&
+                $product->fundPrice($voucher->fund) > $voucher->amount_available;
 
             if ($extraPaymentRequired) {
                 $this->authorize('createExtraPayment', [ProductReservation::class, $product, $voucher]);
@@ -93,7 +95,8 @@ class ProductReservationsController extends Controller
             $reservation = $voucher->reserveProduct(
                 product: $product,
                 extraData: [...$request->only('first_name', 'last_name', 'user_note'), ...$reservationFields],
-                hasExtraPayment: $extraPaymentRequired
+                hasExtraPayment: $extraPaymentRequired,
+                allowExternalPayment: $request->isWebshop(),
             );
 
             if ($extraPaymentRequired) {
@@ -115,13 +118,17 @@ class ProductReservationsController extends Controller
                 ], 503);
             }
 
-            if ($reservation->product->autoAcceptsReservations()) {
+            if (!$reservation->usesExternalPayment() && $reservation->product->autoAcceptsReservations()) {
                 $reservation->acceptProvider();
             }
 
             DB::commit();
 
             return ProductReservationResource::create($reservation);
+        } catch (ValidationException $exception) {
+            DB::rollBack();
+
+            throw $exception;
         } catch (Throwable $exception) {
             Log::error($exception);
             DB::rollBack();

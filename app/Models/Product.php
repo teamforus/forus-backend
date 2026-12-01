@@ -3,9 +3,13 @@
 namespace App\Models;
 
 use App\Events\Products\ProductMonitoredFieldsUpdated;
+
 use App\Events\Products\ProductSoldOut;
 use App\Events\Products\ProductUpdated;
+use App\Http\Requests\Api\Platform\Organizations\Products\BaseProductRequest;
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Enums\ProductDiscountDisplay;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Traits\HasBookmarks;
 use App\Scopes\Builders\ProductQuery;
 use App\Services\EventLogService\Models\EventLog;
@@ -45,6 +49,9 @@ use Illuminate\Support\Facades\Event;
  * @property bool $unlimited_stock
  * @property string $price_type
  * @property string|null $price_discount
+ * @property string|null $price_original
+ * @property bool $price_discounted
+ * @property ProductDiscountDisplay $price_discount_display
  * @property int $show_on_webshop
  * @property string|null $info_duration
  * @property string|null $info_when
@@ -264,6 +271,7 @@ class Product extends Model
      * @var array
      */
     protected $fillable = [
+        'price_original', 'price_discount_display', 'price_discounted',
         'name', 'description', 'description_text', 'organization_id', 'product_category_id',
         'price', 'total_amount', 'expire_at', 'sold_out',
         'unlimited_stock', 'price_type', 'price_discount', 'sponsor_organization_id', 'qr_enabled',
@@ -277,6 +285,9 @@ class Product extends Model
      * @var string[]
      */
     protected $casts = [
+        'price_original' => 'decimal:2',
+        'price_discounted' => 'boolean',
+        'price_discount_display' => ProductDiscountDisplay::class,
         'qr_enabled' => 'boolean',
         'unlimited_stock' => 'boolean',
         'reservation_enabled' => 'boolean',
@@ -829,10 +840,10 @@ class Product extends Model
 
     /**
      * @param Organization $organization
-     * @param BaseFormRequest $request
+     * @param BaseProductRequest $request
      * @return $this
      */
-    public static function storeFromRequest(Organization $organization, BaseFormRequest $request): self
+    public static function storeFromRequest(Organization $organization, BaseProductRequest $request): self
     {
         $price_type = $request->post('price_type');
         $total_amount = $request->post('total_amount');
@@ -843,18 +854,20 @@ class Product extends Model
 
         /** @var Product $product */
         $product = $organization->products()->create([
-            ...$request->only([
-                'name', 'description', 'price', 'product_category_id', 'expire_at', 'qr_enabled',
+            ...$request->safe()->only([
+                'name', 'description', 'price', 'price_original', 'product_category_id', 'expire_at', 'qr_enabled',
                 'reservation_enabled', 'reservation_policy', 'reservation_phone',
                 'reservation_address', 'reservation_birth_date', 'alternative_text',
                 'reservation_fields_enabled', 'reservation_note', 'reservation_note_text',
                 'sku', 'ean', 'info_duration', 'info_when', 'info_where', 'info_more_info', 'info_attention',
             ]),
-            ...$organization->canReceiveExtraPayments() ? $request->only([
+            ...$organization->canReceiveExtraPayments() ? $request->safe()->only([
                 'reservation_extra_payments',
             ]) : [],
             'price' => $price,
             'price_type' => $price_type,
+            'price_discounted' => $request->validated('price_discounted', false),
+            'price_discount_display' => $request->validated('price_discount_display', ProductDiscountDisplay::Amount->value),
             'total_amount' => $total_amount,
             'price_discount' => $price_discount,
             'unlimited_stock' => $price_type === self::PRICE_TYPE_INFORMATIONAL ? true : $unlimited_stock,
@@ -894,14 +907,15 @@ class Product extends Model
         }
 
         $this->update([
-            ...$request->only([
+            ...$request->safe()->only([
+                'price_original', 'price_discount_display', 'price_discounted',
                 'name', 'description', 'sold_amount', 'product_category_id', 'expire_at', 'qr_enabled',
                 'reservation_enabled', 'reservation_policy', 'reservation_phone',
                 'reservation_address', 'reservation_birth_date', 'alternative_text',
                 'reservation_fields_enabled', 'reservation_fields_config', 'reservation_note', 'reservation_note_text',
                 'sku', 'ean', 'info_duration', 'info_when', 'info_where', 'info_more_info', 'info_attention',
             ]),
-            ...$this->organization->canReceiveExtraPayments() ? $request->only([
+            ...$this->organization->canReceiveExtraPayments() ? $request->safe()->only([
                 'reservation_extra_payments',
             ]) : [],
             'price' => $price,
@@ -1026,6 +1040,23 @@ class Product extends Model
         $providerProduct = $this->getFundProviderProduct($fund);
 
         return $providerProduct ? $providerProduct->user_price : $this->price;
+    }
+
+    /**
+     * @param Fund $fund
+     * @return bool
+     */
+    public function usesExternalPayment(Fund $fund): bool
+    {
+        return $this->getFundProviderProduct($fund)?->payment_source === ProductPaymentSource::External;
+    }
+
+    /**
+     * @return bool
+     */
+    public function supportsExternalReservation(): bool
+    {
+        return in_array($this->price_type, [self::PRICE_TYPE_REGULAR, self::PRICE_TYPE_FREE], true);
     }
 
     /**

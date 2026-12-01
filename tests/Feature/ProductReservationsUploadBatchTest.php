@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ProductReservation;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Foundation\Testing\WithFaker;
 use Tests\TestCase;
@@ -45,5 +46,52 @@ class ProductReservationsUploadBatchTest extends TestCase
         $log = $this->assertLogCreated($employee, $employee::EVENT_UPLOADED_RESERVATIONS, 1);
 
         $this->assertLoggedUploadedFileContent($log, [$data]);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testBatchReservationsRequireIndividualProductApprovalWithoutBudgetAccess(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_physical_cards' => true]);
+
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity(), ['allow_batch_reservations' => true]);
+        [$approved, $unapproved] = $this->makeTestProducts($provider, count: 2);
+
+        $this->addProductToFund($fund, $approved, approveGlobal: false);
+        $fund->providers()->where('organization_id', $provider->id)->update(['allow_budget' => false]);
+
+        $voucher = $fund->makeVoucher($this->makeIdentity(), amount: 100);
+        $card = $voucher->addPhysicalCard((string) random_int(1000000000000000, 9999999999999999));
+
+        $approvedRow = [
+            'number' => $card->code,
+            'product_id' => $approved->id,
+        ];
+
+        $this->apiMakeReservationRequestBatchRequest($provider, [$approvedRow])->assertSuccessful();
+
+        $this->assertDatabaseHas('product_reservations', [
+            'voucher_id' => $voucher->id,
+            'product_id' => $approved->id,
+            'state' => ProductReservation::STATE_ACCEPTED,
+        ]);
+
+        $unapprovedRow = [
+            'number' => $card->code,
+            'product_id' => $unapproved->id,
+        ];
+
+        $this
+            ->apiMakeReservationRequestBatchRequest($provider, [$unapprovedRow])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reservations.0']);
+
+        $this->assertDatabaseMissing('product_reservations', [
+            'voucher_id' => $voucher->id,
+            'product_id' => $unapproved->id,
+        ]);
     }
 }

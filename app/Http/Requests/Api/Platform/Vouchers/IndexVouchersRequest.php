@@ -27,13 +27,15 @@ class IndexVouchersRequest extends BaseFormRequest
         return [
             'state' => 'nullable|in:' . implode(',', Voucher::STATES),
             'per_page' => $this->perPageRule(),
+            'fund_ids' => ['sometimes', 'array', 'max:50'],
+            'fund_ids.*' => ['integer', 'min:1'],
             'product_id' => 'nullable|integer|exists:products,id',
             'type' => 'nullable|in:' . implode(',', Voucher::TYPES),
             'archived' => 'nullable|boolean',
             'allow_reimbursements' => 'nullable|boolean',
             'implementation_id' => 'nullable|exists:implementations,id',
             'implementation_key' => 'nullable|exists:implementations,key',
-            ...$this->orderByRules('created_at', 'voucher_type'),
+            ...$this->orderByRules('created_at', 'voucher_type', 'amount'),
         ];
     }
 }

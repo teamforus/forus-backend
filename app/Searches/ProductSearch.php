@@ -324,6 +324,19 @@ class ProductSearch extends BaseSearch
      */
     protected function order(Builder|Relation|Product $builder, string $orderBy, string $orderDir): Builder|Relation|Product
     {
+        if ($orderBy === 'discount') {
+            $discount = 'CASE WHEN products.price_discounted = 1 AND products.price_type = ? ' .
+                'THEN (products.price_original - products.price) / NULLIF(products.price_original, 0) * 100 END';
+            $direction = strtolower($orderDir) === 'asc' ? 'asc' : 'desc';
+
+            return Product::query()
+                ->withoutGlobalScope(SoftDeletingScope::class)
+                ->fromSub($builder, 'products')
+                ->orderByRaw("($discount) IS NULL", [Product::PRICE_TYPE_REGULAR])
+                ->orderByRaw("$discount $direction", [Product::PRICE_TYPE_REGULAR])
+                ->orderBy('products.id');
+        }
+
         if ($orderBy === 'stock_amount') {
             $builder = ProductQuery::stockAmountSubQuery($builder);
         }

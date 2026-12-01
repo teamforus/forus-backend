@@ -43,6 +43,8 @@ class ProviderProductReservationResource extends ProductReservationResource
 
         return [
             ...parent::toArray($request),
+            'amount' => $reservation->amount,
+            'amount_locale' => currency_format_locale($reservation->amount),
             ...$reservation->only('invoice_number', 'accepted_note'),
             'acceptable' => $reservation->isAcceptable(),
             'rejectable' => $reservation->isCancelableByProvider(),

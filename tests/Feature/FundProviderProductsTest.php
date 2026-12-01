@@ -78,6 +78,25 @@ class FundProviderProductsTest extends TestCase
     }
 
     /**
+     * @return void
+     */
+    public function testProviderCanSelectSubsidizedProductWhenVoucherCoversRequesterShare(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $provider = $fundProvider->organization;
+        $product = $this->apiMakeProduct($provider, ['price' => 100], $provider->identity);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted');
+        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'subsidy', amount: 30)]);
+
+        $exactBalance = $this->setupVoucher($fundProvider, 70);
+        $insufficientBalance = $this->setupVoucher($fundProvider, 69.99);
+
+        $this->assertMeAppProviderVoucherProductsAccess($exactBalance, $provider, $product, accessible: true);
+        $this->assertMeAppProviderVoucherProductsAccess($insufficientBalance, $provider, $product, accessible: false);
+    }
+
+    /**
      * @throws Exception
      * @return void
      */
@@ -125,6 +144,31 @@ class FundProviderProductsTest extends TestCase
         // assert reservation's voucher_transactions have correct values
         $this->assertReservationTransactionAmountForBudgetProduct($fundProvider);
         $this->assertReservationTransactionAmountForSubsidyProduct($fundProvider);
+    }
+
+    /**
+     * @return void
+     */
+    public function testDirectSubsidizedProductTransactionRecordsFullPriceAndDebitsRequesterShare(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $provider = $fundProvider->organization;
+        $product = $this->apiMakeProduct($provider, ['price' => 100], $provider->identity);
+        $voucher = $this->setupVoucher($fundProvider, 70);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted');
+        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'subsidy', amount: 30)]);
+
+        $transaction = $this->makeProviderVoucherTransaction(
+            $voucher,
+            $provider,
+            ['product_id' => $product->id],
+            $provider->identity,
+        );
+
+        $this->assertSame(currency_format(100), $transaction->amount);
+        $this->assertSame(currency_format(70), $transaction->amount_voucher);
+        $this->assertVoucherBalance($voucher, amount: 70, spent: 70, available: 0);
     }
 
     /**
@@ -546,16 +590,23 @@ class FundProviderProductsTest extends TestCase
         $this->assertVoucherBalance($voucher, amount: 10, spent: 0, available: 10);
         $this->assertSame(currency_format(5), $product->price);
 
-        // assert product can be reserved as long as the voucher has enough funds and then fail after the balance is exceeded
         $this->updateFundProvider($fundProvider, state: 'accepted');
-        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'subsidy', amount: 2.5)]);
+        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'subsidy', amount: 2)]);
 
-        // assert 4 reservations succeed and the voucher balance is reduced
         $reservation = $this->makeProductReservation($voucher, $product, assertSuccess: true);
-        $this->assertVoucherBalance($voucher, amount: 10, spent: 2.5, available: 7.5);
-
         $this->assertSame(currency_format(5), $reservation->amount);
-        $this->assertSame(currency_format(2.5), $reservation->amount_voucher);
+        $this->assertSame(currency_format(3), $reservation->amount_voucher);
+        $this->assertVoucherBalance($voucher, amount: 10, spent: 3, available: 7);
+
+        $this
+            ->apiAcceptProductReservationByProviderRequest($reservation, $fundProvider->organization->identity)
+            ->assertSuccessful();
+
+        $transaction = $reservation->refresh()->voucher_transaction;
+
+        $this->assertSame(currency_format(5), $transaction->amount);
+        $this->assertSame(currency_format(3), $transaction->amount_voucher);
+        $this->assertVoucherBalance($voucher->refresh(), amount: 10, spent: 3, available: 7);
     }
 
     /**

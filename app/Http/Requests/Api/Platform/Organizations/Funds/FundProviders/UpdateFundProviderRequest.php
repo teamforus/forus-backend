@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Platform\Organizations\Funds\FundProviders;
 
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\FundProvider;
 use App\Models\FundProviderProduct;
 use App\Rules\FundProviderProductAvailableRule;
@@ -70,6 +71,7 @@ class UpdateFundProviderRequest extends FormRequest
                 $this->fund_provider->organization_id
             )],
             'enable_products.*.expire_at' => 'nullable|date_format:Y-m-d',
+            'enable_products.*.payment_source' => ['sometimes', 'required', Rule::enum(ProductPaymentSource::class)],
             'enable_products.*.payment_type' => [
                 'required',
                 Rule::in(FundProviderProduct::PAYMENT_TYPES),

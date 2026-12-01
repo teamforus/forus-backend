@@ -52,6 +52,24 @@ class VouchersSearchTest extends SearchTestCase
     /**
      * @return void
      */
+    public function testFiltersByFundIds(): void
+    {
+        $organization = $this->makeTestOrganization($this->makeIdentity());
+        $fund1 = $this->makeTestFund($organization);
+        $fund2 = $this->makeTestFund($organization);
+
+        $voucher1 = $this->makeTestVoucher($fund1, identity: $this->makeIdentity());
+        $voucher2 = $this->makeTestVoucher($fund2, identity: $this->makeIdentity());
+
+        $this->assertSearchIds(['fund_ids' => [$fund1->id]], [$voucher1->id]);
+        $this->assertSearchIds(['fund_ids' => [$fund2->id]], [$voucher2->id]);
+        $this->assertSearchIds(['fund_ids' => [$fund1->id, $fund2->id]], [$voucher1->id, $voucher2->id]);
+        $this->assertSearchIds(['fund_ids' => []], []);
+    }
+
+    /**
+     * @return void
+     */
     public function testFiltersByVoucherType(): void
     {
         $organization = $this->makeTestOrganization($this->makeIdentity());

@@ -143,13 +143,13 @@ class BaseFormRequest extends \Illuminate\Foundation\Http\FormRequest
 
     /**
      * @param ...$columns
-     * @return string[]
+     * @return array
      */
     public function orderByRules(...$columns): array
     {
         return [
-            'order_by' => 'nullable|in:' . implode(',', $columns),
-            'order_dir' => 'nullable|string|in:asc,desc',
+            'order_by' => ['nullable', 'string', Rule::in($columns)],
+            'order_dir' => ['nullable', 'string', Rule::in(['asc', 'desc'])],
         ];
     }
 

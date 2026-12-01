@@ -16,6 +16,7 @@ use App\Events\VoucherTransactions\VoucherTransactionCreated;
 use App\Exports\VoucherExport;
 use App\Helpers\Number;
 use App\Models\Data\VoucherExportData;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Traits\HasDbTokens;
 use App\Models\Traits\HasFormattedTimestamps;
 use App\Models\Traits\HasUniqueNumber;
@@ -43,6 +44,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Excel as ExcelModel;
 use Maatwebsite\Excel\Facades\Excel;
 use Throwable;
@@ -53,7 +55,7 @@ use ZipArchive;
  *
  * @property int $id
  * @property int|null $identity_id
- * @property string|null $number
+ * @property string $number
  * @property int $fund_id
  * @property int|null $fund_request_id
  * @property string $voucher_type
@@ -1055,6 +1057,7 @@ class Voucher extends Model
      * @param Employee|null $employee
      * @param array $extraData
      * @param bool|null $hasExtraPayment
+     * @param bool $allowExternalPayment
      * @throws Throwable
      * @return ProductReservation
      */
@@ -1063,6 +1066,7 @@ class Voucher extends Model
         ?Employee $employee = null,
         array $extraData = [],
         bool $hasExtraPayment = false,
+        bool $allowExternalPayment = false,
     ): ProductReservation {
         $fundProviderProduct = $product->getFundProviderProduct($this->fund);
 
@@ -1070,7 +1074,31 @@ class Voucher extends Model
             ? $fundProviderProduct->user_price
             : null;
 
-        if ($hasExtraPayment) {
+        if ($fundProviderProduct?->payment_source === ProductPaymentSource::External) {
+            if (!$allowExternalPayment) {
+                throw ValidationException::withMessages([
+                    'product_id' => trans('validation.product_reservation.external_payment_not_supported'),
+                ]);
+            }
+
+            if (!$product->supportsExternalReservation()) {
+                throw ValidationException::withMessages([
+                    'product_id' => trans('validation.product_reservation.external_payment_product_type'),
+                ]);
+            }
+
+            if (!$this->hasMinimumBalanceForExternalPayment()) {
+                throw ValidationException::withMessages([
+                    'voucher_id' => trans('validation.product_reservation.external_payment_min_balance'),
+                ]);
+            }
+
+            $payment = $fundProviderProduct->externalPaymentAmounts($product);
+            $amount = $payment->amountSponsor;
+            $user_price = '0.00';
+            $extra_amount = 0;
+            $state = ProductReservation::STATE_PENDING;
+        } elseif ($hasExtraPayment) {
             if ($fundProviderProduct?->isPaymentTypeSubsidy()) {
                 $amount = ($user_price > $this->amount_available) ?
                     ($product->price - ($user_price - $this->amount_available)) :
@@ -1099,6 +1127,8 @@ class Voucher extends Model
             'employee_id' => $employee?->id,
             'fund_provider_product_id' => $fundProviderProduct?->id,
             'amount_extra' => $extra_amount,
+            'payment_source' => $fundProviderProduct?->payment_source ?? ProductPaymentSource::Voucher,
+            'amount_external' => $payment->amountExternal ?? '0.00',
             ...Arr::only($extraData, [
                 'first_name', 'last_name', 'user_note', 'note', 'phone', 'birth_date',
                 'street', 'house_nr', 'house_nr_addition', 'city', 'postal_code',
@@ -1129,6 +1159,19 @@ class Voucher extends Model
         ProductReservationCreated::dispatch($reservation);
 
         return $reservation;
+    }
+
+    /**
+     * @param string|null $balance
+     * @return bool
+     */
+    public function hasMinimumBalanceForExternalPayment(?string $balance = null): bool
+    {
+        return bccomp(
+            $balance ?? $this->amount_available,
+            $this->fund->external_payment_min_voucher_balance,
+            2,
+        ) >= 0;
     }
 
     /**

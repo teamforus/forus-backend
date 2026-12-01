@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QBuilder;
+use Illuminate\Support\Facades\DB;
 
 class VoucherTransactionsSearch extends BaseSearch
 {
@@ -143,6 +144,41 @@ class VoucherTransactionsSearch extends BaseSearch
     }
 
     /**
+     * @return Builder|Relation|VoucherTransaction
+     */
+    public function searchRequester(): Builder|Relation|VoucherTransaction
+    {
+        $builder = $this->query();
+        $voucherId = $this->getFilter('voucher_id');
+
+        if ($this->getFilter('fund_ids') !== null) {
+            $builder->whereHas('voucher', function (Builder $query) {
+                $query->whereIn('fund_id', $this->getFilter('fund_ids'));
+            });
+        }
+
+        if ($this->getFilter('direction') === 'incoming') {
+            VoucherTransactionQuery::whereIncoming($builder);
+        }
+
+        if ($this->getFilter('direction') === 'outgoing') {
+            VoucherTransactionQuery::whereOutgoing($builder);
+        }
+
+        if ($voucherId !== null) {
+            $builder->where(function (Builder $query) use ($voucherId) {
+                $query->where('voucher_id', $voucherId);
+
+                $query->orWhereHas('voucher', function (Builder $query) use ($voucherId) {
+                    $query->where('parent_id', $voucherId);
+                });
+            });
+        }
+
+        return $this->requesterOrder($builder);
+    }
+
+    /**
      * @param Organization $organization
      * @return Builder|Relation|VoucherTransaction
      */
@@ -257,6 +293,27 @@ class VoucherTransactionsSearch extends BaseSearch
                 ) END
             ) as `payment_type`'
         );
+    }
+
+    /**
+     * @param Builder|Relation|VoucherTransaction $builder
+     * @return Builder|Relation|VoucherTransaction
+     */
+    protected function requesterOrder(Builder|Relation|VoucherTransaction $builder): Builder|Relation|VoucherTransaction
+    {
+        $orderBy = $this->getFilter('order_by') ?? 'created_at';
+        $orderDir = $this->getFilter('order_dir') ?? 'desc';
+
+        if ($orderBy === 'amount') {
+            $builder->orderBy(
+                DB::raw('COALESCE(voucher_transactions.amount_voucher, voucher_transactions.amount)'),
+                $orderDir,
+            );
+
+            return $builder->latest('created_at')->latest('id');
+        }
+
+        return $builder->orderBy('created_at', $orderDir)->latest('id');
     }
 
     /**

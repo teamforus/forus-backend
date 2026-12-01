@@ -6,6 +6,7 @@ use App\Http\Resources\BaseJsonResource;
 use App\Http\Resources\ProductUserPriceResource;
 use App\Http\Resources\Small\MediaSmallResource;
 use App\Http\Resources\Traits\Products\FormatsProductPrices;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Fund;
 use App\Models\FundProviderProduct;
 use App\Models\Product;
@@ -64,6 +65,10 @@ class ProductFundResource extends BaseJsonResource
                 $product,
                 $this->fundPriceLabel($product, $this->fundProviderProduct),
             ),
+            'payment_source' => $this->fundProviderProduct?->payment_source ?? ProductPaymentSource::Voucher,
+            'external_payment_required' => $this->fundProviderProduct?->payment_source === ProductPaymentSource::External &&
+                $product->supportsExternalReservation() &&
+                bccomp($this->fundProviderProduct->externalPaymentAmounts($product)->amountExternal, '0', 2) > 0,
             ...$this->features,
             ...$this->makeTimestamps([
                 'end_at' => $fund->end_date,

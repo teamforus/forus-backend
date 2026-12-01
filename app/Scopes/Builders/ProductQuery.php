@@ -348,6 +348,7 @@ class ProductQuery
      * @param int|array|Builder|null $organization_id
      * @param bool $checkReservationFlags
      * @param bool $validateLimits
+     * @param bool $allowExternalReservations
      * @return Builder
      */
     public static function whereAvailableForVoucher(
@@ -356,8 +357,14 @@ class ProductQuery
         null|int|array|Builder $organization_id = null,
         bool $checkReservationFlags = true,
         bool $validateLimits = true,
+        bool $allowExternalReservations = false,
     ): Builder {
-        $builder->where(function (Builder $builder) use ($voucher, $validateLimits, $organization_id) {
+        $builder->where(function (Builder $builder) use (
+            $voucher,
+            $validateLimits,
+            $organization_id,
+            $allowExternalReservations,
+        ) {
             $builder->where(function (Builder|Product $builder) use ($voucher) {
                 $builder->whereDoesntHave('fund_provider_products', function (Builder $builder) use ($voucher) {
                     $builder->whereRelation('fund_provider', 'fund_id', $voucher->fund_id);
@@ -368,8 +375,14 @@ class ProductQuery
 
             $builder->orWhereHas('fund_provider_products', function (
                 Builder|Product $builder,
-            ) use ($voucher, $validateLimits, $organization_id) {
-                FundProviderProductQuery::whereAvailableForVoucher($builder, $voucher, $organization_id, $validateLimits);
+            ) use ($voucher, $validateLimits, $organization_id, $allowExternalReservations) {
+                FundProviderProductQuery::whereAvailableForVoucher(
+                    $builder,
+                    $voucher,
+                    $organization_id,
+                    $validateLimits,
+                    $allowExternalReservations,
+                );
             });
         });
 

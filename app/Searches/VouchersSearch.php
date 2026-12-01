@@ -13,6 +13,7 @@ use App\Services\IdentityBsnService\IdentityBsnService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class VouchersSearch extends BaseSearch
 {
@@ -33,6 +34,10 @@ class VouchersSearch extends BaseSearch
         /** @var Relation|Builder|Voucher $builder */
         $builder = parent::query();
         $builder->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER);
+
+        if ($this->getFilter('fund_ids') !== null) {
+            $builder->whereIn('fund_id', $this->getFilter('fund_ids'));
+        }
 
         if ($this->getFilter('type') === Voucher::TYPE_BUDGET) {
             $builder->whereNull('product_id');
@@ -372,10 +377,13 @@ class VouchersSearch extends BaseSearch
      */
     protected function order(Relation|Builder|Voucher $builder): Relation|Builder|Voucher
     {
-        $orderBy = $this->getFilter('order_by', 'created_at');
-        $orderDir = $this->getFilter('order_dir', 'desc');
+        $orderBy = $this->getFilter('order_by') ?? 'created_at';
+        $orderDir = $this->getFilter('order_dir') ?? 'desc';
 
-        if ($orderBy == 'voucher_type') {
+        if ($orderBy === 'amount') {
+            $builder = VoucherQuery::addBalanceFields($builder);
+            $orderBy = DB::raw('CASE WHEN vouchers.product_id IS NULL THEN balance ELSE vouchers.amount END');
+        } elseif ($orderBy == 'voucher_type') {
             $builder->addSelect([
                 'voucher_type' => Product::query()
                     ->whereColumn('id', 'vouchers.product_id')

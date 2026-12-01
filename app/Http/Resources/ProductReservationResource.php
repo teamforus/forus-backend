@@ -46,11 +46,14 @@ class ProductReservationResource extends BaseProductReservationResource
 
         return [
             ...$reservation->only([
-                'id', 'state', 'state_locale', 'amount', 'code', 'amount_extra',
+                'id', 'state', 'state_locale', 'code', 'amount_extra',
                 'first_name', 'last_name', 'user_note', 'phone', 'address', 'archived',
                 'cancellation_note', 'rejection_note',
             ]),
-            'amount_locale' => currency_format_locale($reservation->amount),
+            ...!$reservation->usesExternalPayment() ? [
+                'amount' => $reservation->amount,
+                'amount_locale' => currency_format_locale($reservation->amount),
+            ] : [],
             'expired' => $reservation->isExpired(),
             'canceled' => $reservation->isCanceled(),
             'cancelable' => $reservation->isCancelableByRequester(),
@@ -66,6 +69,7 @@ class ProductReservationResource extends BaseProductReservationResource
             ...$this->getProductPrice($reservation),
             ...$this->identityData($reservation, $voucher),
             ...$this->extraPaymentData($reservation),
+            ...$this->externalPaymentData($reservation),
             ...$this->makeTimestamps($reservation->only([
                 'created_at', 'accepted_at', 'rejected_at', 'canceled_at', 'expire_at', 'birth_date',
             ]), true),

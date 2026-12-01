@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Data\ProductExternalPayment;
+use App\Models\Enums\ProductPaymentSource;
 use App\Scopes\Builders\ProductSubQuery;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,6 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property int $fund_provider_id
  * @property int $product_id
  * @property string $payment_type
+ * @property ProductPaymentSource $payment_source
  * @property bool $allow_scanning
  * @property int|null $limit_total
  * @property bool $limit_total_unlimited
@@ -82,13 +85,14 @@ class FundProviderProduct extends Model
     protected $fillable = [
         'product_id', 'fund_provider_id', 'price', 'old_price', 'amount', 'expire_at',
         'limit_total', 'limit_total_unlimited', 'limit_per_identity', 'limit_per_identity_unlimited',
-        'payment_type', 'allow_scanning',
+        'payment_type', 'payment_source', 'allow_scanning',
     ];
 
     /**
      * @var string[]
      */
     protected $casts = [
+        'payment_source' => ProductPaymentSource::class,
         'expire_at' => 'datetime',
         'allow_scanning' => 'bool',
         'limit_total_unlimited' => 'bool',
@@ -259,6 +263,21 @@ class FundProviderProduct extends Model
     public function isPaymentTypeBudget(): bool
     {
         return $this->payment_type === self::PAYMENT_TYPE_BUDGET;
+    }
+
+    /**
+     * @param Product $product
+     * @return ProductExternalPayment
+     */
+    public function externalPaymentAmounts(Product $product): ProductExternalPayment
+    {
+        $amountSponsor = $this->isPaymentTypeSubsidy() ? $this->amount : '0.00';
+        $amountSponsor = bccomp($amountSponsor, $product->price, 2) > 0 ? $product->price : $amountSponsor;
+
+        return new ProductExternalPayment(
+            amountSponsor: bcadd($amountSponsor, '0', 2),
+            amountExternal: bcsub($product->price, $amountSponsor, 2),
+        );
     }
 
     /**

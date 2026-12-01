@@ -9,6 +9,7 @@ use App\Events\ProductReservations\ProductReservationRejected;
 use App\Events\ProductReservations\ProductReservationSendProviderMessage;
 use App\Events\ReservationExtraPayments\ReservationExtraPaymentCreated;
 use App\Events\VoucherTransactions\VoucherTransactionCreated;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Traits\HasNotes;
 use App\Services\EventLogService\Traits\HasLogs;
 use App\Services\MollieService\Exceptions\MollieException;
@@ -38,6 +39,8 @@ use Throwable;
  * @property string $amount
  * @property string|null $amount_voucher
  * @property string $amount_extra
+ * @property string $amount_external
+ * @property ProductPaymentSource $payment_source
  * @property string $price
  * @property string $price_discount
  * @property string $code
@@ -218,13 +221,23 @@ class ProductReservation extends Model
         'price', 'price_type', 'price_discount', 'code', 'note', 'employee_id',
         'first_name', 'last_name', 'user_note', 'phone', 'address', 'birth_date', 'archived',
         'street', 'house_nr', 'house_nr_addition', 'postal_code', 'city', 'amount_extra',
-        'cancellation_note', 'rejection_note', 'invoice_number', 'accepted_note',
+        'cancellation_note', 'rejection_note', 'invoice_number', 'accepted_note', 'payment_source', 'amount_external',
+    ];
+
+    /**
+     * @var array
+     */
+    protected $attributes = [
+        'payment_source' => ProductPaymentSource::Voucher->value,
+        'amount_external' => '0.00',
     ];
 
     /**
      * @var string[]
      */
     protected $casts = [
+        'payment_source' => ProductPaymentSource::class,
+        'amount_external' => 'decimal:2',
         'archived' => 'boolean',
         'birth_date' => 'datetime',
         'accepted_at' => 'datetime',
@@ -496,6 +509,7 @@ class ProductReservation extends Model
             'target' => VoucherTransaction::TARGET_PROVIDER,
             'organization_id' => $this->product->organization_id,
             'fund_provider_product_id' => $this->fund_provider_product_id ?? null,
+            ...$this->usesExternalPayment() ? ['amount_extra_cash' => $this->amount_external] : [],
         ]));
 
         Event::dispatch(new VoucherTransactionCreated($transaction));
@@ -598,6 +612,14 @@ class ProductReservation extends Model
     public function isPending(): bool
     {
         return $this->state === self::STATE_PENDING;
+    }
+
+    /**
+     * @return bool
+     */
+    public function usesExternalPayment(): bool
+    {
+        return $this->payment_source === ProductPaymentSource::External;
     }
 
     /**

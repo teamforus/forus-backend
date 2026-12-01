@@ -5,13 +5,43 @@ namespace Tests\Traits;
 use App\Models\Fund;
 use App\Models\Identity;
 use App\Models\Organization;
+use App\Modules\VoucherPass\Models\VoucherPass;
 use App\Modules\VoucherPass\Models\VoucherPassType;
+use Random\RandomException;
 use Throwable;
 
 trait MakesTestVoucherPasses
 {
     use MakesTestFunds;
     use MakesTestRequesterImports;
+
+    /**
+     * @param Organization $organization
+     * @param Identity $owner
+     * @param Identity $target
+     * @param array $attributes
+     * @throws RandomException
+     * @return VoucherPass
+     */
+    protected function makeTestVoucherPass(
+        Organization $organization,
+        Identity $owner,
+        Identity $target,
+        array $attributes = [],
+    ): VoucherPass {
+        $pass = new VoucherPass([
+            'owner_identity_id' => $owner->id,
+            'target_identity_id' => $target->id,
+            'code' => VoucherPass::generateCode(),
+            'print_label' => 'Family budget',
+            'state' => VoucherPass::STATE_ACTIVE,
+        ]);
+
+        $pass->forceFill($attributes);
+        $organization->voucher_passes()->save($pass);
+
+        return $pass;
+    }
 
     /**
      * @throws Throwable

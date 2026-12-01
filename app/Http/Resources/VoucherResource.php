@@ -124,6 +124,13 @@ class VoucherResource extends BaseJsonResource
         $has_amount = $voucher->amount_available >= $product->fundPrice($voucher->fund);
         $extra_payment_possible = $product->reservationExtraPaymentsEnabled($voucher->fund, $voucher->amount_available);
 
+        if ($product->usesExternalPayment($voucher->fund)) {
+            $has_amount = BaseFormRequest::createFrom(request())->isWebshop() &&
+                $product->supportsExternalReservation() &&
+                $voucher->hasMinimumBalanceForExternalPayment();
+            $extra_payment_possible = false;
+        }
+
         $reservable_count = isset($product['limit_available']) && is_numeric($product['limit_available'])
             ? (int) $product['limit_available']
             : null;

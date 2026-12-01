@@ -6,6 +6,7 @@ use App\Http\Resources\MediaResource;
 use App\Http\Resources\OrganizationBasicResource;
 use App\Http\Resources\ProductCategoryResource;
 use App\Http\Resources\ProductResource;
+use App\Http\Resources\ProductUserDiscountResource;
 use App\Http\Resources\ReservationFieldResource;
 use App\Models\FundProvider;
 use App\Models\FundProviderChat;
@@ -45,6 +46,10 @@ class ProviderProductResource extends ProductResource
     {
         return [
             ...parent::toArray($request),
+            'user_discount' => ProductUserDiscountResource::forProduct($this->resource),
+            'price_original' => $this->resource->price_original,
+            'price_discounted' => $this->resource->price_discounted,
+            'price_discount_display' => $this->resource->price_discount_display,
             'total_amount' => $this->resource->total_amount,
             'sold_amount' => $this->resource->countSoldCached(),
             'stock_amount' => $this->resource->stock_amount,

@@ -28,7 +28,11 @@ class ProductsController extends Controller
         VoucherToken $voucherToken
     ): AnonymousResourceCollection {
         $this->authorize('viewAnyPublic', Product::class);
-        $this->authorize('viewRegularVoucherAvailableProductsAsProvider', $voucherToken->voucher);
+        $allowExternalReservations = $request->isDashboard() && $request->boolean('reservable');
+
+        $this->authorize('viewRegularVoucherAvailableProductsAsProvider', [
+            $voucherToken->voucher, $allowExternalReservations,
+        ]);
 
         $voucher = $voucherToken->voucher;
         $checkForReservableFlag = $request->get('reservable', false);
@@ -47,10 +51,11 @@ class ProductsController extends Controller
             $voucherToken->voucher,
             $organizationQuery->select('id'),
             $checkForReservableFlag,
+            allowExternalReservations: $allowExternalReservations,
         );
 
         // Product approved to be bought by target voucher
-        return ProviderAppProductResource::queryCollection($query, $request, [
+        return ProviderAppProductResource::queryCollection($query->orderBy('products.id'), $request, [
             'voucher' => $voucher,
             'reservable' => !!$checkForReservableFlag,
         ]);

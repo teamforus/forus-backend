@@ -3,6 +3,8 @@
 namespace App\Services\MeAppApiService\Http\Resources\Requester;
 
 use App\Http\Requests\BaseFormRequest;
+
+use App\Http\Resources\ProductUserDiscountResource;
 use App\Http\Resources\ProductUserPriceResource;
 use App\Http\Resources\Small\MediaSmallResource;
 use App\Http\Resources\Traits\Products\FormatsProductPrices;
@@ -66,6 +68,7 @@ class ProductResource extends MobileBaseJsonResource
             ...$this->productFeatures($funds),
             'bookmarked' => $product->isBookmarkedBy($baseRequest->identity()),
             'user_price' => new ProductUserPriceResource($product, $minimumPriceFields['price_min_locale']),
+            'user_discount' => ProductUserDiscountResource::forProduct($product),
             'photos' => MediaSmallResource::collection($product->photos),
             'product_category' => $product->product_category
                 ? new ProductCategoryResource($product->product_category)
