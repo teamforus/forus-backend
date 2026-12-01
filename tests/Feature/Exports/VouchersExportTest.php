@@ -73,6 +73,7 @@ class VouchersExportTest extends TestCase
             'source' => 'all',
             'type' => 'all',
             'fields' => ['number'],
+            'qr_format' => 'data',
         ]);
 
         $response = $this->getJson($url, $apiHeaders);
@@ -80,6 +81,7 @@ class VouchersExportTest extends TestCase
         $this->assertExportedData($response, $voucher, [
             VoucherExport::trans('number'),
         ]);
+        $response->assertJsonPath('data.0.value', $voucher->address);
     }
 
     /**

@@ -32,6 +32,7 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -59,6 +60,8 @@ use ZipArchive;
  * @property int $fund_id
  * @property int|null $fund_request_id
  * @property string $voucher_type
+ * @property string $address
+ * @property string $address_with_confirmation
  * @property string|null $identity_address
  * @property string $state
  * @property string $amount
@@ -138,7 +141,6 @@ use ZipArchive;
  * @property-read int|null $reimbursements_count
  * @property-read Collection|\App\Models\Reimbursement[] $reimbursements_pending
  * @property-read int|null $reimbursements_pending_count
- * @property-read \App\Models\VoucherToken|null $token_with_confirmation
  * @property-read \App\Models\VoucherToken|null $token_without_confirmation
  * @property-read Collection|\App\Models\VoucherToken[] $tokens
  * @property-read int|null $tokens_count
@@ -231,6 +233,11 @@ class Voucher extends Model
         self::STATE_ACTIVE,
         self::STATE_PENDING,
         self::STATE_DEACTIVATED,
+    ];
+
+    protected $hidden = [
+        'address',
+        'address_with_confirmation',
     ];
 
     /**
@@ -730,6 +737,7 @@ class Voucher extends Model
     }
 
     /**
+     * @deprecated Read address and address_with_confirmation directly. Retained for legacy token writes.
      * @return \Illuminate\Database\Eloquent\Relations\HasMany
      * @noinspection PhpUnused
      */
@@ -739,6 +747,7 @@ class Voucher extends Model
     }
 
     /**
+     * @deprecated Read address directly. Retained for the 2018 voucher token migration rollback.
      * @return \Illuminate\Database\Eloquent\Relations\HasOne
      * @noinspection PhpUnused
      */
@@ -746,17 +755,6 @@ class Voucher extends Model
     {
         return $this->hasOne(VoucherToken::class)->where([
             'need_confirmation' => false,
-        ]);
-    }
-
-    /**
-     * @return \Illuminate\Database\Eloquent\Relations\HasOne
-     * @noinspection PhpUnused
-     */
-    public function token_with_confirmation(): HasOne
-    {
-        return $this->hasOne(VoucherToken::class)->where([
-            'need_confirmation' => true,
         ]);
     }
 
@@ -881,15 +879,8 @@ class Voucher extends Model
      */
     public function shareVoucherEmail(string $message, bool $sendCopyToUser = false): void
     {
-        /** @var VoucherToken $voucherToken */
-        $voucherToken = $this->tokens()->where([
-            'need_confirmation' => false,
-        ])->first();
-
-        $voucher = $voucherToken->voucher;
-
-        if ($voucher->type === 'product') {
-            ProductVoucherShared::dispatch($voucher, $message, $sendCopyToUser);
+        if ($this->type === 'product') {
+            ProductVoucherShared::dispatch($this, $message, $sendCopyToUser);
         }
     }
 
@@ -968,6 +959,7 @@ class Voucher extends Model
     /**
      * @param Product $product
      * @param ProductReservation|null $productReservation
+     * @throws Throwable
      * @return Voucher
      */
     public function buyProductVoucher(
@@ -980,7 +972,7 @@ class Voucher extends Model
             $this->fund->end_date,
         ])));
 
-        $voucher = self::create([
+        $voucher = self::createWithAddresses([
             'number' => self::makeUniqueNumber(),
             'amount' => is_null($productReservation?->amount_voucher)
                 ? $productReservation->amount ?? $product->price
@@ -1252,7 +1244,7 @@ class Voucher extends Model
 
             $dataItem = $data[] = [
                 'name' => $voucherData->getName(),
-                'value' => $voucher->token_without_confirmation->address,
+                'value' => $voucher->address,
                 'values' => $voucherData->toArray(),
                 'voucherData' => $voucherData,
             ];
@@ -1328,16 +1320,53 @@ class Voucher extends Model
     }
 
     /**
-     * @param string $address
-     * @return Voucher|null
+     * @param array $attributes
+     * @throws Throwable
+     * @return self
      */
-    public static function findByAddress(string $address): ?Voucher
+    public static function createWithAddresses(array $attributes): self
     {
-        return self::query()->where([
-            'voucher_type' => Voucher::VOUCHER_TYPE_VOUCHER,
-        ])->whereHas('tokens', static function (Builder $builder) use ($address) {
-            $builder->where('address', '=', $address);
-        })->firstOrFail();
+        return DB::transaction(static function () use ($attributes) {
+            $voucher = new self($attributes);
+            $voucher->address = self::generateScanAddress(false);
+            $voucher->address_with_confirmation = self::generateScanAddress(true);
+            $voucher->save();
+
+            $voucher->tokens()->createMany([
+                ['address' => $voucher->address, 'need_confirmation' => false],
+                ['address' => $voucher->address_with_confirmation, 'need_confirmation' => true],
+            ]);
+
+            return $voucher;
+        });
+    }
+
+    /**
+     * @param string $address
+     * @param bool $includeNumber
+     * @return Builder<Voucher>
+     */
+    public static function queryByAddress(string $address, bool $includeNumber = false): Builder
+    {
+        return self::query()->where(static function (Builder $query) use ($address, $includeNumber) {
+            $query
+                ->where('address', $address)
+                ->orWhere('address_with_confirmation', $address);
+
+            if ($includeNumber) {
+                $query->orWhere('number', $address);
+            }
+        });
+    }
+
+    /**
+     * @param string $address
+     * @throws ModelNotFoundException
+     * @return self
+     */
+    public static function findByAddress(string $address): self
+    {
+        return self::queryByAddress($address)->where('voucher_type', self::VOUCHER_TYPE_VOUCHER)->firstOrFail();
     }
 
     /**
@@ -1842,18 +1871,6 @@ class Voucher extends Model
     }
 
     /**
-     * @param PhysicalCardType $physicalCardType
-     * @return FundPhysicalCardType
-     */
-    public function findFundPhysicalCardTypeForType(PhysicalCardType $physicalCardType): FundPhysicalCardType
-    {
-        return $this->fund->fund_physical_card_types
-            ->where('fund_id', $this->fund_id)
-            ->where('physical_card_type_id', $physicalCardType->id)
-            ->first();
-    }
-
-    /**
      * @return FundPayoutFormula|null
      */
     protected function getPayoutPartialFormula(): ?FundPayoutFormula
@@ -1882,5 +1899,19 @@ class Voucher extends Model
         }
 
         return null;
+    }
+
+    /**
+     * @param bool $withConfirmation
+     * @return string
+     */
+    private static function generateScanAddress(bool $withConfirmation): string
+    {
+        // Disjoint first hex digits keep concurrent inserts unique across both column indexes.
+        do {
+            $address = token_generator()->address();
+        } while ((hexdec($address[2]) >= 8) !== $withConfirmation || self::queryByAddress($address)->exists());
+
+        return $address;
     }
 }

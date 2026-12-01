@@ -5,7 +5,7 @@ namespace App\Services\MeAppApiService\Http\Controllers\Provider\Vouchers;
 use App\Http\Controllers\Api\Platform\Vouchers\TransactionsController as LegacyTransactionsController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Vouchers\Transactions\StoreVoucherTransactionRequest;
-use App\Models\VoucherToken;
+use App\Models\Voucher;
 use App\Services\MeAppApiService\Http\Resources\Provider\VoucherTransactionResource;
 use Illuminate\Auth\Access\AuthorizationException;
 use Throwable;
@@ -16,15 +16,15 @@ class TransactionsController extends Controller
      * Create a voucher payment.
      *
      * @param StoreVoucherTransactionRequest $request
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @throws AuthorizationException|Throwable
      * @return VoucherTransactionResource
      */
     public function store(
         StoreVoucherTransactionRequest $request,
-        VoucherToken $voucherToken
+        Voucher $voucher
     ): VoucherTransactionResource {
-        $response = resolve(LegacyTransactionsController::class)->store($request, $voucherToken);
+        $response = resolve(LegacyTransactionsController::class)->store($request, $voucher);
 
         return new VoucherTransactionResource($response->resource);
     }

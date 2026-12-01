@@ -5,8 +5,8 @@ namespace App\Services\MeAppApiService\Http\Controllers\Provider;
 use App\Http\Controllers\Api\Platform\Provider\VouchersController as LegacyVouchersController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BaseFormRequest;
-use App\Models\VoucherToken;
-use App\Services\MeAppApiService\Http\Resources\Provider\ProviderVoucherTokenResource;
+use App\Models\Voucher;
+use App\Services\MeAppApiService\Http\Resources\Provider\ProviderVoucherResource;
 use Illuminate\Auth\Access\AuthorizationException;
 
 class VouchersController extends Controller
@@ -15,14 +15,14 @@ class VouchersController extends Controller
      * Get a scanned voucher.
      *
      * @param BaseFormRequest $request
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @throws AuthorizationException
-     * @return ProviderVoucherTokenResource
+     * @return ProviderVoucherResource
      */
-    public function show(BaseFormRequest $request, VoucherToken $voucherToken): ProviderVoucherTokenResource
+    public function show(BaseFormRequest $request, Voucher $voucher): ProviderVoucherResource
     {
-        $response = resolve(LegacyVouchersController::class)->show($request, $voucherToken);
+        $response = resolve(LegacyVouchersController::class)->show($request, $voucher);
 
-        return new ProviderVoucherTokenResource($response->resource);
+        return new ProviderVoucherResource($response->resource);
     }
 }

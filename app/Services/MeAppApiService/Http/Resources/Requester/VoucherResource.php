@@ -14,7 +14,6 @@ use Illuminate\Http\Request;
 class VoucherResource extends MobileBaseJsonResource
 {
     public const array LOAD = [
-        'token_with_confirmation',
         'last_transaction',
         'transactions',
         'reimbursements_pending',
@@ -46,7 +45,7 @@ class VoucherResource extends MobileBaseJsonResource
         $voucher = $this->resource;
 
         return [
-            'address' => $voucher->token_with_confirmation->address,
+            'address' => $voucher->address,
             ...$this->getSharedFields($voucher),
             ...$this->getOptionalFields($voucher),
         ];

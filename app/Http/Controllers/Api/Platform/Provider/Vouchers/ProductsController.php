@@ -7,7 +7,7 @@ use App\Http\Requests\Api\Platform\Provider\Vouchers\Products\IndexProductsReque
 use App\Http\Resources\Provider\App\ProviderAppProductResource;
 use App\Models\Permission;
 use App\Models\Product;
-use App\Models\VoucherToken;
+use App\Models\Voucher;
 use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -19,22 +19,21 @@ class ProductsController extends Controller
      * Display a listing of the resource.
      *
      * @param IndexProductsRequest $request
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @throws AuthorizationException
      * @return AnonymousResourceCollection
      */
     public function index(
         IndexProductsRequest $request,
-        VoucherToken $voucherToken
+        Voucher $voucher
     ): AnonymousResourceCollection {
         $this->authorize('viewAnyPublic', Product::class);
         $allowExternalReservations = $request->isDashboard() && $request->boolean('reservable');
 
         $this->authorize('viewRegularVoucherAvailableProductsAsProvider', [
-            $voucherToken->voucher, $allowExternalReservations,
+            $voucher, $allowExternalReservations,
         ]);
 
-        $voucher = $voucherToken->voucher;
         $checkForReservableFlag = $request->get('reservable', false);
 
         $organizationQuery = OrganizationQuery::queryByIdentityPermissions(
@@ -48,7 +47,7 @@ class ProductsController extends Controller
 
         $query = ProductQuery::whereAvailableForVoucher(
             Product::query(),
-            $voucherToken->voucher,
+            $voucher,
             $organizationQuery->select('id'),
             $checkForReservableFlag,
             allowExternalReservations: $allowExternalReservations,

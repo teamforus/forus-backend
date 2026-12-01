@@ -25,7 +25,6 @@ class VoucherResource extends BaseJsonResource
      */
     public const array LOAD = [
         'logs',
-        'token_with_confirmation',
         'last_transaction',
         'transactions',
         'product_vouchers.fund',
@@ -69,7 +68,7 @@ class VoucherResource extends BaseJsonResource
 
         return [
             ...$voucher->only([
-                'id', 'number', 'returnable',
+                'id', 'number', 'returnable', 'address',
                 'requester_payouts_count', 'expired', 'deactivated', 'type', 'external',
             ]),
             ...$this->getBaseFields($voucher),
@@ -86,7 +85,6 @@ class VoucherResource extends BaseJsonResource
             'last_transaction_at_locale' => $voucher->last_transaction ? format_date_locale(
                 $voucher->last_transaction->created_at
             ) : null,
-            'address' => $voucher->token_with_confirmation->address,
             'timestamp' => $voucher->created_at->timestamp,
             'fund' => $this->getFundResource($voucher),
             'physical_card' => new PhysicalCardResource($physicalCard),

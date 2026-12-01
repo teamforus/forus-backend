@@ -7,7 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Provider\Vouchers\Products\IndexProductsRequest;
 use App\Http\Resources\Provider\App\ProviderAppProductResource as LegacyProviderAppProductResource;
 use App\Models\Product;
-use App\Models\VoucherToken;
+use App\Models\Voucher;
 use App\Services\MeAppApiService\Http\Resources\Provider\ProviderProductResource;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -18,13 +18,13 @@ class ProductsController extends Controller
      * List products available for this voucher.
      *
      * @param IndexProductsRequest $request
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @throws AuthorizationException
      * @return AnonymousResourceCollection
      */
-    public function index(IndexProductsRequest $request, VoucherToken $voucherToken): AnonymousResourceCollection
+    public function index(IndexProductsRequest $request, Voucher $voucher): AnonymousResourceCollection
     {
-        $response = resolve(LegacyProductsController::class)->index($request, $voucherToken);
+        $response = resolve(LegacyProductsController::class)->index($request, $voucher);
         $paginator = $response->resource;
 
         $paginator->setCollection($response->collection->map(
@@ -34,7 +34,7 @@ class ProductsController extends Controller
         $collection = ProviderProductResource::collection($paginator);
 
         $collection->collection->each(fn (ProviderProductResource $resource) => $resource->setAttributes([
-            'voucher' => $voucherToken->voucher,
+            'voucher' => $voucher,
         ]));
 
         return $collection;

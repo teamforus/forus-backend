@@ -1522,6 +1522,7 @@ class Fund extends Model
      * @param int|null $limitMultiplier
      * @param bool $dispatchCreated
      * @param bool $isMainVoucher
+     * @throws Throwable
      * @return Voucher|null
      */
     public function makeVoucher(
@@ -1558,7 +1559,7 @@ class Fund extends Model
             return null;
         }
 
-        $voucher = Voucher::create([
+        $voucher = Voucher::createWithAddresses([
             'number' => Voucher::makeUniqueNumber(),
             'identity_id' => $identity?->id,
             'amount' => $amount,
@@ -1584,6 +1585,7 @@ class Fund extends Model
      * @param BankAccount $bankAccount
      * @param array $voucherFields
      * @param array $transactionFields
+     * @throws Throwable
      * @return VoucherTransaction|null
      */
     public function makePayout(
@@ -1619,6 +1621,7 @@ class Fund extends Model
      * @param ?Identity $identity
      * @param array $voucherFields
      * @param Carbon|null $expireAt
+     * @throws Throwable
      * @return Voucher[]
      */
     public function makeFundFormulaProductVouchers(
@@ -1665,6 +1668,7 @@ class Fund extends Model
      * @param Carbon|null $expireAt
      * @param float|null $price
      * @param bool $dispatchCreated
+     * @throws Throwable
      * @return Voucher
      */
     public function makeProductVoucher(
@@ -1675,7 +1679,7 @@ class Fund extends Model
         float $price = null,
         bool $dispatchCreated = true,
     ): Voucher {
-        $voucher = Voucher::create([
+        $voucher = Voucher::createWithAddresses([
             'number' => Voucher::makeUniqueNumber(),
             'amount' => $price ?: Product::findOrFail($productId)->price,
             'fund_id' => $this->id,

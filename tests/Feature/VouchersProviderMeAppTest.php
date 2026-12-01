@@ -34,6 +34,7 @@ class VouchersProviderMeAppTest extends TestCase
 
         $fund->fund_config->update([
             'voucher_amount_visible' => false,
+            'allow_physical_cards' => true,
         ]);
 
         $voucher = $this->makeTestVoucher($fund, $this->makeIdentity(), [
@@ -48,12 +49,16 @@ class VouchersProviderMeAppTest extends TestCase
 
         $this->assertNotNull($fundProvider);
 
-        $response = $this->getJson(
-            "/api/v1/platform/provider/vouchers/{$voucher->token_with_confirmation->address}",
-            $this->makeApiHeaders($this->makeIdentityProxy($providerIdentity)),
-        );
+        $card = $voucher->physical_cards()->create(['code' => $this->faker->unique()->numerify('############')]);
+        $voucher->tokens()->update(['created_at' => $voucher->created_at->copy()->subDay()]);
 
-        $response->assertSuccessful();
-        $this->assertFalse($response->json('data.amount_visible'));
+        foreach ([$voucher->address, $voucher->address_with_confirmation, $card->code] as $scanCode) {
+            $this
+                ->apiMeAppVoucherAsProviderRequest($voucher, $providerIdentity, $scanCode)
+                ->assertOk()
+                ->assertJsonPath('data.address', $voucher->address)
+                ->assertJsonPath('data.created_at', $voucher->created_at->toDateTimeString())
+                ->assertJsonPath('data.amount_visible', false);
+        }
     }
 }

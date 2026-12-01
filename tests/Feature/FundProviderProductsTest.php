@@ -682,7 +682,7 @@ class FundProviderProductsTest extends TestCase
         $response = $this->apiMeAppVoucherAsProviderRequest($voucher, $organization->identity);
 
         if ($accessible) {
-            $response->assertJsonPath('data.address', $voucher->token_without_confirmation->address);
+            $response->assertJsonPath('data.address', $voucher->address);
         } else {
             $response->assertForbidden();
         }
@@ -732,7 +732,7 @@ class FundProviderProductsTest extends TestCase
             $response
                 ->assertSuccessful()
                 ->assertJsonCount(1, 'data')
-                ->assertJsonPath('data.0.address', $reservation->product_voucher->token_without_confirmation->address);
+                ->assertJsonPath('data.0.address', $reservation->product_voucher->address);
         } else {
             $response
                 ->assertSuccessful()

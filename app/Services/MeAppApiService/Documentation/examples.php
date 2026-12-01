@@ -933,9 +933,6 @@ return [
                 'examples' => $providerProductExamples,
             ],
             'ProviderVoucherResource' => [
-                'examples' => $redeemableVoucherExamples,
-            ],
-            'ProviderVoucherTokenResource' => [
                 'examples' => $scannedVoucherExamples,
             ],
             'ProviderVoucherTransactionEmployeeResource' => [

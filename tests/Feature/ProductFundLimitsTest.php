@@ -2416,7 +2416,7 @@ class ProductFundLimitsTest extends TestCase
         $proxy = $this->makeIdentityProxy($providerOrganization->identity);
         $headers = $this->makeApiHeaders($proxy);
 
-        $voucherToken = $voucher->token_without_confirmation->address;
+        $voucherToken = $voucher->address;
         $url = "/api/v1/platform/provider/vouchers/$voucherToken/products?organization_id=$providerOrganization->id";
 
         return $this->getJson($url, $headers);
@@ -2436,7 +2436,7 @@ class ProductFundLimitsTest extends TestCase
         $proxy = $this->makeIdentityProxy($provider->identity);
         $headers = $this->makeApiHeaders($proxy);
 
-        $voucherToken = $voucher->token_without_confirmation->address;
+        $voucherToken = $voucher->address;
         $response = $this->getJson("/api/v1/platform/provider/vouchers/$voucherToken", $headers);
         $response->assertSuccessful();
 

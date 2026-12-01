@@ -970,13 +970,9 @@ return [
                 ], 'anyOf[].'),
             ],
             'ProviderVoucherResource' => [
-                'description' => 'A redeemable voucher in the provider’s product voucher list, with its fund and product.',
-                'fields' => $providerVoucherFields,
-            ],
-            'ProviderVoucherTokenResource' => [
                 'description' => implode(' ', [
-                    'Voucher details after a provider scans a code. A budget voucher includes the organizations',
-                    'that can accept it. A product voucher also identifies the product to redeem.',
+                    'A voucher returned by a scan or listed for redemption.',
+                    'It includes the fund, the organizations that can accept it and, for a product voucher, the product.',
                 ]),
                 'fields' => $providerVoucherFields,
             ],

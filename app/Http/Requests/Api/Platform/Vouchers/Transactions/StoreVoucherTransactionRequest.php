@@ -8,7 +8,6 @@ use App\Http\Requests\BaseFormRequest;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Models\Voucher;
-use App\Models\VoucherToken;
 use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -20,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 use Psr\SimpleCache\InvalidArgumentException;
 
 /**
- * @property VoucherToken $voucher_address_or_physical_code
+ * @property Voucher $voucher_address_or_physical_code
  */
 class StoreVoucherTransactionRequest extends BaseFormRequest
 {
@@ -43,7 +42,7 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
     {
         $this->throttleWithKey('to_many_attempts', $this, 'make_transaction', null, 403);
 
-        $voucher = $this->voucher_address_or_physical_code->voucher;
+        $voucher = $this->voucher_address_or_physical_code;
         $productId = $this->input('product_id');
 
         if ($this->has('product_id') && ((!is_int($productId) && !is_string($productId)) ||
@@ -84,7 +83,7 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $voucher = $this->voucher_address_or_physical_code->voucher;
+        $voucher = $this->voucher_address_or_physical_code;
         $commonRules = $this->commonRules();
 
         if ($voucher->isBudgetType()) {

@@ -62,6 +62,28 @@ class VoucherTest extends TestCase
     /**
      * @return void
      */
+    public function testVoucherIssuanceStoresBothIssuedAddressesBeforeCreatedEvent(): void
+    {
+        $owner = $this->makeIdentity();
+        $fund = $this->makeTestFund($this->makeTestOrganization($this->makeIdentity()));
+        $voucher = $this->makeTestVoucher($fund, $owner, amount: 100, dispatchCreated: false)->refresh();
+        $issued = $voucher->tokens()->orderBy('need_confirmation')->pluck('address')->all();
+
+        $this->assertNotSame($voucher->address, $voucher->address_with_confirmation);
+        $this->assertSame([$voucher->address, $voucher->address_with_confirmation], $issued);
+
+        $voucher->dispatchCreated();
+        $this->assertSame($issued, $voucher->tokens()->orderBy('need_confirmation')->pluck('address')->all());
+
+        $this
+            ->apiGetVoucherRequest($owner, $voucher)
+            ->assertOk()
+            ->assertJsonPath('data.address', $voucher->address);
+    }
+
+    /**
+     * @return void
+     */
     public function testWebshopVoucherDetailHistoryShowsRequesterDebits(): void
     {
         $owner = $this->makeIdentity();
@@ -932,7 +954,7 @@ class VoucherTest extends TestCase
         $url = sprintf(
             $this->apiOrganizationUrl . '/sponsor/vouchers/%s/physical-card-requests',
             $voucher->fund->organization->id,
-            $voucher->token_without_confirmation->address
+            $voucher->address
         );
 
         $response = $this->post($url, [

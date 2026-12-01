@@ -19,7 +19,6 @@ use App\Models\Organization;
 use App\Models\Prevalidation;
 use App\Models\Product;
 use App\Models\Voucher;
-use App\Models\VoucherToken;
 use App\Models\VoucherTransaction;
 use App\Models\VoucherTransactionBulk;
 use App\Services\DigIdService\Models\DigIdSession;
@@ -98,15 +97,10 @@ class RouteServiceProvider extends ServiceProvider
         });
 
         $router->bind('voucher_number_or_address', static function ($value) {
-            return $value ? Voucher::where(function (Builder $builder) use ($value) {
-                $builder->whereDoesntHave('product_reservation');
-                $builder->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER);
-
-                $builder->where(function (Builder $builder) use ($value) {
-                    $builder->where('number', $value);
-                    $builder->orWhereRelation('tokens', 'address', $value);
-                });
-            })->firstOrFail() : null;
+            return $value ? Voucher::queryByAddress($value, includeNumber: true)
+                ->whereDoesntHave('product_reservation')
+                ->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER)
+                ->firstOrFail() : null;
         });
 
         $router->bind('voucher_address_or_physical_code', static function ($value) {
@@ -114,7 +108,7 @@ class RouteServiceProvider extends ServiceProvider
 
             try {
                 if ($voucher = Voucher::findByAddressOrPhysicalCard($value)) {
-                    return $voucher->token_without_confirmation;
+                    return $voucher;
                 }
             } catch (ModelNotFoundException) {
             }
@@ -123,20 +117,16 @@ class RouteServiceProvider extends ServiceProvider
         });
 
         $router->bind('voucher_token_address', static function ($address) {
-            return VoucherToken::whereAddress($address)->firstOrFail();
+            return Voucher::queryByAddress($address)->firstOrFail();
         });
 
         $router->bind('product_voucher_token_address', static function ($address) {
-            return VoucherToken::whereAddress($address)->whereHas('voucher', static function (Builder $builder) {
-                $builder->whereNotNull('parent_id');
-            })->firstOrFail();
+            return Voucher::queryByAddress($address)->whereNotNull('parent_id')->firstOrFail();
         });
 
         $router->bind('budget_voucher_token_address', static function ($address) {
-            return VoucherToken::whereAddress($address)->whereHas('voucher', static function (Builder $builder) {
-                $builder->whereNull('parent_id');
-                $builder->where('type', '!=', Voucher::VOUCHER_TYPE_PAYOUT);
-            })->firstOrFail();
+            return Voucher::queryByAddress($address)->whereNull('parent_id')
+                ->where('voucher_type', '!=', Voucher::VOUCHER_TYPE_PAYOUT)->firstOrFail();
         });
 
         $router->bind('transaction_address', static function ($address) {

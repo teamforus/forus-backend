@@ -689,6 +689,7 @@ class ProductReservation extends Model
     }
 
     /**
+     * @throws Throwable
      * @return Voucher
      */
     public function makeVoucher(): Voucher

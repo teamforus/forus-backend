@@ -10,7 +10,6 @@ use App\Models\Fund;
 use App\Models\Organization;
 use App\Models\Permission;
 use App\Models\Voucher;
-use App\Models\VoucherToken;
 use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
 use App\Services\MeAppApiService\Http\Resources\MobileBaseJsonResource;
@@ -26,7 +25,6 @@ use Illuminate\Support\Facades\Gate;
 class ProviderVoucherResource extends MobileBaseJsonResource
 {
     public const array LOAD = [
-        'token_without_confirmation',
         'fund.fund_config',
         'product_vouchers.product_reservation',
         'product_reservation.product',
@@ -50,34 +48,31 @@ class ProviderVoucherResource extends MobileBaseJsonResource
     {
         $this->request = BaseFormRequest::createFrom($request);
 
-        if (!$voucherToken = $this->getVoucherToken()) {
-            return null;
-        }
+        $voucher = $this->resource;
 
-        $useAsProvider = Gate::allows('useAsProvider', $voucherToken->voucher);
+        $useAsProvider = Gate::allows('useAsProvider', $voucher);
         $identityAddress = $this->request->auth_address();
 
-        if ($voucherToken->voucher->isProductType()) {
-            return $useAsProvider ? $this->productVoucher($voucherToken, $identityAddress) : null;
+        if ($voucher->isProductType()) {
+            return $useAsProvider ? $this->productVoucher($voucher, $identityAddress) : null;
         }
 
-        return $this->regularVoucher($identityAddress, $voucherToken, $useAsProvider);
+        return $this->regularVoucher($identityAddress, $voucher, $useAsProvider);
     }
 
     /**
      * Transform the resource into an array.
      *
      * @param string $identityAddress
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @param bool $useAsProvider
      * @return array
      */
     protected function regularVoucher(
         string $identityAddress,
-        VoucherToken $voucherToken,
+        Voucher $voucher,
         bool $useAsProvider = false
     ): array {
-        $voucher = $voucherToken->voucher;
         $fund = $voucher->fund;
 
         return [
@@ -86,13 +81,13 @@ class ProviderVoucherResource extends MobileBaseJsonResource
             ]),
             'type' => 'regular',
             'fund' => $this->fundDetails($fund),
-            'address' => $voucherToken->address,
+            'address' => $voucher->address,
             'allowed_organizations' => $this->getAllowedOrganizations($voucher, $identityAddress),
             'allowed_product_organizations' => $this->getAllowedProductOrganizations($voucher, $identityAddress),
             'amount' => $useAsProvider ? currency_format($voucher->amount_available) : null,
             'amount_locale' => $useAsProvider ? currency_format_locale($voucher->amount_available) : null,
             'amount_visible' => $useAsProvider ? $fund->fund_config?->voucher_amount_visible : null,
-            ...$this->makeTimestamps($this->resource->only([
+            ...$this->makeTimestamps($voucher->only([
                 'created_at',
             ])),
         ];
@@ -101,26 +96,25 @@ class ProviderVoucherResource extends MobileBaseJsonResource
     /**
      * Transform the resource into an array.
      *
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @param string $identityAddress
      * @return array
      */
-    protected function productVoucher(VoucherToken $voucherToken, string $identityAddress): array
+    protected function productVoucher(Voucher $voucher, string $identityAddress): array
     {
-        $voucher = $voucherToken->voucher;
 
         return [
             ...$voucher->only([
                 'fund_id',
             ]),
             'type' => 'product',
-            'address' => $voucherToken->address,
+            'address' => $voucher->address,
             'fund' => $this->fundDetails($voucher->fund),
             'allowed_organizations' => $this->getAllowedOrganizations($voucher, $identityAddress),
             'product' => ProviderProductResource::create($voucher->product, [
                 'voucher' => $voucher,
             ]),
-            ...$this->makeTimestamps($this->resource->only([
+            ...$this->makeTimestamps($voucher->only([
                 'created_at',
             ])),
         ];
@@ -208,19 +202,5 @@ class ProviderVoucherResource extends MobileBaseJsonResource
             ]),
             'logo' => (new MediaSmallResource($organization->logo))->toArray($this->request),
         ]);
-    }
-
-    /**
-     * @return VoucherToken|null
-     */
-    protected function getVoucherToken(): ?VoucherToken
-    {
-        if ($this->resource instanceof VoucherToken) {
-            return $this->resource;
-        } elseif ($this->resource instanceof Voucher) {
-            return $this->resource->token_without_confirmation?->setRelation('voucher', $this->resource);
-        }
-
-        return null;
     }
 }

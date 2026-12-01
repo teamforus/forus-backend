@@ -1361,14 +1361,16 @@ trait MakesApiRequests
     /**
      * @param Voucher $voucher
      * @param Identity $identity
+     * @param string|null $scanCode
      * @return TestResponse
      */
     public function apiMeAppVoucherAsProviderRequest(
         Voucher $voucher,
-        Identity $identity
+        Identity $identity,
+        ?string $scanCode = null,
     ): TestResponse {
         return $this->getJson(
-            '/api/v1/platform/provider/vouchers/' . $voucher->token_without_confirmation->address,
+            '/api/v1/platform/provider/vouchers/' . ($scanCode ?? $voucher->address),
             $this->makeApiHeaders($identity),
         );
     }
@@ -1399,7 +1401,7 @@ trait MakesApiRequests
         Identity $identity
     ): TestResponse {
         return $this->getJson(
-            '/api/v1/platform/provider/vouchers/' . $voucher->token_without_confirmation->address . '/products',
+            '/api/v1/platform/provider/vouchers/' . $voucher->address . '/products',
             $this->makeApiHeaders($identity),
         );
     }
@@ -1431,7 +1433,7 @@ trait MakesApiRequests
         Organization $organization,
         Identity $identity
     ): TestResponse {
-        $address = $voucher->token_without_confirmation->address;
+        $address = $voucher->address;
 
         return $this->getJson(
             "/api/v1/platform/provider/vouchers/$address/product-vouchers?organization_id=$organization->id",
@@ -3072,7 +3074,7 @@ trait MakesApiRequests
         array $data,
         Identity $identity,
     ): TestResponse {
-        $manualVoucherToken = $voucher->token_without_confirmation->address;
+        $manualVoucherToken = $voucher->address;
 
         return $this->postJson("/api/v1/platform/provider/vouchers/$manualVoucherToken/transactions", [
             'organization_id' => $providerOrganization->id,
