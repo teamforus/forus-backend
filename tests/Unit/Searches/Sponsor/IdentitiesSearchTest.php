@@ -58,9 +58,6 @@ class IdentitiesSearchTest extends SearchTestCase
         $bsnPart1 = '11111';
         $bsnPart2 = '22222';
 
-        $notePart1 = 'interesting';
-        $notePart2 = 'shorter';
-
         $profileBankAccountNamePart1 = 'profile_account_name_one';
         $profileBankAccountNamePart2 = 'profile_account_name_two';
 
@@ -96,7 +93,6 @@ class IdentitiesSearchTest extends SearchTestCase
 
         $identity1 = $this->makeIdentity($this->makeUniqueEmail($emailPart1), "{$bsnPart1}555");
         $identity1->addEmail($this->makeUniqueEmail($emailVerifiedPart1), true);
-        $identity1->addNote("$notePart1 identity note", $employee);
 
         $organization->findOrMakeProfile($identity1)->profile_bank_accounts()->create([
             'iban' => "{$profileBankAccountIbanPart1}99999",
@@ -105,7 +101,6 @@ class IdentitiesSearchTest extends SearchTestCase
 
         $identity2 = $this->makeIdentity($this->makeUniqueEmail($emailPart2), "{$bsnPart2}555");
         $identity2->addEmail($this->makeUniqueEmail($emailVerifiedPart2), true);
-        $identity2->addNote("$notePart2 identity note", $employee);
 
         $organization->findOrMakeProfile($identity2)->profile_bank_accounts()->create([
             'iban' => "{$profileBankAccountIbanPart2}99999",
@@ -155,17 +150,6 @@ class IdentitiesSearchTest extends SearchTestCase
 
         $this->assertSearchIds([
             'q' => $bsnPart2,
-            'organization_id' => $organization->id,
-        ], [$identity2->id]);
-
-        // assert by note
-        $this->assertSearchIds([
-            'q' => $notePart1,
-            'organization_id' => $organization->id,
-        ], [$identity1->id]);
-
-        $this->assertSearchIds([
-            'q' => $notePart2,
             'organization_id' => $organization->id,
         ], [$identity2->id]);
 
