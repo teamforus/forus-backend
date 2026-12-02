@@ -372,8 +372,6 @@ class IdentitiesSearch extends BaseSearch
                     $builder->orWhere('target_name', 'like', "%$q%");
                 });
             });
-
-            $builder->orWhereRelation('notes', 'description', 'like', "%$q%");
         });
     }
 }
