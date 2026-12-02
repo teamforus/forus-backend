@@ -231,6 +231,7 @@ class FundRequestValidatorTest extends DuskTestCase
         $this->rollbackModels([], function () use ($fundRequest, $organization) {
             $this->browse(function (Browser $browser) use ($fundRequest, $organization) {
                 $this->signInAndOpenFundRequestsPage($browser, $organization, $organization->identity);
+                $browser->waitFor('@tableFundRequestSearch');
                 $this->typeSearchInput($browser, '@tableFundRequestSearch', $fundRequest->identity->email);
                 $this->assertExistInList($browser, $fundRequest, 'all', true);
 
