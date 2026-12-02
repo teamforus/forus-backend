@@ -221,6 +221,7 @@ class OrganizationPolicy
         return
             $this->organizationHasAccessToSponsorIdentity($organization, $sponsorIdentity) &&
             $organization->identityCan($identity, [Permission::MANAGE_IDENTITIES]) &&
+            $profileBankAccount->profile->organization_id === $organization->id &&
             $profileBankAccount->profile->identity_id === $sponsorIdentity->id;
     }
 
