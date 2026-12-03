@@ -159,6 +159,8 @@ return [
     ],
 
     'reservations' => [
+        'amount_external' => 'External payment amount',
+        'payment_source' => 'Payment source',
         'code' => 'Code',
         'product_name' => 'Aanbod',
         'amount' => 'Bedrag',

@@ -29,7 +29,7 @@ class VoucherPassRowsRule implements ValidationRule
             'fund_ids' => ['present', 'array', 'list'],
             'fund_ids.*' => ['required', 'integer', 'min:1'],
             'print_label' => ['present', 'nullable', 'string', 'max:200'],
-            'state' => ['required', Rule::in([VoucherPass::STATE_ACTIVE, VoucherPass::STATE_DEACTIVATED])],
+            'state' => ['required', Rule::in(VoucherPass::STATES)],
             'print_requested' => ['required', 'boolean'],
             'code' => ['missing'],
         ];

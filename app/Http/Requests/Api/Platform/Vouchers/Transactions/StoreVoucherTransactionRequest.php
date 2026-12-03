@@ -8,7 +8,6 @@ use App\Http\Requests\BaseFormRequest;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Models\Voucher;
-use App\Models\VoucherToken;
 use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -16,10 +15,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\UnauthorizedException;
+use Illuminate\Validation\ValidationException;
 use Psr\SimpleCache\InvalidArgumentException;
 
 /**
- * @property VoucherToken $voucher_address_or_physical_code
+ * @property Voucher $voucher_address_or_physical_code
  */
 class StoreVoucherTransactionRequest extends BaseFormRequest
 {
@@ -34,6 +34,7 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
      * Determine if the user is authorized to make this request.
      *
      * @throws AuthorizationException
+     * @throws ValidationException
      * @throws InvalidArgumentException|AuthorizationJsonException
      * @return bool
      */
@@ -41,7 +42,21 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
     {
         $this->throttleWithKey('to_many_attempts', $this, 'make_transaction', null, 403);
 
-        $voucher = $this->voucher_address_or_physical_code->voucher;
+        $voucher = $this->voucher_address_or_physical_code;
+        $productId = $this->input('product_id');
+
+        if ($this->has('product_id') && ((!is_int($productId) && !is_string($productId)) ||
+            filter_var($productId, FILTER_VALIDATE_INT) === false)) {
+            throw ValidationException::withMessages([
+                'product_id' => trans('validation.integer', ['attribute' => 'product_id']),
+            ]);
+        }
+
+        if ($voucher->product_reservation?->usesExternalPayment() || ($productId !== null &&
+            Product::find($productId)?->usesExternalPayment($voucher->fund))) {
+            abort(422, trans('validation.product_reservation.external_payment_not_supported'));
+        }
+
         $locker = new Locker("store_transactions.$voucher->id");
 
         if (!$locker->waitForUnlockAndLock()) {
@@ -52,8 +67,8 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
             abort(422, 'Je kan alleen `product_id` of `amount` indienen maar niet beide tegelijkertijd.');
         }
 
-        $authorized = $this->has('product_id') ?
-            Gate::allows('useAsProviderWithProducts', [$voucher, $this->input('product_id')]) :
+        $authorized = $productId !== null ?
+            Gate::allows('useAsProviderWithProducts', [$voucher, (int) $productId]) :
             Gate::allows('useAsProvider', $voucher);
 
         Gate::authorize('makeTransactionThrottle', $voucher);
@@ -68,7 +83,7 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $voucher = $this->voucher_address_or_physical_code->voucher;
+        $voucher = $this->voucher_address_or_physical_code;
         $commonRules = $this->commonRules();
 
         if ($voucher->isBudgetType()) {

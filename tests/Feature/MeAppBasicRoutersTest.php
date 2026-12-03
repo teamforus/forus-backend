@@ -34,11 +34,11 @@ class MeAppBasicRoutersTest extends TestCase
         $pushId = Str::random();
 
         //platform/devices/register-push
-        $this->postJson('/api/v1/platform/devices/register-push', ['id' => $pushId], $headers)->assertSuccessful();
+        $this->postJson('/api/v1/platform/devices/register-push', ['id' => $pushId], $headers)->assertNoContent();
         $this->assertNotEmpty($identity->notification_tokens()->where('token', $pushId)->first());
 
         //platform/devices/delete-push
-        $this->deleteJson('/api/v1/platform/devices/delete-push', ['id' => $pushId], $headers)->assertSuccessful();
+        $this->deleteJson('/api/v1/platform/devices/delete-push', ['id' => $pushId], $headers)->assertNoContent();
         $this->assertEmpty($identity->notification_tokens()->where('token', $pushId)->first());
     }
 
@@ -75,7 +75,7 @@ class MeAppBasicRoutersTest extends TestCase
         $voucher = $this->makeTestVoucher($fund, $this->makeIdentity(), amount: 100);
         $provider = $this->makeTestFundProvider($this->makeTestOrganization($this->makeIdentity()), $fund);
         $headers = $this->makeApiHeaders($provider->organization->identity);
-        $address = $voucher->token_without_confirmation->address;
+        $address = $voucher->address;
 
         //platform/provider/vouchers/{address}
         $this->getJson("/api/v1/platform/provider/vouchers/$address", $headers)->assertSuccessful();
@@ -94,7 +94,7 @@ class MeAppBasicRoutersTest extends TestCase
         //platform/provider/vouchers/{address}/product-vouchers
         $this->getJson("/api/v1/platform/provider/vouchers/$address/product-vouchers", $headers)
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.address', $reservation->product_voucher->token_without_confirmation->address)
+            ->assertJsonPath('data.0.address', $reservation->product_voucher->address)
             ->assertSuccessful();
 
         //platform/provider/vouchers/{address}/products
@@ -112,7 +112,7 @@ class MeAppBasicRoutersTest extends TestCase
         $fund = $this->makeTestFund($this->makeTestOrganization($this->makeIdentity()));
         $voucher = $this->makeTestVoucher($fund, $this->makeIdentity($this->makeUniqueEmail()), amount: 100);
         $headers = $this->makeApiHeaders($voucher->identity);
-        $address = $voucher->token_without_confirmation->address;
+        $address = $voucher->address;
 
         //platform/vouchers
         $response = $this->getJson('/api/v1/platform/vouchers', $headers);

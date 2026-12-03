@@ -219,6 +219,9 @@ return [
         'reservation_product_removed' => 'Het aanbod is verwijderd van deze reservering.',
     ],
     'product_reservation' => [
+        'external_payment_not_supported' => 'External payment is not supported in this app yet.',
+        'external_payment_product_type' => 'This offer cannot be reserved with external payment.',
+        'external_payment_min_balance' => 'The voucher balance is below the minimum required for external payment.',
         'product_not_found' => 'Aanbod niet gevonden.',
         'product_is_informational' => 'Aanbod niet gevonden.',
         'product_sold_out' => 'Niet genoeg voorraad voor het aanbod. Het aanbod kan verhoogd worden in de beheeromgeving.',

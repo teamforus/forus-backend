@@ -7,6 +7,7 @@ use App\Http\Resources\FundProviderChatResource;
 use App\Http\Resources\MediaResource;
 use App\Http\Resources\OrganizationBasicResource;
 use App\Http\Resources\ProductCategoryResource;
+use App\Http\Resources\ProductUserDiscountResource;
 use App\Models\Fund;
 use App\Models\FundProvider;
 use App\Models\FundProviderProduct;
@@ -27,10 +28,12 @@ use Illuminate\Support\Arr;
 class SponsorProductResource extends BaseJsonResource
 {
     public const array LOAD = [
-        'product_reservations_pending',
+        'product_reservations_pending:id,product_id,voucher_id',
+        'product_reservations_pending.voucher:id,fund_id',
         'product_exclusions',
         'fund_provider_chats.fund_provider',
-        'voucher_transactions.voucher',
+        'voucher_transactions_sold:id,product_id,voucher_id',
+        'voucher_transactions_sold.voucher:id,fund_id',
         'logs_monitored_field_changed',
         'logs_last_monitored_field_changed',
     ];
@@ -72,6 +75,10 @@ class SponsorProductResource extends BaseJsonResource
             'stock_amount' => $product->stock_amount,
             'price' => currency_format($product->price),
             'price_locale' => $product->price_locale,
+            'user_discount' => ProductUserDiscountResource::forProduct($product),
+            'price_original' => $product->price_original,
+            'price_discounted' => $product->price_discounted,
+            'price_discount_display' => $product->price_discount_display,
             'price_type' => $product->price_type,
             'price_discount' => $product->price_discount ? currency_format($product->price_discount) : null,
             'expired' => $product->expired,
@@ -81,7 +88,7 @@ class SponsorProductResource extends BaseJsonResource
             'is_available' => $this->isAvailable($product, $fundProvider),
             'deals_history' => $fundProvider ? $this->getDealsHistory($product, $fundProvider) : null,
             'funds' => $this->funds ? $this->getFundData($this->funds, $product) : [],
-            'monitored_changes_count' => $product->logs_monitored_field_changed()->count(),
+            'monitored_changes_count' => $product->logs_monitored_field_changed->count(),
             'monitored_history' => $this->with_monitored_history ? $this->getMonitoredHistory($product) : null,
             'fund_provider_product_chat' => $chat ? new FundProviderChatResource($chat) : null,
             ...$this->productReservationFieldSettings($product),
@@ -211,7 +218,7 @@ class SponsorProductResource extends BaseJsonResource
                     'id', 'amount',
                     'limit_total', 'limit_total_unlimited', 'limit_per_identity', 'limit_per_identity_unlimited',
                     'voucher_transactions_count', 'product_reservations_pending_count', 'active', 'product_id',
-                    'payment_type', 'payment_type_locale', 'allow_scanning',
+                    'payment_type', 'payment_type_locale', 'payment_source', 'allow_scanning',
                 ]),
                 'amount_identity' => $amountIdentity,
                 'amount_identity_locale' => $amountIdentity === null ? 'Geen informatie' : currency_format_locale($amountIdentity),

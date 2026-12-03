@@ -58,6 +58,43 @@ class FundProviderProductsTest extends TestCase
     /**
      * @return void
      */
+    public function testWebshopVoucherPickerUsesMinimumBalanceForExternallyPaidProduct(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $fund = $fundProvider->fund;
+        $provider = $fundProvider->organization;
+
+        $fund->forceFill(['external_payment_min_voucher_balance' => 5])->save();
+        $fund->fund_config->forceFill(['allow_reservations' => true])->save();
+        $provider->forceFill(['reservations_enabled' => true])->save();
+
+        $productData = ['price' => 100, 'reservation_enabled' => true];
+        $product = $this->apiMakeProduct($provider, $productData, $provider->identity);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted', enable: [[
+            ...$this->productData($product->id, 'budget'),
+            'payment_source' => 'external',
+        ]]);
+
+        foreach ([[5, true], [4.99, false]] as [$balance, $expectedReservable]) {
+            $voucher = $this->setupVoucher($fundProvider, $balance);
+            $headers = $this->makeWebshopHeaders($voucher->identity, $fund);
+
+            $this
+                ->apiGetWebshopVouchersRequest($headers, [
+                    'product_id' => $product->id,
+                    'type' => 'regular',
+                    'state' => 'active',
+                ])
+                ->assertOk()
+                ->assertJsonPath('data.0.id', $voucher->id)
+                ->assertJsonPath('data.0.query_product.reservable', $expectedReservable);
+        }
+    }
+
+    /**
+     * @return void
+     */
     public function testProviderProductVisibilityOnWebshop(): void
     {
         $fundProvider = $this->setupFundProvider();
@@ -75,6 +112,25 @@ class FundProviderProductsTest extends TestCase
         $this->assertProviderVoucherVisibilityOnMeApp($this->setupFundProvider());
         $this->assertProviderVoucherProductsVisibilityOnMeApp($this->setupFundProvider());
         $this->assertProviderVoucherProductVouchersVisibilityOnMeApp($this->setupFundProvider());
+    }
+
+    /**
+     * @return void
+     */
+    public function testProviderCanSelectSubsidizedProductWhenVoucherCoversRequesterShare(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $provider = $fundProvider->organization;
+        $product = $this->apiMakeProduct($provider, ['price' => 100], $provider->identity);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted');
+        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'subsidy', amount: 30)]);
+
+        $exactBalance = $this->setupVoucher($fundProvider, 70);
+        $insufficientBalance = $this->setupVoucher($fundProvider, 69.99);
+
+        $this->assertMeAppProviderVoucherProductsAccess($exactBalance, $provider, $product, accessible: true);
+        $this->assertMeAppProviderVoucherProductsAccess($insufficientBalance, $provider, $product, accessible: false);
     }
 
     /**
@@ -125,6 +181,31 @@ class FundProviderProductsTest extends TestCase
         // assert reservation's voucher_transactions have correct values
         $this->assertReservationTransactionAmountForBudgetProduct($fundProvider);
         $this->assertReservationTransactionAmountForSubsidyProduct($fundProvider);
+    }
+
+    /**
+     * @return void
+     */
+    public function testDirectSubsidizedProductTransactionRecordsFullPriceAndDebitsRequesterShare(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $provider = $fundProvider->organization;
+        $product = $this->apiMakeProduct($provider, ['price' => 100], $provider->identity);
+        $voucher = $this->setupVoucher($fundProvider, 70);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted');
+        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'subsidy', amount: 30)]);
+
+        $transaction = $this->makeProviderVoucherTransaction(
+            $voucher,
+            $provider,
+            ['product_id' => $product->id],
+            $provider->identity,
+        );
+
+        $this->assertSame(currency_format(100), $transaction->amount);
+        $this->assertSame(currency_format(70), $transaction->amount_voucher);
+        $this->assertVoucherBalance($voucher, amount: 70, spent: 70, available: 0);
     }
 
     /**
@@ -546,16 +627,23 @@ class FundProviderProductsTest extends TestCase
         $this->assertVoucherBalance($voucher, amount: 10, spent: 0, available: 10);
         $this->assertSame(currency_format(5), $product->price);
 
-        // assert product can be reserved as long as the voucher has enough funds and then fail after the balance is exceeded
         $this->updateFundProvider($fundProvider, state: 'accepted');
-        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'subsidy', amount: 2.5)]);
+        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'subsidy', amount: 2)]);
 
-        // assert 4 reservations succeed and the voucher balance is reduced
         $reservation = $this->makeProductReservation($voucher, $product, assertSuccess: true);
-        $this->assertVoucherBalance($voucher, amount: 10, spent: 2.5, available: 7.5);
-
         $this->assertSame(currency_format(5), $reservation->amount);
-        $this->assertSame(currency_format(2.5), $reservation->amount_voucher);
+        $this->assertSame(currency_format(3), $reservation->amount_voucher);
+        $this->assertVoucherBalance($voucher, amount: 10, spent: 3, available: 7);
+
+        $this
+            ->apiAcceptProductReservationByProviderRequest($reservation, $fundProvider->organization->identity)
+            ->assertSuccessful();
+
+        $transaction = $reservation->refresh()->voucher_transaction;
+
+        $this->assertSame(currency_format(5), $transaction->amount);
+        $this->assertSame(currency_format(3), $transaction->amount_voucher);
+        $this->assertVoucherBalance($voucher->refresh(), amount: 10, spent: 3, available: 7);
     }
 
     /**
@@ -594,7 +682,7 @@ class FundProviderProductsTest extends TestCase
         $response = $this->apiMeAppVoucherAsProviderRequest($voucher, $organization->identity);
 
         if ($accessible) {
-            $response->assertJsonPath('data.address', $voucher->token_without_confirmation->address);
+            $response->assertJsonPath('data.address', $voucher->address);
         } else {
             $response->assertForbidden();
         }
@@ -644,7 +732,7 @@ class FundProviderProductsTest extends TestCase
             $response
                 ->assertSuccessful()
                 ->assertJsonCount(1, 'data')
-                ->assertJsonPath('data.0.address', $reservation->product_voucher->token_without_confirmation->address);
+                ->assertJsonPath('data.0.address', $reservation->product_voucher->address);
         } else {
             $response
                 ->assertSuccessful()

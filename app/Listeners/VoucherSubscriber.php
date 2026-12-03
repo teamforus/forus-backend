@@ -15,7 +15,6 @@ use App\Events\Vouchers\VoucherPhysicalCardRequestedEvent;
 use App\Events\Vouchers\VoucherSendToEmailBySponsorEvent;
 use App\Events\Vouchers\VoucherSendToEmailEvent;
 use App\Models\Voucher;
-use App\Models\VoucherToken;
 use App\Notifications\Identities\Voucher\IdentityProductVoucherAddedNotification;
 use App\Notifications\Identities\Voucher\IdentityProductVoucherExpiredNotification;
 use App\Notifications\Identities\Voucher\IdentityProductVoucherReservedNotification;
@@ -45,17 +44,6 @@ class VoucherSubscriber
     {
         $voucher = $voucherCreated->getVoucher();
         $product = $voucher->product;
-
-        $voucher->tokens()->create([
-            'address' => resolve('token_generator')->address(),
-            'need_confirmation' => true,
-        ]);
-
-        /** @var VoucherToken $voucherToken */
-        $voucher->tokens()->create([
-            'address' => resolve('token_generator')->address(),
-            'need_confirmation' => false,
-        ]);
 
         if ($product) {
             $product->updateSoldOutState();
@@ -292,9 +280,7 @@ class VoucherSubscriber
             'implementation' => $voucher->fund->getImplementation(),
         ], [
             'email' => $email,
-            'qr_token' => $voucher->fund->fund_config->show_qr_code
-                ? $voucher->token_without_confirmation->address
-                : null,
+            'qr_token' => $voucher->fund->fund_config->show_qr_code ? $voucher->address : null,
             'expiration_date' => format_date_locale($voucher->last_active_day),
         ]);
 
@@ -320,9 +306,7 @@ class VoucherSubscriber
             'provider' => $voucher->product?->organization,
             'implementation' => $voucher->fund->getImplementation(),
         ], [
-            'qr_token' => $voucher->fund->fund_config->show_qr_code
-                ? $voucher->token_without_confirmation->address
-                : null,
+            'qr_token' => $voucher->fund->fund_config->show_qr_code ? $voucher->address : null,
         ]);
 
         if ($voucher->product) {

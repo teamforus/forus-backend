@@ -6,10 +6,11 @@ use App\Events\VoucherTransactions\VoucherTransactionCreated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Vouchers\Transactions\IndexVoucherTransactionsRequest;
 use App\Http\Requests\Api\Platform\Vouchers\Transactions\StoreVoucherTransactionRequest;
+use App\Http\Resources\Provider\ProviderVoucherTransactionEmployeeResource;
 use App\Http\Resources\VoucherTransactionResource;
 use App\Models\Organization;
 use App\Models\Product;
-use App\Models\VoucherToken;
+use App\Models\Voucher;
 use App\Models\VoucherTransaction;
 use App\Searches\VoucherTransactionsSearch;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -22,21 +23,21 @@ class TransactionsController extends Controller
      * Display a listing of the resource.
      *
      * @param IndexVoucherTransactionsRequest $request
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @throws \Illuminate\Auth\Access\AuthorizationException
      * @return \Illuminate\Http\Resources\Json\AnonymousResourceCollection
      */
     public function index(
         IndexVoucherTransactionsRequest $request,
-        VoucherToken $voucherToken
+        Voucher $voucher
     ): AnonymousResourceCollection {
-        $this->authorize('show', $voucherToken->voucher);
-        $this->authorize('viewAny', [VoucherTransaction::class, $voucherToken]);
+        $this->authorize('show', $voucher);
+        $this->authorize('viewAny', [VoucherTransaction::class, $voucher]);
 
         $builder = new VoucherTransactionsSearch($request->only([
             'q', 'targets', 'state', 'from', 'to', 'amount_min', 'amount_max',
             'transfer_in_min', 'transfer_in_max', 'fund_state',
-        ]), $voucherToken->voucher->all_transactions());
+        ]), $voucher->all_transactions());
 
         $query = $builder->query();
 
@@ -51,30 +52,30 @@ class TransactionsController extends Controller
      * Store a newly created resource in storage.
      *
      * @param StoreVoucherTransactionRequest $request
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @throws AuthorizationException|Throwable
-     * @return VoucherTransactionResource
+     * @return ProviderVoucherTransactionEmployeeResource
      */
     public function store(
         StoreVoucherTransactionRequest $request,
-        VoucherToken $voucherToken
-    ): VoucherTransactionResource {
-        if ($voucherToken->voucher->isBudgetType() && $request->has('product_id')) {
+        Voucher $voucher
+    ): ProviderVoucherTransactionEmployeeResource {
+        if ($voucher->isBudgetType() && $request->has('product_id')) {
             $this->authorize('useAsProviderWithProducts', [
-                $voucherToken->voucher,
+                $voucher,
                 $request->input('product_id'),
             ]);
         } else {
-            $this->authorize('useAsProvider', $voucherToken->voucher);
+            $this->authorize('useAsProvider', $voucher);
         }
 
-        $this->authorize('makeTransactionThrottle', $voucherToken->voucher);
+        $this->authorize('makeTransactionThrottle', $voucher);
 
         $note = $request->input('note', false);
-        $voucher = $voucherToken->voucher;
         $product = null;
         $transactionState = VoucherTransaction::STATE_PENDING;
         $amountExtraCash = null;
+        $amountVoucher = null;
 
         // Product reservation voucher
         if ($voucher->product_reservation) {
@@ -83,7 +84,7 @@ class TransactionsController extends Controller
                 $voucher->product_reservation->product->organization,
             ]);
 
-            return VoucherTransactionResource::create(
+            return ProviderVoucherTransactionEmployeeResource::create(
                 $voucher->product_reservation->acceptByApp($request->auth_address(), $note)
             );
         }
@@ -96,9 +97,9 @@ class TransactionsController extends Controller
                 $fundProviderProduct = $product?->getFundProviderProduct($voucher->fund);
 
                 if ($fundProviderProduct?->isPaymentTypeSubsidy()) {
-                    $amount = $fundProviderProduct->amount;
+                    $amountVoucher = $fundProviderProduct->getUserPrice($amount);
 
-                    if ($amount === 0) {
+                    if (bccomp($amount, '0', 2) === 0) {
                         $transactionState = VoucherTransaction::STATE_SUCCESS;
                     }
                 }
@@ -121,6 +122,7 @@ class TransactionsController extends Controller
 
         $transaction = $voucher->makeTransaction([
             'amount' => $amount,
+            'amount_voucher' => $amountVoucher,
             'product_id' => $product->id ?? null,
             'employee_id' => $employee?->id,
             'branch_id' => $employee?->office?->branch_id,
@@ -139,24 +141,24 @@ class TransactionsController extends Controller
             'voucher_transaction_note' => $note,
         ] : []);
 
-        return VoucherTransactionResource::create($transaction);
+        return ProviderVoucherTransactionEmployeeResource::create($transaction);
     }
 
     /**
      * Display the specified resource.
      *
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @param VoucherTransaction $voucherTransaction
      * @throws \Illuminate\Auth\Access\AuthorizationException
      * @return VoucherTransactionResource
      */
     public function show(
-        VoucherToken $voucherToken,
+        Voucher $voucher,
         VoucherTransaction $voucherTransaction
     ): VoucherTransactionResource {
-        $this->authorize('show', [$voucherTransaction, $voucherToken]);
+        $this->authorize('show', [$voucherTransaction, $voucher]);
 
-        if ($voucherTransaction->voucher_id !== $voucherToken->voucher_id) {
+        if ($voucherTransaction->voucher_id !== $voucher->id) {
             abort(404);
         }
 

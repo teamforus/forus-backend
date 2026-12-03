@@ -2,10 +2,12 @@
 
 namespace App\Http\Resources\Provider\App;
 
+use App\Http\Requests\BaseFormRequest;
 use App\Http\Resources\MediaResource;
 use App\Http\Resources\OrganizationBasicResource;
 use App\Http\Resources\ProductCategoryResource;
 use App\Http\Resources\ProductResource;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\FundProviderProduct;
 use App\Models\Product;
 use App\Models\Voucher;
@@ -43,11 +45,17 @@ class ProviderAppProductResource extends ProductResource
         $fundProviderProduct = $this->resource->getFundProviderProduct($this->voucher->fund);
 
         if ($fundProviderProduct) {
-            return $this->toArrayFundProviderProduct($fundProviderProduct);
+            return [
+                ...$this->toArrayFundProviderProduct($fundProviderProduct),
+                ...$this->reservationPaymentData($fundProviderProduct),
+            ];
         }
 
         return [
             ...$data,
+            ...$this->resource->only([
+                'description', 'product_category_id', ...self::SCANNING_AND_RESERVATION_FIELDS,
+            ]),
             'photo' => MediaResource::create($this->resource->photos[0] ?? null),
             'photos' => MediaResource::collection($this->resource->photos),
             'organization' => new OrganizationBasicResource($this->resource->organization),
@@ -56,6 +64,7 @@ class ProviderAppProductResource extends ProductResource
             'price_user_locale' => 'Gratis',
             'sponsor_subsidy' => Arr::get($data, 'price'),
             'sponsor_subsidy_locale' => Arr::get($data, 'price_locale'),
+            ...$this->reservationPaymentData(null),
         ];
     }
 
@@ -95,6 +104,29 @@ class ProviderAppProductResource extends ProductResource
             'sponsor' => new OrganizationBasicResource($fund->organization),
             'organization' => new OrganizationBasicResource($product->organization),
             'product_category' => new ProductCategoryResource($product->product_category),
+        ];
+    }
+
+    /**
+     * @param FundProviderProduct|null $deal
+     * @return array
+     */
+    private function reservationPaymentData(?FundProviderProduct $deal): array
+    {
+        if (!$this->reservable || !BaseFormRequest::createFrom(request())->isDashboard()) {
+            return [];
+        }
+
+        $payment = $deal?->payment_source === ProductPaymentSource::External
+            ? $deal->externalPaymentAmounts($this->resource)
+            : null;
+
+        return [
+            'payment_source' => $deal?->payment_source ?? ProductPaymentSource::Voucher,
+            ...$payment ? [
+                'price_user' => $payment->amountExternal,
+                'price_user_locale' => currency_format_locale($payment->amountExternal),
+            ] : [],
         ];
     }
 }

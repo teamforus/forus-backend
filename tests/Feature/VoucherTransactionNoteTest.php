@@ -41,7 +41,7 @@ class VoucherTransactionNoteTest extends TestCase
         $this->makeTestFundProvider($providerOrganization, $fund);
 
         $voucher = $this->makeTestVoucher($fund, $this->makeIdentity());
-        $address = $voucher->token_without_confirmation->address;
+        $address = $voucher->address;
 
         $response = $this->makeProviderVoucherTransactionRequest($voucher, $providerOrganization, [
             'note' => $this->note,

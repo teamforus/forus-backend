@@ -341,7 +341,7 @@ class TestData
 
     /**
      * @param Identity $identity
-     * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function applyFunds(Identity $identity): void

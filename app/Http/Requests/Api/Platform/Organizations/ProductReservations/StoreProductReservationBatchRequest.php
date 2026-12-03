@@ -4,10 +4,11 @@ namespace App\Http\Requests\Api\Platform\Organizations\ProductReservations;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Organization;
-use App\Models\Permission;
+use App\Models\ProductReservation;
 use App\Rules\ProductReservations\ProviderProductReservationBatchItemPermissionsRule;
 use App\Rules\ProductReservations\ProviderProductReservationBatchItemStockRule;
 use App\Rules\ProductReservations\ProviderProductReservationBatchRule;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -22,9 +23,7 @@ class StoreProductReservationBatchRequest extends BaseFormRequest
      */
     public function authorize(): bool
     {
-        return
-            $this->isAuthenticated() &&
-            $this->organization->identityCan($this->identity(), Permission::SCAN_VOUCHERS);
+        return Gate::allows('createProviderBatch', [ProductReservation::class, $this->organization]);
     }
 
     /**
@@ -35,26 +34,22 @@ class StoreProductReservationBatchRequest extends BaseFormRequest
      */
     public function rules(?array $reservations = null): array
     {
-        $reservations = $reservations ?: $this->input('reservations');
-
-        // make collection rule
+        $rows = $reservations ?? $this->input('reservations');
         $reservationsRule = new ProviderProductReservationBatchRule();
 
-        // load all models for reservations collection
-        $data = $reservationsRule->inflateReservationsData($reservations);
-
-        return [
-            'reservations' => array_merge(explode('|', 'required|array|min:1'), [
-                new ProviderProductReservationBatchRule(),
-            ]),
-            'reservations.*' => array_merge(explode('|', 'bail|required|array'), [
-                // validate access products and vouchers
-                new ProviderProductReservationBatchItemPermissionsRule($this->organization, $data),
-                // validate stock and limitations
-                new ProviderProductReservationBatchItemStockRule($this->organization, $data),
-            ]),
-            ...$this->uploadedCSVFileRules(),
+        $rules = [
+            'reservations' => ['bail', 'required', 'array', ...$reservations === null ? ['list'] : [], 'min:1'],
+            'reservations.*' => ['bail', 'required', 'array', $reservationsRule],
         ];
+
+        if (Validator::make(['reservations' => $rows], $rules)->passes()) {
+            $data = $reservationsRule->inflateReservationsData($rows);
+
+            $rules['reservations.*'][] = new ProviderProductReservationBatchItemPermissionsRule($this->organization, $data);
+            $rules['reservations.*'][] = new ProviderProductReservationBatchItemStockRule($this->organization, $data);
+        }
+
+        return [...$rules, ...$this->uploadedCSVFileRules()];
     }
 
     /**
