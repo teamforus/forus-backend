@@ -9,7 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Employees\IndexEmployeesRequest;
 use App\Http\Requests\Api\Platform\Organizations\Employees\StoreEmployeeRequest;
 use App\Http\Requests\Api\Platform\Organizations\Employees\UpdateEmployeeRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\EmployeeResource;
 use App\Models\Employee;
 use App\Models\Identity;
@@ -161,7 +161,7 @@ class EmployeesController extends Controller
         $this->authorize('show', [$organization]);
         $this->authorize('viewAny', [Employee::class, $organization]);
 
-        return ExportFieldArrResource::collection(EmployeesExport::getExportFields());
+        return ExportFieldGroupArrResource::collection(EmployeesExport::getExportFieldGroups());
     }
 
     /**

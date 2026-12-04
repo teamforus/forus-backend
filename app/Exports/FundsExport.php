@@ -27,14 +27,16 @@ class FundsExport extends BaseExport
     ];
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'name',
-        'balance',
-        'expenses',
-        'transactions',
-        'total_top_up',
+        'common' => [
+            'name',
+            'balance',
+            'expenses',
+            'transactions',
+            'total_top_up',
+        ],
     ];
 
     /**

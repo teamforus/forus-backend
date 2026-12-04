@@ -13,7 +13,7 @@ use App\Http\Requests\Api\Platform\Organizations\FundRequests\IndexFundRequestsR
 use App\Http\Requests\Api\Platform\Organizations\FundRequests\StoreFundRequestNoteRequest;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\BaseIndexFormRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\NoteResource;
 use App\Http\Resources\Validator\ValidatorFundRequestResource;
 use App\Models\Employee;
@@ -265,7 +265,7 @@ class FundRequestsController extends Controller
     {
         $this->authorize('exportAnyAsValidator', [FundRequest::class, $organization]);
 
-        return ExportFieldArrResource::collection(FundRequestsExport::getExportFields());
+        return ExportFieldGroupArrResource::collection(FundRequestsExport::getExportFieldGroups());
     }
 
     /**

@@ -12,14 +12,16 @@ class ProviderFinancesExport extends BaseExport
     protected static string $transKey = 'finances';
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'provider',
-        'business_type',
-        'total_amount',
-        'highest_transaction',
-        'nr_transactions',
+        'common' => [
+            'provider',
+            'business_type',
+            'total_amount',
+            'highest_transaction',
+            'nr_transactions',
+        ],
     ];
 
     /**

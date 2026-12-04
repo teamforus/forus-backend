@@ -11,31 +11,33 @@ class VoucherExport extends BaseArrayExport
     protected static string $transKey = 'vouchers';
 
     /**
-     * @var array|\string[][]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'number',
-        'reference_bsn',
-        'identity_bsn',
-        'identity_email',
-        'activation_code',
-        'client_uid',
-        'source',
-        'amount',
-        'amount_available',
-        'note',
-        'fund_name',
-        'implementation_name',
-        'product_name',
-        'granted',
-        'created_at',
-        'expire_at',
-        'in_use',
-        'in_use_date',
-        'state',
-        'has_transactions',
-        'has_reservations',
-        'has_payouts',
+        'common' => [
+            'number',
+            'reference_bsn',
+            'identity_bsn',
+            'identity_email',
+            'activation_code',
+            'client_uid',
+            'source',
+            'amount',
+            'amount_available',
+            'note',
+            'fund_name',
+            'implementation_name',
+            'product_name',
+            'granted',
+            'created_at',
+            'expire_at',
+            'in_use',
+            'in_use_date',
+            'state',
+            'has_transactions',
+            'has_reservations',
+            'has_payouts',
+        ],
     ];
 
     /**
@@ -49,17 +51,21 @@ class VoucherExport extends BaseArrayExport
      * @param string $type
      * @return array
      */
+    public static function getExportFieldGroups(string $type = 'budget'): array
+    {
+        $groups = static::makeExportFieldGroups(static::getExportFieldKeys($type));
+        $groups[0]['fields'] = [...$groups[0]['fields'], ...self::addRecordFields()];
+
+        return $groups;
+    }
+
+    /**
+     * @param string $type
+     * @return array
+     */
     public static function getExportFields(string $type = 'budget'): array
     {
-        $fields = array_merge(parent::getExportFields(), self::addRecordFields());
-
-        if ($type === 'product') {
-            return $fields;
-        }
-
-        return array_values(array_filter($fields, static function (array $item) {
-            return !in_array($item['key'], static::$productVoucherOnlyKeys);
-        }));
+        return static::flattenExportFieldGroups(static::getExportFieldGroups($type));
     }
 
     /**
@@ -68,15 +74,23 @@ class VoucherExport extends BaseArrayExport
      */
     public static function getExportFieldsRaw(string $type = 'budget'): array
     {
-        $fields = parent::getExportFieldsRaw();
+        return array_merge(...array_values(static::getExportFieldKeys($type)));
+    }
 
+    /**
+     * @param string $type
+     * @return array<string, string[]>
+     */
+    protected static function getExportFieldKeys(string $type): array
+    {
         if ($type === 'product') {
-            return $fields;
+            return static::$exportFields;
         }
 
-        return array_values(array_filter($fields, static function (string $item) {
-            return !in_array($item, static::$productVoucherOnlyKeys);
-        }));
+        return static::filterExportFieldKeys(
+            static::$exportFields,
+            fn (string $key) => !in_array($key, static::$productVoucherOnlyKeys, true),
+        );
     }
 
     /**

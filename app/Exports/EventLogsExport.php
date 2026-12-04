@@ -16,14 +16,16 @@ class EventLogsExport extends BaseExport
     protected static string $transKey = 'event_logs';
 
     /**
-     * @var array|string[][]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'created_at',
-        'loggable',
-        'event',
-        'identity_email',
-        'note',
+        'common' => [
+            'created_at',
+            'loggable',
+            'event',
+            'identity_email',
+            'note',
+        ],
     ];
 
     /**

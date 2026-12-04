@@ -9,7 +9,7 @@ use Illuminate\Support\Arr;
 /**
  * @property-read array $resource
  */
-class ExportFieldArrResource extends BaseJsonResource
+class ExportFieldGroupArrResource extends BaseJsonResource
 {
     /**
      * Transform the resource into an array.
@@ -19,6 +19,12 @@ class ExportFieldArrResource extends BaseJsonResource
      */
     public function toArray(Request $request): array
     {
-        return Arr::only($this->resource, ['key', 'name']);
+        return [
+            ...Arr::only($this->resource, ['key', 'name']),
+            'fields' => array_map(
+                fn (array $field) => Arr::only($field, ['key', 'name', 'is_record_field']),
+                $this->resource['fields'],
+            ),
+        ];
     }
 }

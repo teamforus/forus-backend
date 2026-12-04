@@ -11,7 +11,7 @@ use App\Http\Requests\Api\Platform\Organizations\Reimbursements\StoreReimburseme
 use App\Http\Requests\Api\Platform\Organizations\Reimbursements\UpdateReimbursementRequest;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\BaseIndexFormRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\NoteResource;
 use App\Http\Resources\Sponsor\SponsorReimbursementResource;
 use App\Models\Note;
@@ -251,7 +251,7 @@ class ReimbursementsController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('viewAnyAsSponsor', [Reimbursement::class, $organization]);
 
-        return ExportFieldArrResource::collection(ReimbursementsSponsorExport::getExportFields());
+        return ExportFieldGroupArrResource::collection(ReimbursementsSponsorExport::getExportFieldGroups());
     }
 
     /**

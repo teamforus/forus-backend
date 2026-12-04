@@ -12,7 +12,7 @@ use App\Http\Requests\Api\Platform\Organizations\Sponsor\Identities\StoreIdentit
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\Identities\StoreIdentityRequest;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\Identities\UpdateIdentityRequest;
 use App\Http\Requests\BaseIndexFormRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\Arr\IdentityPersonArrResource;
 use App\Http\Resources\NoteResource;
 use App\Http\Resources\Sponsor\SponsorIdentityResource;
@@ -214,7 +214,7 @@ class IdentitiesController extends Controller
     {
         $this->authorize('indexSponsorIdentities', [$organization]);
 
-        return ExportFieldArrResource::collection(IdentityProfilesExport::getExportFields($organization));
+        return ExportFieldGroupArrResource::collection(IdentityProfilesExport::getExportFieldGroups($organization));
     }
 
     /**

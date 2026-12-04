@@ -17,7 +17,7 @@ use App\Http\Requests\Api\Platform\Organizations\Funds\UpdateFundBackofficeReque
 use App\Http\Requests\Api\Platform\Organizations\Funds\UpdateFundCriteriaRequest;
 use App\Http\Requests\Api\Platform\Organizations\Funds\UpdateFundRequest;
 use App\Http\Requests\BaseFormRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\FundResource;
 use App\Http\Resources\TopUpResource;
 use App\Models\Fund;
@@ -402,10 +402,10 @@ class FundsController extends Controller
 
         $detailed = $request->input('detailed', false);
 
-        return ExportFieldArrResource::collection(
+        return ExportFieldGroupArrResource::collection(
             $detailed
-                ? FundsExportDetailed::getExportFields($organization->hasPayoutFunds())
-                : FundsExport::getExportFields()
+                ? FundsExportDetailed::getExportFieldGroups($organization->hasPayoutFunds())
+                : FundsExport::getExportFieldGroups()
         );
     }
 

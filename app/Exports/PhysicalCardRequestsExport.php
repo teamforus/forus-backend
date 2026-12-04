@@ -11,14 +11,16 @@ class PhysicalCardRequestsExport extends BaseExport
     protected static string $transKey = 'physical_card_requests';
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'address',
-        'house',
-        'house_addition',
-        'postcode',
-        'city',
+        'common' => [
+            'address',
+            'house',
+            'house_addition',
+            'postcode',
+            'city',
+        ],
     ];
 
     /**

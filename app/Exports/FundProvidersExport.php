@@ -13,25 +13,27 @@ class FundProvidersExport extends BaseExport
     protected static string $transKey = 'providers';
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'fund',
-        'implementation',
-        'provider',
-        'iban',
-        'provider_last_activity',
-        'products_provider_count',
-        'products_sponsor_count',
-        'products_active_count',
-        'products_count',
-        'phone',
-        'email',
-        'kvk',
-        'state',
-        'allow_budget',
-        'allow_products',
-        'allow_some_products',
+        'common' => [
+            'fund',
+            'implementation',
+            'provider',
+            'iban',
+            'provider_last_activity',
+            'products_provider_count',
+            'products_sponsor_count',
+            'products_active_count',
+            'products_count',
+            'phone',
+            'email',
+            'kvk',
+            'state',
+            'allow_budget',
+            'allow_products',
+            'allow_some_products',
+        ],
     ];
 
     /**

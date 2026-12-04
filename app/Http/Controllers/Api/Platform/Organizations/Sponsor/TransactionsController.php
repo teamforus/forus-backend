@@ -7,7 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\Transactions\IndexTransactionsRequest;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\Transactions\StoreTransactionBatchRequest;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\Transactions\StoreTransactionRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Requests\BaseFormRequest;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\Sponsor\SponsorVoucherTransactionResource;
 use App\Models\Organization;
 use App\Models\Voucher;
@@ -140,7 +141,6 @@ class TransactionsController extends Controller
         });
     }
 
-
     /**
      * @param StoreTransactionBatchRequest $request
      * @param Organization $organization
@@ -211,18 +211,24 @@ class TransactionsController extends Controller
     }
 
     /**
+     * @param BaseFormRequest $request
      * @param Organization $organization
      * @throws AuthorizationException
      * @return AnonymousResourceCollection
      * @noinspection PhpUnused
      */
     public function getExportFields(
+        BaseFormRequest $request,
         Organization $organization
     ): AnonymousResourceCollection {
         $this->authorize('show', $organization);
         $this->authorize('viewAnySponsor', [VoucherTransaction::class, $organization]);
 
-        return ExportFieldArrResource::collection(VoucherTransactionsSponsorExport::getExportFields());
+        $withProfileFields = VoucherTransactionsSponsorExport::canExportProfileFields($organization, $request->identity());
+
+        return ExportFieldGroupArrResource::collection(
+            VoucherTransactionsSponsorExport::getExportFieldGroups($withProfileFields),
+        );
     }
 
     /**
@@ -241,7 +247,8 @@ class TransactionsController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('viewAnySponsor', [VoucherTransaction::class, $organization]);
 
-        $fields = $request->input('fields', VoucherTransactionsSponsorExport::getExportFieldsRaw());
+        $withProfileFields = VoucherTransactionsSponsorExport::canExportProfileFields($organization, $request->identity());
+        $fields = $request->input('fields', VoucherTransactionsSponsorExport::getExportFieldsRaw($withProfileFields));
 
         $search = new VoucherTransactionsSearch($request->only([
             'q', 'targets', 'state', 'from', 'to', 'amount_min', 'amount_max',
@@ -257,7 +264,7 @@ class TransactionsController extends Controller
             $request->get('order_dir')
         );
 
-        $fileData = new VoucherTransactionsSponsorExport($builder, $fields);
+        $fileData = new VoucherTransactionsSponsorExport($builder, $fields, $organization, $withProfileFields);
         $fileName = date('Y-m-d H:i:s') . '.' . $request->input('data_format', 'xls');
 
         return resolve('excel')->download($fileData, $fileName);

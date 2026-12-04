@@ -162,8 +162,15 @@ trait ExportTrait
             $browser->element("@toggle_data_format_$format")->click();
 
             if (count($fields)) {
-                $browser->waitFor('@toggle_fields');
-                $browser->click('@toggle_fields');
+                $browser->waitFor('[data-dusk^="toggle_fields_"]');
+
+                foreach ($browser->elements('[data-dusk^="toggle_fields_"]') as $toggle) {
+                    $toggle->click();
+                }
+
+                foreach ($browser->elements('.export-section-label-icon.mdi-menu-right') as $collapsedIcon) {
+                    $collapsedIcon->click();
+                }
 
                 foreach ($fields as $field) {
                     $browser->click("@option_$field");

@@ -142,7 +142,7 @@ class ProductReservationsExportTest extends TestCase
         $response = $this->getJson(sprintf($this->apiExportFieldsUrl, $provider->id), $apiHeaders);
 
         $response->assertStatus(200);
-        $this->assertNotContains('amount_extra', Arr::pluck($response->json('data'), 'key'));
+        $this->assertNotContains('amount_extra', Arr::flatten($response->json('data.*.fields.*.key')));
 
         // Assert extra amount field rejected without permission
         $url = sprintf($this->apiExportUrl, $provider->id) . '?' . http_build_query([
@@ -159,7 +159,7 @@ class ProductReservationsExportTest extends TestCase
         $response = $this->getJson(sprintf($this->apiExportFieldsUrl, $provider->id), $apiHeaders);
 
         $response->assertStatus(200);
-        $this->assertContains('amount_extra', Arr::pluck($response->json('data'), 'key'));
+        $this->assertContains('amount_extra', Arr::flatten($response->json('data.*.fields.*.key')));
 
         // Assert extra amount field exported with permission
         $response = $this->getJson(sprintf($this->apiExportUrl, $provider->id) . '?' . http_build_query([

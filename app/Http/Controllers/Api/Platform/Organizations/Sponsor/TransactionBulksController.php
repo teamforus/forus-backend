@@ -8,7 +8,7 @@ use App\Http\Requests\Api\Platform\Organizations\Sponsor\TransactionBulks\IndexT
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\TransactionBulks\StoreTransactionBulksRequest;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\TransactionBulks\UpdateTransactionBulksRequest;
 use App\Http\Requests\BaseFormRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\VoucherTransactionBulkResource;
 use App\Models\Organization;
 use App\Models\VoucherTransactionBulk;
@@ -178,7 +178,7 @@ class TransactionBulksController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('viewAny', [VoucherTransactionBulk::class, $organization]);
 
-        return ExportFieldArrResource::collection(VoucherTransactionBulksExport::getExportFields());
+        return ExportFieldGroupArrResource::collection(VoucherTransactionBulksExport::getExportFieldGroups());
     }
 
     /**

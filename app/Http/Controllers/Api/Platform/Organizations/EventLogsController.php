@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api\Platform\Organizations;
 use App\Exports\EventLogsExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\EventLog\IndexEventLogRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\Sponsor\EventLogResource;
 use App\Models\Organization;
 use App\Searches\EmployeeEventLogSearch;
@@ -54,7 +54,7 @@ class EventLogsController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('viewAny', [EventLog::class, $organization]);
 
-        return ExportFieldArrResource::collection(EventLogsExport::getExportFields());
+        return ExportFieldGroupArrResource::collection(EventLogsExport::getExportFieldGroups());
     }
 
     /**

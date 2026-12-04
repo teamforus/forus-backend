@@ -6,37 +6,36 @@ use App\Exports\Base\BaseExport;
 use App\Http\Resources\Sponsor\SponsorIdentityResource;
 use App\Models\Identity;
 use App\Models\Organization;
+use App\Models\RecordType;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 
 class IdentityProfilesExport extends BaseExport
 {
     protected static string $transKey = 'identity_profiles';
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'id',
-        'type',
-        'identity_provider_status',
-        'given_name',
-        'family_name',
-        'email',
-        'bsn',
-        'client_number',
-        'birth_date',
-        'last_activity',
-        'city',
-        'street',
-        'house_number',
-        'house_number_addition',
-        'postal_code',
-        'municipality_name',
-        'neighborhood_name',
+        'common' => [
+            'id',
+            'type',
+            'identity_provider_status',
+            'email',
+            'bsn',
+            'last_activity',
+        ],
     ];
+
+    /**
+     * @var Collection|null
+     */
+    private ?Collection $profileRecordTypes = null;
 
     /**
      * @param Builder|Relation|Model $builder
@@ -52,25 +51,51 @@ class IdentityProfilesExport extends BaseExport
     }
 
     /**
+     * Common fields + one group per profile record group (record types without a group go to "records").
+     *
      * @param Organization|null $organization
+     * @param Collection|null $profileRecordTypes already loaded profile record types of the organization
      * @return array
      */
-    public static function getExportFields(Organization $organization = null): array
-    {
-        return array_reduce(static::$exportFields, function ($list, $key) use ($organization) {
-            if (!$organization?->bsn_enabled && $key === 'bsn') {
-                return $list;
-            }
+    public static function getExportFieldGroups(
+        ?Organization $organization = null,
+        ?Collection $profileRecordTypes = null,
+    ): array {
+        $commonGroups = static::makeExportFieldGroups(static::filterExportFieldKeys(
+            static::$exportFields,
+            fn (string $key) => match ($key) {
+                'bsn' => (bool) $organization?->bsn_enabled,
+                'identity_provider_status' => (bool) $organization?->showsIdentityProviderProfileStatus(),
+                default => true,
+            },
+        ));
 
-            if ($key === 'identity_provider_status' && !$organization?->showsIdentityProviderProfileStatus()) {
-                return $list;
-            }
+        $recordGroups = ($profileRecordTypes ?? static::getProfileRecordTypes($organization))
+            ->groupBy(fn (RecordType $type) => $type->profile_record_group ? "records_{$type->profile_record_group->key}" : 'records')
+            ->map(fn (Collection $types, string $key) => static::makeExportFieldGroup(
+                $key,
+                $types->first()->profile_record_group?->name ?? trans('export.groups.records'),
+                $types->map(fn (RecordType $type) => [
+                    'key' => $type->key,
+                    'name' => $type->name,
+                ])->toArray(),
+            ))
+            ->values()
+            ->toArray();
 
-            return [...$list, [
-                'key' => $key,
-                'name' => static::trans($key),
-            ]];
-        }, []);
+        return [...$commonGroups, ...$recordGroups];
+    }
+
+    /**
+     * @param Organization|null $organization
+     * @param Collection|null $profileRecordTypes already loaded profile record types of the organization
+     * @return array
+     */
+    public static function getExportFields(
+        ?Organization $organization = null,
+        ?Collection $profileRecordTypes = null,
+    ): array {
+        return static::flattenExportFieldGroups(static::getExportFieldGroups($organization, $profileRecordTypes));
     }
 
     /**
@@ -90,32 +115,41 @@ class IdentityProfilesExport extends BaseExport
                 : __('export.identity_profiles.identity_provider_statuses.disabled');
         }
 
+        $profileRecords = $this->getProfileRecordTypesCached()->mapWithKeys(fn (RecordType $recordType) => [
+            $recordType->key => Arr::get($records, "$recordType->key.0.value_locale", '-'),
+        ]);
+
         return [
             'id' => $model->id ?: '',
             'type' => !$model->creator_organization_id || $model->creator_organization_id === $this->organization->id
                 ? $model->type_locale
                 : '-',
             'identity_provider_status' => $provisioningStatus,
-            'given_name' => Arr::get($records, 'given_name.0.value_locale', '-'),
-            'family_name' => Arr::get($records, 'family_name.0.value_locale', '-'),
             'email' => $model->email,
             'bsn' => $this->organization->bsn_enabled ? $model->bsn ?: '-' : '-',
-            'client_number' => Arr::get($records, 'client_number.0.value_locale', '-'),
-            'birth_date' => Arr::get($records, 'birth_date.0.value_locale', '-'),
-            'last_activity' => format_datetime_locale(Arr::first($model->sessions)?->last_activity_at),
-            'city' => Arr::get($records, 'city.0.value_locale', '-'),
-            'street' => Arr::get($records, 'street.0.value_locale', '-'),
-            'house_number' => Arr::get($records, 'house_number.0.value_locale', '-'),
-            'house_number_addition' => Arr::get($records, 'house_number_addition.0.value_locale', '-'),
-            'postal_code' => Arr::get($records, 'postal_code.0.value_locale', '-'),
-            'municipality_name' => Arr::get($records, 'municipality_name.0.value_locale', '-'),
-            'neighborhood_name' => Arr::get($records, 'neighborhood_name.0.value_locale', '-'),
+            'last_activity' => format_datetime_locale($model->session_last_activity?->last_activity_at),
+            ...$profileRecords,
         ];
     }
 
+    /**
+     * @return array
+     */
     protected function getFieldLabels(): array
     {
-        return Arr::pluck(static::getExportFields($this->organization), 'name', 'key');
+        return Arr::pluck(
+            static::getExportFields($this->organization, $this->getProfileRecordTypesCached()),
+            'name',
+            'key',
+        );
+    }
+
+    /**
+     * @return Collection
+     */
+    protected function getProfileRecordTypesCached(): Collection
+    {
+        return $this->profileRecordTypes ??= static::getProfileRecordTypes($this->organization);
     }
 
     /**
@@ -123,6 +157,54 @@ class IdentityProfilesExport extends BaseExport
      */
     protected function getBuilderWithArray(): array
     {
-        return SponsorIdentityResource::LOAD;
+        return [
+            'primary_email',
+            'record_bsn',
+            'identity_provider_managed_membership.connection',
+            'session_last_activity' => fn (Builder|Relation $query) => $query->withTrashed(),
+            'profiles' => fn (Builder|Relation $query) => $query->where('organization_id', $this->organization->id),
+            'profiles.profile_records.record_type.translations',
+            'profiles.profile_records.record_type.record_type_options.translations',
+            'profiles.profile_records.employee.identity.primary_email',
+        ];
+    }
+
+    /**
+     * Profile record types of the organization, sorted by group and by order within the group.
+     *
+     * @param Organization|null $organization
+     * @return Collection
+     */
+    private static function getProfileRecordTypes(?Organization $organization): Collection
+    {
+        if (!$organization) {
+            return collect();
+        }
+
+        $recordTypes = RecordType::searchRecordTypes(
+            organizationId: $organization->id,
+            profileRecords: true,
+            excludeKeys: [RecordType::KEY_BSN],
+        );
+
+        return EloquentCollection::make($recordTypes->values())
+            ->load('profile_record_group.translations')
+            ->sortBy([
+                fn (RecordType $a, RecordType $b) => static::groupSortOrder($a) <=> static::groupSortOrder($b),
+                fn (RecordType $a, RecordType $b) => $a->profile_sort_order <=> $b->profile_sort_order,
+                fn (RecordType $a, RecordType $b) => $a->id <=> $b->id,
+            ])
+            ->keyBy('key');
+    }
+
+    /**
+     * Record types without a group go last.
+     *
+     * @param RecordType $recordType
+     * @return int
+     */
+    private static function groupSortOrder(RecordType $recordType): int
+    {
+        return $recordType->profile_record_group?->sort_order ?? PHP_INT_MAX;
     }
 }

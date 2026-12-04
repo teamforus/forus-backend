@@ -3,6 +3,7 @@
 namespace Tests\Feature\Exports;
 
 use App\Exports\VoucherTransactionsProviderExport;
+use App\Exports\VoucherTransactionsSponsorExport;
 use App\Models\Organization;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
@@ -52,6 +53,25 @@ class VoucherTransactionsProviderExportTest extends TestCase
 
         $fields = Arr::pluck(VoucherTransactionsProviderExport::getExportFields(), 'name');
         $this->assertExportedData($response, $transaction, $fields);
+
+        // requester profile data and the sponsor voucher number are sponsor only
+        $fieldKeys = VoucherTransactionsProviderExport::getExportFieldsRaw();
+
+        $profileGroup = Arr::first(
+            VoucherTransactionsSponsorExport::getExportFieldGroups(),
+            fn (array $group) => $group['key'] === 'profile',
+        );
+
+        $this->assertNotEmpty($profileGroup['fields'] ?? null);
+
+        foreach (['voucher_number', ...Arr::pluck($profileGroup['fields'], 'key')] as $key) {
+            $this->assertNotContains($key, $fieldKeys);
+        }
+
+        $this->getJson(sprintf($this->apiExportUrl, $providerOrganization->id) . '?' . http_build_query([
+            'data_format' => 'csv',
+            'fields' => ['id', 'profile_given_name'],
+        ]), $apiHeaders)->assertJsonValidationErrors('fields.1');
 
         // Assert with passed all fields
         $url = sprintf($this->apiExportUrl, $providerOrganization->id) . '?' . http_build_query([

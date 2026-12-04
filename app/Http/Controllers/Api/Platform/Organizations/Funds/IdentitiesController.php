@@ -7,7 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Funds\Identities\ExportIdentitiesRequest;
 use App\Http\Requests\Api\Platform\Organizations\Funds\Identities\IndexIdentitiesRequest;
 use App\Http\Requests\Api\Platform\Organizations\Funds\Identities\SendIdentityNotificationRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\Sponsor\SponsorIdentityResource;
 use App\Models\Fund;
 use App\Models\FundProvider;
@@ -95,7 +95,7 @@ class IdentitiesController extends Controller
         $this->authorize('show', [$organization]);
         $this->authorize('showIdentities', [$fund, $organization]);
 
-        return ExportFieldArrResource::collection(FundIdentitiesExport::getExportFields());
+        return ExportFieldGroupArrResource::collection(FundIdentitiesExport::getExportFieldGroups());
     }
 
     /**

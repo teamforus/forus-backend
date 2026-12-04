@@ -20,9 +20,9 @@ class SponsorVoucherTransactionResource extends BaseJsonResource
     public const array LOAD = [
         'voucher.fund:id,name,organization_id',
         'voucher.fund.organization.bank_connection_active.bank_connection_default_account',
-        'voucher.product_reservation',
         'voucher_transaction_bulk',
         'provider:id,name,iban',
+        'product_reservation.voucher:id,number',
     ];
 
     public const array LOAD_NESTED = [
@@ -62,8 +62,12 @@ class SponsorVoucherTransactionResource extends BaseJsonResource
             'transaction_cost' => currency_format($transaction->transaction_cost),
             'transaction_cost_locale' => currency_format_locale($transaction->transaction_cost),
             'product' => new ProductTinyResource($transaction->product),
-            'product_reservation' => $transaction->product_reservation?->only([
-                'id', 'voucher_id',
+            'product_reservation' => $transaction->product_reservation ? [
+                ...$transaction->product_reservation->only(['id', 'voucher_id']),
+                'voucher' => $transaction->product_reservation->voucher->only(['id', 'number']),
+            ] : null,
+            'voucher' => $transaction->voucher->only([
+                'id', 'number',
             ]),
             'non_cancelable_at_locale' => format_date_locale($transaction->non_cancelable_at),
             'execution_date_locale' => format_date_locale($transaction->voucher_transaction_bulk?->execution_date),

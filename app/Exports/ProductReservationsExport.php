@@ -23,27 +23,29 @@ class ProductReservationsExport extends BaseExport
     protected const array DYNAMIC_FIELDS_KEYS = [self::DYNAMIC_FIELD_RECORDS];
 
     /**
-     * @var array|string[][]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'code',
-        'product_name',
-        'amount',
-        'amount_extra',
-        'email',
-        'first_name',
-        'last_name',
-        'user_note',
-        'phone',
-        'address',
-        'birth_date',
-        'state',
-        'created_at',
-        'expire_at',
-        'ean',
-        'sku',
-        'transaction_id',
-        'records',
+        'common' => [
+            'code',
+            'product_name',
+            'amount',
+            'amount_extra',
+            'email',
+            'first_name',
+            'last_name',
+            'user_note',
+            'phone',
+            'address',
+            'birth_date',
+            'state',
+            'created_at',
+            'expire_at',
+            'ean',
+            'sku',
+            'transaction_id',
+            'records',
+        ],
     ];
 
     /**
@@ -89,33 +91,40 @@ class ProductReservationsExport extends BaseExport
      * @param Organization|null $organization
      * @return array
      */
-    public static function getExportFields(Organization $organization = null): array
+    public static function getExportFieldGroups(?Organization $organization = null): array
     {
-        $canViewExtraPayment = $organization?->canViewExtraPaymentsAsProvider();
-
-        return array_reduce(static::$exportFields, function ($list, $key) use ($canViewExtraPayment) {
-            if (!$canViewExtraPayment && $key === 'amount_extra') {
-                return $list;
-            }
-
-            return [...$list, [
-                'key' => $key,
-                'name' => static::trans($key),
-            ]];
-        }, []);
+        return static::makeExportFieldGroups(static::getExportFieldKeys($organization));
     }
 
     /**
      * @param Organization|null $organization
      * @return array
      */
-    public static function getExportFieldsRaw(Organization $organization = null): array
+    public static function getExportFields(?Organization $organization = null): array
     {
-        $canViewExtraPayment = $organization?->canViewExtraPaymentsAsProvider();
+        return static::flattenExportFieldGroups(static::getExportFieldGroups($organization));
+    }
 
-        return array_filter(
+    /**
+     * @param Organization|null $organization
+     * @return array
+     */
+    public static function getExportFieldsRaw(?Organization $organization = null): array
+    {
+        return array_merge(...array_values(static::getExportFieldKeys($organization)));
+    }
+
+    /**
+     * @param Organization|null $organization
+     * @return array<string, string[]>
+     */
+    protected static function getExportFieldKeys(?Organization $organization): array
+    {
+        $canViewExtraPayment = (bool) $organization?->canViewExtraPaymentsAsProvider();
+
+        return static::filterExportFieldKeys(
             static::$exportFields,
-            fn ($value) => $value !== 'amount_extra' || $canViewExtraPayment
+            fn (string $key) => $key !== 'amount_extra' || $canViewExtraPayment,
         );
     }
 

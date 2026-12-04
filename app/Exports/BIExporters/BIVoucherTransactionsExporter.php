@@ -22,6 +22,7 @@ class BIVoucherTransactionsExporter extends BaseBIExporter
         $export = new VoucherTransactionsSponsorExport(
             $search->searchSponsor($this->organization),
             VoucherTransactionsSponsorExport::getExportFieldsRaw(),
+            $this->organization,
         );
 
         return $this->transformExportRows($export);

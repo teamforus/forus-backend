@@ -7,7 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Prevalidations\SearchPrevalidationsRequest;
 use App\Http\Requests\Api\Platform\Organizations\Prevalidations\StorePrevalidationsRequest;
 use App\Http\Requests\Api\Platform\Organizations\Prevalidations\UploadPrevalidationsRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\PrevalidationResource;
 use App\Models\Fund;
 use App\Models\Organization;
@@ -142,7 +142,7 @@ class PrevalidationController extends Controller
     {
         $this->authorize('viewAny', [Prevalidation::class, $organization]);
 
-        return ExportFieldArrResource::collection(PrevalidationsExport::getExportFields());
+        return ExportFieldGroupArrResource::collection(PrevalidationsExport::getExportFieldGroups());
     }
 
     /**

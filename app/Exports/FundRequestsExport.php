@@ -19,18 +19,20 @@ class FundRequestsExport extends BaseExport
     protected const array DYNAMIC_FIELDS_KEYS = [self::DYNAMIC_FIELD_RECORDS];
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'bsn',
-        'fund_name',
-        'status',
-        'validator',
-        'created_at',
-        'resolved_at',
-        'lead_time_days',
-        'lead_time_locale',
-        'records',
+        'common' => [
+            'bsn',
+            'fund_name',
+            'status',
+            'validator',
+            'created_at',
+            'resolved_at',
+            'lead_time_days',
+            'lead_time_locale',
+            'records',
+        ],
     ];
 
     /**
