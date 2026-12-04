@@ -17,7 +17,7 @@ use App\Http\Requests\Api\Platform\Organizations\ProductReservations\UpdateProdu
 use App\Http\Requests\Api\Platform\Organizations\ProductReservations\UpdateProductReservationRequest;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Requests\BaseIndexFormRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\NoteResource;
 use App\Http\Resources\Provider\ProviderProductReservationResource;
 use App\Http\Resources\ProviderMessageResource;
@@ -269,7 +269,7 @@ class ProductReservationsController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('viewAnyProvider', [ProductReservation::class, $organization]);
 
-        return ExportFieldArrResource::collection(ProductReservationsExport::getExportFields($organization));
+        return ExportFieldGroupArrResource::collection(ProductReservationsExport::getExportFieldGroups($organization));
     }
 
     /**

@@ -13,7 +13,9 @@ class IndexTransactionsRequest extends BaseIndexTransactionsRequest
     public function rules(): array
     {
         return array_merge(parent::rules(), [
-            ...$this->exportableResourceRules(VoucherTransactionsSponsorExport::getExportFieldsRaw()),
+            ...$this->exportableResourceRules(VoucherTransactionsSponsorExport::getExportFieldsRaw(
+                VoucherTransactionsSponsorExport::canExportProfileFields($this->organization, $this->identity()),
+            )),
         ]);
     }
 }

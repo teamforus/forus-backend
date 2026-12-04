@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api\Platform\Organizations\Provider;
 use App\Exports\VoucherTransactionsProviderExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Provider\Transactions\IndexTransactionsRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\Provider\ProviderVoucherTransactionResource;
 use App\Models\Organization;
 use App\Models\VoucherTransaction;
@@ -67,7 +67,7 @@ class TransactionsController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('viewAnyProvider', [VoucherTransaction::class, $organization]);
 
-        return ExportFieldArrResource::collection(VoucherTransactionsProviderExport::getExportFields());
+        return ExportFieldGroupArrResource::collection(VoucherTransactionsProviderExport::getExportFieldGroups());
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Exports\BIExporters\BIFundProvidersExporter;
 use App\Exports\BIExporters\BIFundRequestsExporter;
 use App\Exports\BIExporters\BIFundsDetailedExporter;
 use App\Exports\BIExporters\BIFundsExporter;
+use App\Exports\BIExporters\BIIdentityProfilesExporter;
 use App\Exports\BIExporters\BIReimbursementsExporter;
 use App\Exports\BIExporters\BIVouchersExporter;
 use App\Exports\BIExporters\BIVoucherTransactionBulksExporter;
@@ -119,6 +120,7 @@ class BIConnectionService
             new BIVoucherTransactionBulksExporter($this->organization),
             new BIEventLogsExporter($this->organization),
             new BIFundRequestsExporter($this->organization),
+            new BIIdentityProfilesExporter($this->organization),
         ];
     }
 }

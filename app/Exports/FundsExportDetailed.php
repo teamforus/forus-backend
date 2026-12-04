@@ -27,35 +27,37 @@ class FundsExportDetailed extends BaseExport
     ];
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'name',
-        'budget_amount_per_voucher',
-        'budget_average_per_voucher',
-        'budget_total_spent_amount',
-        'budget_total_left_amount',
-        'budget_total_spent_percentage',
-        'budget_total_left_percentage',
-        'budget_vouchers_count',
-        'budget_vouchers_inactive_count',
-        'budget_vouchers_inactive_percentage',
-        'budget_vouchers_active_percentage',
-        'budget_vouchers_active_count',
-        'budget_vouchers_deactivated_count',
-        'budget_children_count',
+        'common' => [
+            'name',
+            'budget_amount_per_voucher',
+            'budget_average_per_voucher',
+            'budget_total_spent_amount',
+            'budget_total_left_amount',
+            'budget_total_spent_percentage',
+            'budget_total_left_percentage',
+            'budget_vouchers_count',
+            'budget_vouchers_inactive_count',
+            'budget_vouchers_inactive_percentage',
+            'budget_vouchers_active_percentage',
+            'budget_vouchers_active_count',
+            'budget_vouchers_deactivated_count',
+            'budget_children_count',
 
-        'budget_vouchers_amount',
-        'budget_vouchers_active_amount',
-        'budget_vouchers_inactive_amount',
-        'budget_vouchers_deactivated_amount',
+            'budget_vouchers_amount',
+            'budget_vouchers_active_amount',
+            'budget_vouchers_inactive_amount',
+            'budget_vouchers_deactivated_amount',
 
-        'product_vouchers_amount',
-        'product_vouchers_active_amount',
-        'product_vouchers_inactive_amount',
-        'product_vouchers_deactivated_amount',
+            'product_vouchers_amount',
+            'product_vouchers_active_amount',
+            'product_vouchers_inactive_amount',
+            'product_vouchers_deactivated_amount',
 
-        'payout_vouchers_amount',
+            'payout_vouchers_amount',
+        ],
     ];
 
     /**
@@ -117,12 +119,18 @@ class FundsExportDetailed extends BaseExport
      * @param bool $withPayoutFields
      * @return array
      */
+    public static function getExportFieldGroups(bool $withPayoutFields = true): array
+    {
+        return static::makeExportFieldGroups(static::getExportFieldKeys($withPayoutFields));
+    }
+
+    /**
+     * @param bool $withPayoutFields
+     * @return array
+     */
     public static function getExportFields(bool $withPayoutFields = true): array
     {
-        return array_reduce(self::getExportFieldsRaw($withPayoutFields), fn ($list, $key) => array_merge($list, [[
-            'key' => $key,
-            'name' => static::trans($key),
-        ]]), []);
+        return static::flattenExportFieldGroups(static::getExportFieldGroups($withPayoutFields));
     }
 
     /**
@@ -131,9 +139,19 @@ class FundsExportDetailed extends BaseExport
      */
     public static function getExportFieldsRaw(bool $withPayoutFields = true): array
     {
-        return $withPayoutFields
-            ? static::$exportFields
-            : array_filter(static::$exportFields, fn (string $item) => !in_array($item, static::$exportFieldsPayouts));
+        return array_merge(...array_values(static::getExportFieldKeys($withPayoutFields)));
+    }
+
+    /**
+     * @param bool $withPayoutFields
+     * @return array<string, string[]>
+     */
+    protected static function getExportFieldKeys(bool $withPayoutFields): array
+    {
+        return $withPayoutFields ? static::$exportFields : static::filterExportFieldKeys(
+            static::$exportFields,
+            fn (string $key) => !in_array($key, static::$exportFieldsPayouts, true),
+        );
     }
 
     protected function getRow(Model|Fund $model): array

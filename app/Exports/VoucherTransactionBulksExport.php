@@ -11,15 +11,17 @@ class VoucherTransactionBulksExport extends BaseExport
     protected static string $transKey = 'voucher_transaction_bulks';
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'id',
-        'quantity',
-        'amount',
-        'bank_name',
-        'date_transaction',
-        'state',
+        'common' => [
+            'id',
+            'quantity',
+            'amount',
+            'bank_name',
+            'date_transaction',
+            'state',
+        ],
     ];
 
     /**

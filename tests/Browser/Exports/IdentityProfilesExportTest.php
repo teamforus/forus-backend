@@ -62,11 +62,12 @@ class IdentityProfilesExportTest extends DuskTestCase
                         'id', 'given_name', 'family_name', 'email',
                     ]);
 
+                    // columns follow the export field order (profile records come after the common fields)
                     $data && $this->assertExportedData($identity, $data, [
                         IdentityProfilesExport::trans('id'),
+                        IdentityProfilesExport::trans('email'),
                         IdentityProfilesExport::trans('given_name'),
                         IdentityProfilesExport::trans('family_name'),
-                        IdentityProfilesExport::trans('email'),
                     ]);
                 }
 

@@ -15,14 +15,16 @@ class FundIdentitiesExport extends BaseExport
     protected static string $transKey = 'fund_identities';
 
     /**
-     * @var array|string[][]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'id',
-        'email',
-        'count_vouchers',
-        'count_vouchers_active',
-        'count_vouchers_active_with_balance',
+        'common' => [
+            'id',
+            'email',
+            'count_vouchers',
+            'count_vouchers_active',
+            'count_vouchers_active_with_balance',
+        ],
     ];
 
     /**

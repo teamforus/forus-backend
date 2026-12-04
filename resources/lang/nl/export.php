@@ -15,6 +15,12 @@ return [
     |
     */
 
+    'groups' => [
+        'common' => 'Algemeen',
+        'profile' => 'Profielgegevens',
+        'records' => 'Overige gegevens',
+    ],
+
     'providers' => [
         'fund' => 'Fondsnaam',
         'implementation' => 'Website',
@@ -263,6 +269,17 @@ return [
         'product_id' => 'Aanbod ID',
         'notes_provider' => 'Notities',
         'reservation_code' => 'Reservering nummer',
+        'voucher_number' => 'Tegoednummer',
+        'profile_id' => 'Profiel ID',
+        'profile_given_name' => 'Profiel voornaam',
+        'profile_family_name' => 'Profiel achternaam',
+        'profile_city' => 'Profiel woonplaats',
+        'profile_street' => 'Profiel straatnaam',
+        'profile_house_number' => 'Profiel huisnummer',
+        'profile_house_number_addition' => 'Profiel huisnummer toevoeging',
+        'profile_postal_code' => 'Profiel postcode',
+        'profile_municipality_name' => 'Profiel gemeentenaam',
+        'profile_neighborhood_name' => 'Profiel woonwijk',
         'state-values' => [
             'success' => 'voltooid',
             'pending' => 'in afwachting',

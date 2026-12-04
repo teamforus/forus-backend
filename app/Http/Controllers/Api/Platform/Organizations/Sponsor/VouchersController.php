@@ -19,7 +19,7 @@ use App\Http\Requests\Api\Platform\Organizations\Vouchers\StoreBatchVoucherReque
 use App\Http\Requests\Api\Platform\Organizations\Vouchers\StoreVoucherRequest;
 use App\Http\Requests\Api\Platform\Organizations\Vouchers\UpdateVoucherRequest;
 use App\Http\Requests\Api\Platform\Organizations\Vouchers\VouchersFromProfilesRequest;
-use App\Http\Resources\Arr\ExportFieldVoucherArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\Arr\VoucherExportArrResource;
 use App\Http\Resources\Sponsor\SponsorVoucherResource;
 use App\Models\Fund;
@@ -605,7 +605,7 @@ class VouchersController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('export', [Voucher::class, $organization]);
 
-        return ExportFieldVoucherArrResource::collection(VoucherExport::getExportFields(
+        return ExportFieldGroupArrResource::collection(VoucherExport::getExportFieldGroups(
             $request->input('type', 'budget')
         ));
     }

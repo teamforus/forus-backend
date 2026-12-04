@@ -20,19 +20,21 @@ class EmployeesExport extends BaseExport
     protected const array DYNAMIC_FIELDS_KEYS = [self::DYNAMIC_FIELD_ROLES];
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'email',
-        'owner',
-        'branch_number',
-        'branch_name',
-        'branch_id',
-        'is_2fa_configured',
-        'created_at',
-        'updated_at',
-        'last_activity',
-        'roles',
+        'common' => [
+            'email',
+            'owner',
+            'branch_number',
+            'branch_name',
+            'branch_id',
+            'is_2fa_configured',
+            'created_at',
+            'updated_at',
+            'last_activity',
+            'roles',
+        ],
     ];
 
     /**

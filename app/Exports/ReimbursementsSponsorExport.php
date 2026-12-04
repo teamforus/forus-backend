@@ -11,29 +11,31 @@ class ReimbursementsSponsorExport extends BaseExport
     protected static string $transKey = 'reimbursements';
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'id',
-        'code',
-        'implementation_name',
-        'fund_name',
-        'amount',
-        'employee',
-        'email',
-        'bsn',
-        'iban',
-        'iban_name',
-        'provider_name',
-        'category',
-        'title',
-        'description',
-        'files_count',
-        'lead_time',
-        'submitted_at',
-        'resolved_at',
-        'expired',
-        'state',
+        'common' => [
+            'id',
+            'code',
+            'implementation_name',
+            'fund_name',
+            'amount',
+            'employee',
+            'email',
+            'bsn',
+            'iban',
+            'iban_name',
+            'provider_name',
+            'category',
+            'title',
+            'description',
+            'files_count',
+            'lead_time',
+            'submitted_at',
+            'resolved_at',
+            'expired',
+            'state',
+        ],
     ];
 
     /**

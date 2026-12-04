@@ -7,7 +7,7 @@ use App\Exports\ProviderFinancesExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\Providers\ExportProviderFinancesRequest;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\Providers\IndexProvidersRequest;
-use App\Http\Resources\Arr\ExportFieldArrResource;
+use App\Http\Resources\Arr\ExportFieldGroupArrResource;
 use App\Http\Resources\ProviderFinancialResource;
 use App\Http\Resources\Sponsor\SponsorProviderResource;
 use App\Models\FundProvider;
@@ -97,7 +97,7 @@ class ProvidersController extends Controller
         $this->authorize('viewAnySponsor', [FundProvider::class, $organization]);
         $this->authorize('listSponsorProviders', $organization);
 
-        return ExportFieldArrResource::collection(FundProvidersExport::getExportFields());
+        return ExportFieldGroupArrResource::collection(FundProvidersExport::getExportFieldGroups());
     }
 
     /**
@@ -173,7 +173,7 @@ class ProvidersController extends Controller
         $this->authorize('viewAnySponsor', [FundProvider::class, $organization]);
         $this->authorize('listSponsorProviders', $organization);
 
-        return ExportFieldArrResource::collection(ProviderFinancesExport::getExportFields());
+        return ExportFieldGroupArrResource::collection(ProviderFinancesExport::getExportFieldGroups());
     }
 
     /**

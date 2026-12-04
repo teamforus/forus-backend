@@ -7,6 +7,7 @@ use App\Models\Fund;
 use App\Models\Identity;
 use App\Models\Organization;
 use App\Models\Permission;
+use App\Models\RecordType;
 use App\Services\IdentityProviderService\Models\IdentityProviderMembership;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Arr;
@@ -74,10 +75,86 @@ class IdentityProfilesExportTest extends TestCase
 
         $this->assertExportedData($response, $identity, [
             IdentityProfilesExport::trans('id'),
+            IdentityProfilesExport::trans('email'),
             IdentityProfilesExport::trans('given_name'),
             IdentityProfilesExport::trans('family_name'),
-            IdentityProfilesExport::trans('email'),
         ]);
+    }
+
+    /**
+     * The profile columns are the organization's profile record types (with their own names),
+     * with or without requester imports.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testIdentityProfilesExportProfileRecordFields(): void
+    {
+        $identity = $this->makeIdentity($this->makeUniqueEmail());
+        $organization = $this->makeTestOrganization($this->makeIdentity(), ['allow_requester_imports' => true]);
+        $this->makeTestVoucher($this->makeTestFund($organization), $identity);
+
+        $identity->profiles()->create(['organization_id' => $organization->id])->updateRecords([
+            'given_name' => 'John',
+            'family_name' => 'Doe',
+            'mailing_city' => 'Groningen',
+        ]);
+
+        $recordTypes = RecordType::searchRecordTypes(
+            organizationId: $organization->id,
+            profileRecords: true,
+            excludeKeys: [RecordType::KEY_BSN],
+        );
+
+        // available fields: base fields + every profile record type (sorted by profile record group),
+        // without the bsn record type
+        $fields = IdentityProfilesExport::getExportFields($organization);
+        $fieldKeys = Arr::pluck($fields, 'key');
+
+        $this->assertEqualsCanonicalizing(
+            $recordTypes->pluck('key')->all(),
+            array_slice($fieldKeys, -$recordTypes->count()),
+        );
+
+        $this->assertContains('mailing_city', $fieldKeys);
+        $this->assertSame(count($fieldKeys), count(array_unique($fieldKeys)));
+
+        $this->apiGetIdentitiesExportFieldsRequest($organization->id, $organization->identity)
+            ->assertOk()
+            ->assertJsonFragment(['key' => 'mailing_city', 'name' => RecordType::findByKey('mailing_city')->name]);
+
+        // export without fields - all fields, with the record values in the record type columns
+        $rows = $this->assertCsvExportResponse(
+            $this->apiExportIdentitiesRequest($organization->id, $organization->identity),
+        );
+
+        $this->assertExportHeaders($rows, Arr::pluck($fields, 'name'));
+        $row = array_combine($fieldKeys, $rows[1]);
+
+        $this->assertSame($identity->email, $row['email']);
+        $this->assertSame('John', $row['given_name']);
+        $this->assertSame('Doe', $row['family_name']);
+        $this->assertSame('Groningen', $row['mailing_city']);
+        $this->assertSame('-', $row['mailing_street']);
+
+        // specific fields
+        $rows = $this->assertCsvExportResponse($this->apiExportIdentitiesRequest($organization->id, $organization->identity, [
+            'fields' => ['id', 'email', 'given_name', 'mailing_city'],
+        ]));
+
+        $this->assertExportHeaders($rows, [
+            IdentityProfilesExport::trans('id'),
+            IdentityProfilesExport::trans('email'),
+            RecordType::findByKey('given_name')->name,
+            RecordType::findByKey('mailing_city')->name,
+        ]);
+
+        $this->assertEquals([$identity->id, $identity->email, 'John', 'Groningen'], $rows[1]);
+
+        // requester imports don't change the available profile fields
+        $organization->forceFill(['allow_requester_imports' => false])->save();
+
+        $this->assertSame($fieldKeys, Arr::pluck(IdentityProfilesExport::getExportFields($organization), 'key'));
     }
 
     /**

@@ -17,7 +17,7 @@ class BaseVoucherTransactionsExport extends BaseExport
         'provider',
         'voucher.fund',
         'notes_provider',
-        'product_reservation',
+        'product_reservation.voucher:id,number',
     ];
 
     /**
@@ -50,6 +50,7 @@ class BaseVoucherTransactionsExport extends BaseExport
             'bulk_status_locale' => $model->bulk_status_locale,
             'notes_provider' => $model->notes_provider->pluck('message')->implode("\n"),
             'reservation_code' => $model->product_reservation?->code,
+            'voucher_number' => $model->product_reservation?->voucher->number ?? $model->voucher->number,
         ];
     }
 }

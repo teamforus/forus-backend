@@ -16,10 +16,11 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithColumnFor
 {
     use FormatsExportedData;
 
+    protected const array DYNAMIC_FIELDS_KEYS = [];
+
     protected Collection $data;
     protected static string $transKey = '';
     protected static array $exportFields = [];
-    protected const array DYNAMIC_FIELDS_KEYS = [];
 
     protected array $headings = [];
     protected array $columnKeys = [];
@@ -27,6 +28,11 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithColumnFor
 
     protected array $builderWithArray = [];
     protected array $builderWithCountArray = [];
+
+    /**
+     * @var array|null
+     */
+    private ?array $fieldLabels = null;
 
     /**
      * @param Builder|Relation|Model|null $builder
@@ -66,12 +72,17 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithColumnFor
     /**
      * @return array
      */
+    public static function getExportFieldGroups(): array
+    {
+        return static::makeExportFieldGroups(static::$exportFields);
+    }
+
+    /**
+     * @return array
+     */
     public static function getExportFields(): array
     {
-        return array_reduce(static::$exportFields, fn ($list, $key) => array_merge($list, [[
-            'key' => $key,
-            'name' => static::trans($key),
-        ]]), []);
+        return static::flattenExportFieldGroups(static::getExportFieldGroups());
     }
 
     /**
@@ -79,7 +90,7 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithColumnFor
      */
     public static function getExportFieldsRaw(): array
     {
-        return static::$exportFields;
+        return array_merge(...array_values(static::$exportFields));
     }
 
     /**
@@ -91,6 +102,64 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithColumnFor
         $transKey = static::$transKey;
 
         return trans("export.$transKey.$key");
+    }
+
+    /**
+     * @param array<string, string[]> $groups
+     * @return array
+     */
+    protected static function makeExportFieldGroups(array $groups): array
+    {
+        $result = [];
+
+        foreach ($groups as $group => $keys) {
+            if (empty($keys)) {
+                continue;
+            }
+
+            $fields = array_map(fn (string $key) => [
+                'key' => $key,
+                'name' => static::trans($key),
+            ], $keys);
+
+            $result[] = static::makeExportFieldGroup($group, trans("export.groups.$group"), $fields);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param string $key
+     * @param string|null $name
+     * @param array $fields
+     * @return array
+     */
+    protected static function makeExportFieldGroup(string $key, ?string $name, array $fields): array
+    {
+        return [
+            'key' => $key,
+            'name' => $name,
+            'fields' => array_values($fields),
+        ];
+    }
+
+    /**
+     * @param array<string, string[]> $groups
+     * @param callable(string): bool $filter
+     * @return array<string, string[]>
+     */
+    protected static function filterExportFieldKeys(array $groups, callable $filter): array
+    {
+        return array_map(fn (array $keys) => array_values(array_filter($keys, $filter)), $groups);
+    }
+
+    /**
+     * @param array $groups
+     * @return array
+     */
+    protected static function flattenExportFieldGroups(array $groups): array
+    {
+        return array_merge(...array_column($groups, 'fields'));
     }
 
     /**
@@ -151,12 +220,20 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithColumnFor
     /**
      * @return array
      */
+    protected function getFieldLabelsCached(): array
+    {
+        return $this->fieldLabels ??= $this->getFieldLabels();
+    }
+
+    /**
+     * @return array
+     */
     protected function getSelectedFieldKeys(): array
     {
         $selectedFields = array_fill_keys($this->fields, true);
 
         return array_values(array_filter(
-            array_keys($this->getFieldLabels()),
+            array_keys($this->getFieldLabelsCached()),
             fn (string $key) => array_key_exists($key, $selectedFields),
         ));
     }
@@ -233,7 +310,7 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithColumnFor
      */
     protected function getBaseColumnDefinitions(): array
     {
-        $fieldLabels = $this->getFieldLabels();
+        $fieldLabels = $this->getFieldLabelsCached();
 
         return array_map(fn (string $key) => [
             'key' => $key,

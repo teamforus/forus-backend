@@ -20,12 +20,14 @@ class PrevalidationsExport extends BaseExport
     protected const array DYNAMIC_FIELDS_KEYS = [self::DYNAMIC_FIELD_RECORDS];
 
     /**
-     * @var array|string[]
+     * @var array<string, string[]>
      */
     protected static array $exportFields = [
-        'code',
-        'used',
-        'records',
+        'common' => [
+            'code',
+            'used',
+            'records',
+        ],
     ];
 
     /**
