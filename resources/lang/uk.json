@@ -1533,7 +1533,7 @@
     "throttles.physical_cards.to_many_attempts.title": "Занадто багато спроб!",
     "throttles.prevalidations.not_found.message": "Ви ввели неправильний або використаний код активації. Це ваша :attempts спроба від :max_attempts, після якої ви будете заблоковані на :decay_minutes хвилин.",
     "throttles.prevalidations.not_found.title": "Ви маєте кредит довіри до цього фонду!",
-    "throttles.prevalidations.to_many_attempts.message": "Ви тричі ввели неправильний код активації, будь ласка, спробуйте ще раз через :available_in_min хвилин.",
+    "throttles.prevalidations.to_many_attempts.message": "Вичерпано ліміт спроб введення коду активації (:max_attempts). Спробуйте ще раз через :available_in_min хв.",
     "throttles.prevalidations.to_many_attempts.title": "Занадто багато спроб!",
     "throttles.prevalidations.used.message": "Цей код вже використовувався, це ваша :attempts спроба від :max_attempts, після якої ви будете заблоковані на :decay_minutes хвилин.",
     "throttles.prevalidations.used.title": "Використаний!",

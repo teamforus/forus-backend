@@ -27,6 +27,10 @@ class RedeemFundsRequest extends BaseFormRequest
         $this->decayMinutes = Config::get('forus.throttles.activation_code.decay');
 
         if ($this->isAuthenticated()) {
+            if ($this->hasTooManyLoginAttempts($this)) {
+                $this->responseWithThrottleMeta('to_many_attempts', $this, 'prevalidations', 429);
+            }
+
             $prevalidation = $this->getPrevalidation();
             $vouchersAvailable = $this->getAvailableVouchers();
             $vouchersUsed = $this->getUsedVouchers();

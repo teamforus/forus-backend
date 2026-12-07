@@ -137,6 +137,7 @@ class ImplementationPrivateResource extends BaseJsonResource
                 'email_signature' => trim($implementation->email_signature ?: ''),
                 'email_signature_html' => Markdown::convert($implementation->email_signature ?: ''),
                 'email_signature_default' => trim($generalImplementation->email_signature ?: ''),
+                'email_signature_default_html' => Markdown::convert($generalImplementation->email_signature ?: ''),
             ];
         }
 
