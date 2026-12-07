@@ -70,7 +70,7 @@ abstract class BaseFundRequest extends BaseFormRequest
             'request_btn_text' => 'sometimes|string|max:50',
             'external_link_text' => 'nullable|string|max:50',
 
-            'external_link_url' => 'nullable|string|max:200',
+            'external_link_url' => 'nullable|string|max:200|url:http,https',
             'external_page' => 'nullable|boolean',
             'external_page_url' => 'nullable|required_if:external_page,true|string|max:200|url',
 
