@@ -2,12 +2,11 @@
 
 namespace App\Services\MeAppApiService\Http\Controllers\Provider;
 
-use App\Http\Controllers\Api\Platform\Provider\TransactionsController as LegacyTransactionsController;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\Platform\Provider\Transactions\IndexTransactionsRequest;
-use App\Http\Resources\Provider\ProviderVoucherTransactionEmployeeResource as LegacyTransactionResource;
 use App\Models\VoucherTransaction;
+use App\Services\MeAppApiService\Http\Requests\Provider\Transactions\IndexTransactionsRequest;
 use App\Services\MeAppApiService\Http\Resources\Provider\ProviderVoucherTransactionEmployeeResource;
+use App\Services\MeAppApiService\ProviderTransactionService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -22,13 +21,18 @@ class TransactionsController extends Controller
      */
     public function index(IndexTransactionsRequest $request): AnonymousResourceCollection
     {
-        $response = resolve(LegacyTransactionsController::class)->index($request);
-        $paginator = $response->resource;
+        $this->authorize('viewAny', VoucherTransaction::class);
 
-        $paginator->setCollection($response->collection->map(
-            static fn (LegacyTransactionResource $resource): VoucherTransaction => $resource->resource,
-        ));
+        $service = resolve(ProviderTransactionService::class);
 
-        return ProviderVoucherTransactionEmployeeResource::collection($paginator);
+        $query = $service->employeeTransactionsQuery(
+            $request->identity(),
+            $request->safe()->all(),
+            organizationId: $request->validated('organization_id'),
+            orderBy: $request->validated('order_by'),
+            orderDir: $request->validated('order_dir'),
+        );
+
+        return ProviderVoucherTransactionEmployeeResource::queryCollection($query, $request);
     }
 }

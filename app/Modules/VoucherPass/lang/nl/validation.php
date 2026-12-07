@@ -1,6 +1,13 @@
 <?php
 
 return [
+    'payment_method_required' => 'Kies hoe de klant dit bedrag heeft betaald.',
+    'payment_method_unavailable' => 'Laat de betaalwijze leeg als de klant niets hoeft te betalen.',
+    'extra_cash_changed' => 'Controleer hoeveel de klant moet bijbetalen en bevestig de betaling opnieuw.',
+    'external_amount_changed' => 'Controleer welk bedrag u van de klant moet ontvangen en bevestig de betaling opnieuw.',
+    'wrong_payment_source' => 'Dit bedrag is niet van toepassing op de combinatie van het gekozen tegoed en het aanbod.',
+    'checkout_price_required' => 'Vul de prijs vóór korting in.',
+    'checkout_price_unavailable' => 'U kunt de prijs vóór korting alleen invullen bij een kortingsaanbod.',
     'duplicate_uid' => 'Deze pas-UID komt meer dan één keer voor in de upload.',
     'uid_in_use' => 'Deze pas-UID wordt al door een andere pas gebruikt.',
     'import_identity_required' => 'Voor dit BSN moeten aanvragergegevens zijn overgenomen bij Personen in deze ' .

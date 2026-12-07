@@ -534,7 +534,7 @@ class FundProvider extends Model
 
         $data = [
             ...$fundProviderProduct->only([
-                'allow_scanning', 'limit_total', 'limit_total_unlimited',
+                'payment_type', 'allow_scanning', 'limit_total', 'limit_total_unlimited',
                 'limit_per_identity', 'limit_per_identity_unlimited',
             ]),
             'payment_source' => $fundProviderProduct->payment_source->value,
@@ -551,6 +551,7 @@ class FundProvider extends Model
             (Arr::get($data, 'amount') != $fundProviderProduct->amount) ||
             (Arr::get($data, 'expire_at') !== $fundProviderProduct->expire_at?->format('Y-m-d')) ||
             (Arr::get($data, 'limit_total') != $fundProviderProduct->limit_total) ||
+            (Arr::get($data, 'payment_type') !== $fundProviderProduct->payment_type) ||
             (Arr::get($data, 'payment_source') !== $fundProviderProduct->payment_source->value) ||
             (Arr::get($data, 'allow_scanning') != $fundProviderProduct->allow_scanning) ||
             (((bool) Arr::get($data, 'limit_total_unlimited')) != $fundProviderProduct->limit_total_unlimited) ||

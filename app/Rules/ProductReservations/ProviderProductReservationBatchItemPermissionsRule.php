@@ -126,7 +126,7 @@ class ProviderProductReservationBatchItemPermissionsRule extends BaseRule
         }
 
         $builder = Product::query();
-        $builder = ProductQuery::whereCanBeReservedFilter($builder);
+        $builder = ProductQuery::whereNotInformational($builder);
         $builder = ProductQuery::approvedForFundsAndActiveFilter($builder, $voucher->fund_id);
 
         // check validity

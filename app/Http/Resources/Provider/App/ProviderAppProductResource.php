@@ -118,7 +118,7 @@ class ProviderAppProductResource extends ProductResource
         }
 
         $payment = $deal?->payment_source === ProductPaymentSource::External
-            ? $deal->externalPaymentAmounts($this->resource)
+            ? $deal->externalPaymentAmounts($this->resource->price)
             : null;
 
         return [

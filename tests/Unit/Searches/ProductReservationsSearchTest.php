@@ -667,6 +667,7 @@ class ProductReservationsSearchTest extends SearchTestCase
 
         // make first reservation as payment expired
         DB::beginTransaction();
+        $reservation1->update(['state' => $reservation1::STATE_WAITING]);
         $reservation1->cancelByState($reservation1::STATE_CANCELED_PAYMENT_EXPIRED);
 
         $this->assertSearchIds([

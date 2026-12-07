@@ -13,23 +13,20 @@ use Illuminate\Support\Facades\Config;
 class ProductCategoriesController extends Controller
 {
     /**
-     * List product categories.
+     * List top-level product categories.
      *
      * @param IndexProductCategoriesRequest $request
      * @return AnonymousResourceCollection
      */
     public function index(IndexProductCategoriesRequest $request): AnonymousResourceCollection
     {
-        $filters = $request->only([
-            'parent_id', 'used',
-        ]);
-
-        $filters['parent_id'] ??= 'null';
-        $filters['show_on_webshop'] = true;
         $disabledCategories = Config::get('forus.product_categories.disabled_top_categories', []);
-        $search = new ProductCategorySearch($filters, ProductCategory::query());
-        $query = $search->query()->whereNotIn('id', $disabledCategories)->orderBy('id');
 
-        return ProductCategoryResource::queryCollection($query, $request)->preserveQuery();
+        $search = new ProductCategorySearch([
+            'used' => $request->validated('used', false),
+            'show_on_webshop' => true,
+        ], ProductCategory::whereNull('parent_id')->whereNotIn('id', $disabledCategories));
+
+        return ProductCategoryResource::queryCollection($search->query()->orderBy('id'), $request)->preserveQuery();
     }
 }

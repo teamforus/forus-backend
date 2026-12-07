@@ -181,7 +181,7 @@ class ProductReservationsController extends Controller
     ): ProductReservationResource {
         $this->authorize('cancelAsRequester', $reservation);
 
-        $reservation->cancelByClient();
+        abort_unless($reservation->cancelByClient(), 403);
 
         return ProductReservationResource::create($reservation);
     }

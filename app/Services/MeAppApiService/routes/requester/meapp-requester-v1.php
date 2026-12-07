@@ -46,9 +46,14 @@ Route::middleware('api.auth')->prefix('vouchers')->name('vouchers.')->group(stat
     // list the identity's vouchers
     Route::get('/', [VouchersController::class, 'index'])->name('index');
 
-    // read voucher details by number or token address
-    Route::get('{voucher_number_or_address}', [VouchersController::class, 'show'])->name('show');
+    // read voucher details by number
+    Route::get('{voucher_number}', [VouchersController::class, 'show'])->whereNumber('voucher_number')->name('show');
+
+    // list transactions for the voucher
+    Route::get('{voucher_number}/transactions', [VouchersController::class, 'transactions'])
+        ->whereNumber('voucher_number')->name('transactions');
 
     // send the voucher to the identity's email address
-    Route::post('{voucher_number_or_address}/send-email', [VouchersController::class, 'sendEmail'])->name('send-email');
+    Route::post('{voucher_number}/send-email', [VouchersController::class, 'sendEmail'])
+        ->whereNumber('voucher_number')->name('send-email');
 });

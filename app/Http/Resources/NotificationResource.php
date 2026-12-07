@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\Implementation;
 use App\Models\Notification;
 use App\Models\NotificationTemplate;
+use App\Notifications\Identities\Voucher\IdentityVoucherBudgetTransactionNotification;
 use App\Services\EventLogService\Models\EventLog;
 use Illuminate\Http\Request;
 use Throwable;
@@ -30,7 +31,10 @@ class NotificationResource extends BaseJsonResource
     {
         $event = $this->resource->event;
         $template = $this->getTemplate($event);
-        $templateData = array_map(fn ($item) => is_array($item) ? '' : $item, $event->data);
+        $templateData = $this->resource->key === IdentityVoucherBudgetTransactionNotification::getKey()
+            ? IdentityVoucherBudgetTransactionNotification::getTemplateData($event->data)
+            : $event->data;
+        $templateData = array_map(fn ($item) => is_array($item) ? '' : $item, $templateData);
 
         return array_merge([
             'id' => $this->resource->id,

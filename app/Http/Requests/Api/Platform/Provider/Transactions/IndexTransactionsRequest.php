@@ -47,6 +47,7 @@ class IndexTransactionsRequest extends BaseFormRequest
             'to' => 'date:Y-m-d',
             'amount_min' => 'numeric|min:0',
             'amount_max' => 'numeric|min:0',
+            'page' => $this->pageRule(),
             'per_page' => $this->perPageRule(),
             ...$this->orderByRules(...array_diff(VoucherTransaction::SORT_BY_FIELDS, ['payment_type', 'relation'])),
         ];

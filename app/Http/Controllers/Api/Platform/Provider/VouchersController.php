@@ -15,22 +15,24 @@ class VouchersController extends Controller
      * @param BaseFormRequest $request
      * @param Voucher $voucher
      * @throws AuthorizationException
-     * @return ProviderAppVoucherResource|\Illuminate\Auth\Access\Response
+     * @return ProviderAppVoucherResource
      */
-    public function show(BaseFormRequest $request, Voucher $voucher)
+    public function show(BaseFormRequest $request, Voucher $voucher): ProviderAppVoucherResource
     {
         $useAsProvider = Gate::inspect('useAsProvider', $voucher);
-        $useChildVouchers = Gate::allows('useChildVoucherAsProvider', $voucher);
-        $sellProductsToVouchers = Gate::allows('viewRegularVoucherAvailableProductsAsProvider', $voucher);
 
-        $isMobileClient = $request->isMeApp();
-        $clientVersion = $request->client_version();
-        $isUpdatedClient = $isMobileClient && $clientVersion && $clientVersion >= 1;
+        if ($useAsProvider->denied()) {
+            $canScanBudgetVoucher = $voucher->isBudgetType() && $request->isMeApp() && $request->client_version() >= 1
+                && Gate::any([
+                    'useChildVoucherAsProvider',
+                    'viewRegularVoucherAvailableProductsAsProvider',
+                ], $voucher);
 
-        if ($useAsProvider->allowed() || ($isUpdatedClient && ($useChildVouchers || $sellProductsToVouchers))) {
-            return ProviderAppVoucherResource::create($voucher);
+            if (!$canScanBudgetVoucher) {
+                $useAsProvider->authorize();
+            }
         }
 
-        return $useAsProvider->authorize();
+        return ProviderAppVoucherResource::create($voucher);
     }
 }

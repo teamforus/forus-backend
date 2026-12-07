@@ -287,6 +287,15 @@ abstract class BaseNotification extends Notification implements ShouldQueue
     }
 
     /**
+     * @param array $eventData
+     * @return array
+     */
+    public static function getTemplateData(array $eventData): array
+    {
+        return $eventData;
+    }
+
+    /**
      * @return array
      */
     public function getChannels(): array
@@ -384,10 +393,12 @@ abstract class BaseNotification extends Notification implements ShouldQueue
             'push',
         );
 
+        $templateData = static::getTemplateData($this->eventLog->data);
+
         $this->getNotificationService()->sendPushNotification(
             $identity->address,
-            str_var_replace($template->title, $this->eventLog->data),
-            str_var_replace($template->content, $this->eventLog->data),
+            str_var_replace($template->title, $templateData),
+            str_var_replace($template->content, $templateData),
             static::getPushKey()
         );
     }

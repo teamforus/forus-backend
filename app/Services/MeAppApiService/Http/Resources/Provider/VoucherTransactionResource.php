@@ -32,8 +32,15 @@ class VoucherTransactionResource extends BaseJsonResource
             'target' => VoucherTransactionTarget::forTransaction($transaction),
             'amount' => currency_format($transaction->amount),
             'amount_locale' => currency_format_locale($transaction->amount),
-            'amount_extra_cash' => currency_format($transaction->amount_extra_cash),
-            'amount_extra_cash_locale' => currency_format_locale($transaction->amount_extra_cash),
+            'amount_extra' => currency_format($transaction->amount_extra_cash),
+            'amount_extra_locale' => currency_format_locale($transaction->amount_extra_cash),
+            'amount_extra_payment_method' => $transaction->amount_extra_payment_method?->value,
+            'payment_source' => $transaction->payment_source,
+            'amount_external' => $transaction->amount_external,
+            'amount_external_locale' => $transaction->amount_external === null
+                ? null
+                : currency_format_locale($transaction->amount_external),
+            'amount_external_payment_method' => $transaction->amount_external_payment_method?->value,
             ...$this->makeTimestamps($transaction->only([
                 'created_at',
             ])),

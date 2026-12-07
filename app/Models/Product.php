@@ -252,6 +252,11 @@ class Product extends Model
         self::PRICE_TYPE_DISCOUNT_PERCENTAGE,
     ];
 
+    public const array EXTERNAL_RESERVATION_PRICE_TYPES = [
+        self::PRICE_TYPE_FREE,
+        self::PRICE_TYPE_REGULAR,
+    ];
+
     public const array PRICE_TYPES = [
         self::PRICE_TYPE_FREE,
         self::PRICE_TYPE_REGULAR,
@@ -798,12 +803,11 @@ class Product extends Model
      */
     public function getFundProviderProduct(Fund $fund): ?FundProviderProduct
     {
-        /** @var FundProviderProduct $query */
-        $query = $this->fund_provider_products()->whereRelation('fund_provider.fund', [
-            'id' => $fund->id,
-        ])->latest();
-
-        return $query->first();
+        return $this->fund_provider_products()
+            ->whereRelation('fund_provider', ['fund_id' => $fund->id, 'organization_id' => $this->organization_id])
+            ->latest()
+            ->latest('id')
+            ->first();
     }
 
     /**
@@ -1056,7 +1060,15 @@ class Product extends Model
      */
     public function supportsExternalReservation(): bool
     {
-        return in_array($this->price_type, [self::PRICE_TYPE_REGULAR, self::PRICE_TYPE_FREE], true);
+        return in_array($this->price_type, self::EXTERNAL_RESERVATION_PRICE_TYPES, true);
+    }
+
+    /**
+     * @return bool
+     */
+    public function hasDiscountPriceType(): bool
+    {
+        return in_array($this->price_type, self::PRICE_DISCOUNT_TYPES, true);
     }
 
     /**

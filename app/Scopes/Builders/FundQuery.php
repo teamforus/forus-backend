@@ -212,6 +212,15 @@ class FundQuery
      * @param Builder|Relation|Fund $query
      * @return Builder|Relation|Fund
      */
+    public static function whereUsesInternalVouchers(Builder|Relation|Fund $query): Builder|Relation|Fund
+    {
+        return $query->whereRelation('fund_config', 'vouchers_type', FundConfig::VOUCHERS_TYPE_INTERNAL);
+    }
+
+    /**
+     * @param Builder|Relation|Fund $query
+     * @return Builder|Relation|Fund
+     */
     public static function whereExpired(Builder|Relation|Fund $query): Builder|Relation|Fund
     {
         return $query->where('end_date', '<', now()->format('Y-m-d'));

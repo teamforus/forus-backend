@@ -134,6 +134,101 @@ class FundProviderProductsTest extends TestCase
     }
 
     /**
+     * @return void
+     */
+    public function testProviderProductListUsesLatestApprovalForEligibilityAndPrice(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $provider = $fundProvider->organization;
+        $product = $this->apiMakeProduct($provider, ['price' => 100], $provider->identity);
+        $voucherWith20 = $this->setupVoucher($fundProvider, 20);
+        $voucherWith70 = $this->setupVoucher($fundProvider, 70);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted', enable: [
+            $this->productData($product->id, 'subsidy', amount: 80),
+        ]);
+
+        $earlierApproval = $fundProvider->fund_provider_products()->firstOrFail();
+        $earlierApproval
+            ->replicate()
+            ->forceFill(['amount' => 30, 'created_at' => $earlierApproval->created_at])
+            ->save();
+
+        $this->assertMeAppProviderVoucherProductsAccess($voucherWith20, $provider, $product, accessible: false);
+
+        $this
+            ->apiMeAppVoucherProductsAsProviderRequest($voucherWith70, $provider->identity)
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $product->id)
+            ->assertJsonPath('data.0.price_user', '70.00');
+    }
+
+    /**
+     * @return void
+     */
+    public function testPurchasesUnderAnEarlierApprovalCountTowardTheLatestLimit(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $provider = $fundProvider->organization;
+        $product = $this->apiMakeProduct($provider, ['price' => 10], $provider->identity);
+        $buyerVoucher = $this->setupVoucher($fundProvider, 100);
+        $otherBuyerVoucher = $this->setupVoucher($fundProvider, 100);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted', enable: [
+            $this->productData($product->id, 'budget', identity: 3),
+        ]);
+
+        $purchase = $this->makeProviderVoucherTransaction(
+            $buyerVoucher,
+            $provider,
+            ['product_id' => $product->id],
+            $provider->identity,
+        );
+
+        $this->assertMeAppProviderVoucherProductsAccess($buyerVoucher, $provider, $product, accessible: true);
+
+        $purchase->fund_provider_product->replicate()->fill(['limit_per_identity' => 1])->save();
+
+        $this->assertMeAppProviderVoucherProductsAccess($buyerVoucher, $provider, $product, accessible: false);
+        $this->assertMeAppProviderVoucherProductsAccess($otherBuyerVoucher, $provider, $product, accessible: true);
+    }
+
+    /**
+     * @return void
+     */
+    public function testWebshopReservationUsesLatestApprovalLimitAndCountsEarlierPurchases(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $provider = $fundProvider->organization;
+        $product = $this->apiMakeProduct($provider, ['price' => 10], $provider->identity);
+        $voucher = $this->setupVoucher($fundProvider, 100);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted', enable: [
+            $this->productData($product->id, 'budget', total: 10, identity: 3),
+        ]);
+
+        $purchase = $this->makeProviderVoucherTransaction(
+            $voucher,
+            $provider,
+            ['product_id' => $product->id],
+            $provider->identity,
+        );
+
+        $purchase->fund_provider_product->replicate()->fill(['limit_per_identity' => 1])->save();
+
+        $this
+            ->apiGetProductRequest($product, $voucher->identity)
+            ->assertOk()
+            ->assertJsonPath('data.funds.0.id', $voucher->fund_id)
+            ->assertJsonPath('data.funds.0.limit', 0);
+
+        $this
+            ->makeReservationStoreRequest($voucher, $product)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['product_id' => __('validation.product_reservation.no_identity_stock')]);
+    }
+
+    /**
      * @throws Exception
      * @return void
      */

@@ -47,6 +47,8 @@ class VoucherTransactionResource extends MobileBaseJsonResource
             'state' => VoucherTransactionState::forTransaction($transaction),
             'state_locale' => $transaction->state_locale,
             'target' => VoucherTransactionTarget::forTransaction($transaction),
+            'target_locale' => $transaction->target_locale,
+            'direction' => $transaction->isIncoming() ? 'incoming' : 'outgoing',
             'amount' => $amount === null ? null : currency_format($amount),
             'amount_locale' => $amount === null ? null : currency_format_locale($amount),
             'amount_extra_cash' => currency_format($transaction->amount_extra_cash),

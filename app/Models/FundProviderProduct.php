@@ -266,17 +266,17 @@ class FundProviderProduct extends Model
     }
 
     /**
-     * @param Product $product
+     * @param string $price
      * @return ProductExternalPayment
      */
-    public function externalPaymentAmounts(Product $product): ProductExternalPayment
+    public function externalPaymentAmounts(string $price): ProductExternalPayment
     {
         $amountSponsor = $this->isPaymentTypeSubsidy() ? $this->amount : '0.00';
-        $amountSponsor = bccomp($amountSponsor, $product->price, 2) > 0 ? $product->price : $amountSponsor;
+        $amountSponsor = bccomp($amountSponsor, $price, 2) > 0 ? $price : $amountSponsor;
 
         return new ProductExternalPayment(
             amountSponsor: bcadd($amountSponsor, '0', 2),
-            amountExternal: bcsub($product->price, $amountSponsor, 2),
+            amountExternal: bcsub($price, $amountSponsor, 2),
         );
     }
 

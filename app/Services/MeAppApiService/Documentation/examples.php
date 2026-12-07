@@ -3,6 +3,8 @@
 use App\Services\MeAppApiService\Http\Resources\MobileAnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Config;
 
 /*
  * Put examples under 'shared', 'requester' or 'provider'. Each scope supports this layout:
@@ -50,20 +52,6 @@ use Illuminate\Pagination\LengthAwarePaginator;
  * Each example name maps directly to its payload. Use (object) [] for {} and [] for a JSON array.
  * A consumer entry replaces the shared example set for that target. An empty set clears its examples.
  */
-
-$paymentExamples = [
-    'Budget amount' => [
-        'amount' => 2.5,
-        'organization_id' => 1,
-        'note' => 'Example payment',
-    ],
-    'Budget product' => [
-        'product_id' => 1,
-        'organization_id' => 1,
-        'note' => 'Example payment',
-    ],
-    'Product voucher' => (object) [],
-];
 
 $mediaUrl = 'https://api.example.org/storage/media';
 
@@ -169,7 +157,6 @@ $regularProduct = [
 $voucherFund = [
     'id' => 1,
     'name' => 'Mobility Fund',
-    'type' => 'budget',
     'url_webshop' => 'https://webshop.example.org',
     'logo' => null,
     'organization' => [
@@ -250,15 +237,6 @@ $voucherExamples = [
     ],
 ];
 
-$providerProduct = [
-    ...$voucherProduct,
-    'product_category_id' => 755173,
-    'price_user' => '0.00',
-    'price_user_locale' => 'Gratis',
-    'sponsor_subsidy' => '10.00',
-    'sponsor_subsidy_locale' => '€ 10,-',
-];
-
 $providerOrganization = [
     'id' => 3,
     'name' => 'City Bike Rentals',
@@ -269,7 +247,6 @@ $providerVoucherFund = [
     'id' => 1,
     'name' => 'Mobility Fund',
     'state' => 'active',
-    'type' => 'budget',
     'organization' => $voucherFund['organization'],
     'logo' => null,
 ];
@@ -279,16 +256,6 @@ $creationTime = [
     'created_at_locale' => '09:30 - 12 mei, 2027',
 ];
 
-$providerProductVoucher = [
-    'fund_id' => 1,
-    'type' => 'product',
-    'address' => '0x372ca85fc4f1430390eca00cc2ee298d7bdc4712',
-    'fund' => $providerVoucherFund,
-    'allowed_organizations' => [$providerOrganization],
-    'product' => $providerProduct,
-    ...$creationTime,
-];
-
 $providerPayment = [
     'id' => 84,
     'organization_id' => 3,
@@ -296,8 +263,13 @@ $providerPayment = [
     'state' => 'pending',
     'amount' => '10.00',
     'amount_locale' => '€ 10,-',
-    'amount_extra_cash' => '2.00',
-    'amount_extra_cash_locale' => '€ 2,-',
+    'amount_extra' => '2.00',
+    'amount_extra_locale' => '€ 2,-',
+    'payment_source' => 'voucher',
+    'amount_external' => null,
+    'amount_external_locale' => null,
+    'amount_extra_payment_method' => null,
+    'amount_external_payment_method' => null,
     ...$creationTime,
 ];
 
@@ -309,11 +281,11 @@ $identityExamples = [
 ];
 
 $categoryExamples = [
-    'Language courses' => [
-        'id' => 755054,
-        'key' => 'language-courses',
-        'name' => 'Taalcursussen',
-        'parent_id' => 755053,
+    'Learning and courses' => [
+        'id' => 755053,
+        'key' => 'learning-and-courses',
+        'name' => 'Leren en cursussen',
+        'parent_id' => null,
     ],
 ];
 
@@ -324,8 +296,11 @@ $fundExamples = [
     ],
 ];
 
+$amountDiscount = ['type' => 'amount', 'value' => '€ 5,-'];
+
 $productExamples = [
     'Product at regular price' => $regularProduct,
+    'Regular product with a displayed discount' => [...$regularProduct, 'user_discount' => $amountDiscount],
     'Product with a subsidized price' => [
         ...$regularProduct,
         'user_price' => $subsidizedPrice,
@@ -369,54 +344,74 @@ $demoPaymentExamples = [
     ],
 ];
 
-$providerProductExamples = [
-    'Product without a fund-specific offer' => $providerProduct,
-    'Product with a fund-specific offer' => [
-        'id' => 10,
-        'name' => 'City bike day rental',
-        'organization_id' => 3,
-        'price_type' => 'regular',
-        'price_discount' => null,
-        'price' => '10.00',
-        'price_locale' => '€ 10,-',
-        'price_user' => '5.00',
-        'price_user_locale' => 'Prijs: € 5,-',
-        'sponsor_subsidy' => '5.00',
-        'sponsor_subsidy_locale' => '€ 5,-',
-        'photos' => [],
-        'sponsor' => $voucherFund['organization'],
-        'organization' => $voucherProduct['organization'],
-        'product_category' => [
-            'id' => 755173,
-            'key' => 'bicycle',
-            'name' => 'Fiets',
-        ],
+$checkoutVoucher = [
+    'id' => 12,
+    'fund' => ['id' => 1, 'name' => 'Mobility Fund', 'organization_name' => 'Mobility Foundation', 'logo' => null],
+    'balance' => '16.50',
+    'balance_locale' => '€ 16,50',
+];
+
+$checkoutSummaryExamples = [
+    'Available actions' => [
+        'id' => 1,
+        'can_charge_amount' => true,
+        'redeemable_reservations_count' => 2,
+        'purchasable_products_count' => 7,
     ],
 ];
 
-$redeemableVoucherExamples = [
-    'Redeemable product voucher' => $providerProductVoucher,
-];
-
-$fundOfferVoucher = [
-    ...$providerProductVoucher,
-    'product' => $providerProductExamples['Product with a fund-specific offer'],
-];
-
-$scannedVoucherExamples = [
-    'Scanned budget voucher' => [
-        'fund_id' => 1,
-        'type' => 'regular',
-        'fund' => $providerVoucherFund,
-        'address' => $budgetVoucher['address'],
-        'allowed_organizations' => [$providerOrganization],
-        'allowed_product_organizations' => [$providerOrganization],
-        'amount' => '25.00',
-        'amount_locale' => '€ 25,-',
-        'amount_visible' => true,
+$checkoutReservationExamples = [
+    'Redeemable reservation' => [
+        'id' => 7, 'code' => '123456', 'product_name' => 'City bike day rental',
+        'checkout_price_required' => false, 'price_type' => 'regular', 'price_discount' => '0.00',
+        'payment_source' => 'external',
+        'amount_external' => '29.00', 'amount_external_locale' => '€ 29,-',
+        'product_photo' => $regularProduct['photos'][0],
+        'fund_organization_name' => 'Gemeente Nijmegen',
+        'first_name' => 'Sanne', 'last_name' => 'Jansen',
+        'birth_date' => '1992-05-12', 'birth_date_locale' => '12 mei, 1992',
+        'expire_at' => '2027-05-31 00:00:00', 'expire_at_locale' => '00:00 - 31 mei, 2027',
         ...$creationTime,
     ],
-    'Scanned product voucher' => $providerProductVoucher,
+];
+
+$checkoutReservationExamples['Discount reservation awaiting checkout price'] = [
+    ...$checkoutReservationExamples['Redeemable reservation'],
+    'checkout_price_required' => true, 'price_type' => 'discount_percentage', 'price_discount' => '20.00',
+    'amount_external' => null, 'amount_external_locale' => null,
+];
+
+$reservationQuoteExample = ['Discounted purchase' => ['price_after_discount' => '80.00', 'amount_external' => '70.00']];
+
+$checkoutProductExamples = [
+    'Available product' => [
+        'id' => 10, 'name' => 'City bike day rental', 'price_type' => 'regular',
+        'price' => '29.00', 'price_locale' => '€ 29,-', 'photo' => null,
+    ],
+];
+
+$checkoutVoucherChoiceExamples = [
+    'Voucher with extra payment' => [
+        ...$checkoutVoucher,
+        'type' => 'regular', 'user_price' => '29.00', 'user_price_locale' => '€ 29,-',
+        'amount_voucher' => '16.50', 'amount_voucher_locale' => '€ 16,50',
+        'amount_extra' => '12.50', 'amount_extra_locale' => '€ 12,50',
+        'payment_source' => 'voucher', 'amount_external' => null, 'amount_external_locale' => null,
+    ],
+    'Externally paid offer' => [
+        ...$checkoutVoucher,
+        'type' => 'regular', 'user_price' => '32.00', 'user_price_locale' => '€ 32,-',
+        'amount_voucher' => '0.00', 'amount_voucher_locale' => '€ 0,-',
+        'amount_extra' => '0.00', 'amount_extra_locale' => '€ 0,-',
+        'payment_source' => 'external',
+        'amount_external' => '32.00', 'amount_external_locale' => '€ 32,-',
+    ],
+];
+
+$paymentMethodExamples = [
+    'Cash' => ['key' => 'cash', 'name' => 'Cash'],
+    'Card' => ['key' => 'card', 'name' => 'Card'],
+    'Other' => ['key' => 'other', 'name' => 'Other'],
 ];
 
 $employeePaymentExamples = [
@@ -440,12 +435,65 @@ $employeePaymentExamples = [
 $providerPaymentExamples = [
     'Recorded provider payment' => [
         ...$providerPayment,
+        'amount_extra_payment_method' => 'card',
         'state_locale' => 'In afwachting',
         'target' => 'provider',
     ],
 ];
 
 $accessToken = str_repeat('0123456789abcdef0123', 10);
+$qrAuthToken = str_repeat('5e6f', 16);
+$authorizeTokenExamples = ['Approve a QR login' => ['auth_token' => $qrAuthToken]];
+$updateDemoPaymentExamples = ['Accept a demo payment' => ['state' => 'accepted']];
+
+$passPaymentExamples = [
+    'Charge a budget voucher' => [
+        'organization_id' => 3, 'voucher_id' => 12, 'amount' => '10.00', 'product_category_id' => 1,
+        'note' => 'Receipt 1042',
+    ],
+    'Charge a budget voucher with an extra payment' => [
+        'organization_id' => 3, 'voucher_id' => 12, 'amount' => '16.50', 'product_category_id' => 1,
+        'amount_extra' => '12.50', 'amount_extra_payment_method' => 'card',
+    ],
+    'Redeem a reservation' => ['organization_id' => 3, 'reservation_id' => 8],
+    'Redeem a discount reservation at the quoted price' => [
+        'organization_id' => 3, 'reservation_id' => 7, 'checkout_price' => '100.00',
+        'amount_external' => '70.00', 'amount_external_payment_method' => 'card',
+    ],
+    'Redeem a reservation with an external payment' => [
+        'organization_id' => 3, 'reservation_id' => 7, 'amount_external_payment_method' => 'card',
+    ],
+    'Buy a fixed-price product with a voucher' => ['organization_id' => 3, 'voucher_id' => 12, 'product_id' => 10],
+    'Buy a fixed-price product with a voucher shortfall' => [
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 10, 'amount_extra' => '12.50',
+        'amount_extra_payment_method' => 'card',
+    ],
+    'Buy a fixed-price product with an external payment' => [
+        'organization_id' => 3, 'voucher_id' => 13, 'product_id' => 10,
+        'amount_external' => '29.00', 'amount_external_payment_method' => 'card',
+    ],
+    'Buy a product with no external amount due' => [
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 14, 'amount_external' => '0.00',
+    ],
+    'Buy a discount offer with a voucher' => [
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 11, 'checkout_price' => '40.00',
+    ],
+    'Buy a discount offer with a voucher shortfall' => [
+        'organization_id' => 3, 'voucher_id' => 13, 'product_id' => 11,
+        'checkout_price' => '40.00', 'amount_extra' => '7.00',
+        'amount_extra_payment_method' => 'card',
+    ],
+    'Buy a discount offer with an external payment' => [
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 11,
+        'checkout_price' => '40.00', 'amount_external' => '32.00',
+        'amount_external_payment_method' => 'cash',
+    ],
+];
+
+$directPaymentExamples = array_map(
+    static fn (array $example) => Arr::except($example, ['voucher_id']),
+    $passPaymentExamples,
+);
 
 $inlineResponse = static fn (array $examples, int $status = 200): array => [
     $status => [
@@ -497,6 +545,8 @@ $passTransaction = [
     'state' => 'success',
     'state_locale' => 'Voltooid',
     'target' => 'provider',
+    'target_locale' => 'Aanbieder',
+    'direction' => 'outgoing',
     'amount' => '5.00',
     'amount_locale' => '€ 5,-',
     'amount_extra_cash' => '0.00',
@@ -509,10 +559,14 @@ $passTransaction = [
     'transfer_at_locale' => null,
 ];
 
+$voucherTransactionExamples = [
+    'Payment to a provider' => [...$passTransaction, 'reimbursement' => null],
+];
+
 $passTransactionExamples = [
     'Requester payment' => $passTransaction,
     'Amount hidden' => [...$passTransaction, 'amount' => null, 'amount_locale' => null],
-    'Paid outside the voucher balance' => [
+    'Extra payment covering the voucher shortfall' => [
         ...$passTransaction,
         'amount' => '0.00',
         'amount_locale' => '€ 0,-',
@@ -560,14 +614,42 @@ $pageResponse = static function (
     ];
 };
 
+$emailSignInExamples = ['Start email sign-in' => ['email' => 'alex@example.org']];
+$registerPushExamples = ['Register a device token' => ['id' => 'example-device-push-token']];
+$deletePushExamples = ['Remove a device token' => ['id' => 'example-device-push-token']];
+
+$voucherFilterExamples = [
+    'Active budget vouchers for selected funds' => ['archived' => 0, 'type' => 'regular', 'fund_ids' => [1, 2]],
+    'Archived product vouchers' => ['archived' => 1, 'type' => 'product'],
+];
+
+$transactionFilterExamples = [
+    'Outgoing payments in a date range' => ['direction' => 'outgoing', 'from' => '2026-11-01', 'to' => '2026-11-30'],
+    'Largest credits first' => ['direction' => 'incoming', 'order_by' => 'amount', 'order_dir' => 'desc'],
+];
+
 return [
     'shared' => [
         'endpoints' => [
+            'v1.identity.store' => [
+                'request' => ['application/json' => $emailSignInExamples],
+            ],
+            'v1.devices.register-push' => [
+                'request' => ['application/json' => $registerPushExamples],
+            ],
+            'v1.devices.delete-push' => [
+                'request' => ['application/json' => $deletePushExamples],
+            ],
             'v1.status' => [
                 'responses' => $inlineResponse([
                     'API available' => [
                         'success' => true,
                     ],
+                ]),
+            ],
+            'v1.identity.proxy.destroy' => [
+                'responses' => $inlineResponse([
+                    'Signed out' => ['success' => true],
                 ]),
             ],
             'v1.identity.proxy.code' => [
@@ -610,23 +692,15 @@ return [
             ],
         ],
         'schemas' => [
+            'IdentityStoreRequest' => ['examples' => $emailSignInExamples],
+            'RegisterDevicePushRequest' => ['examples' => $registerPushExamples],
+            'DeleteDevicePushRequest' => ['examples' => $deletePushExamples],
             'IdentityResource' => [
                 'examples' => $identityExamples,
             ],
             'MediaSmallResource' => [
                 'examples' => [
                     'Product photo' => $regularProduct['photos'][0],
-                ],
-            ],
-            'OrganizationResource' => [
-                'examples' => [
-                    'Product provider' => [
-                        'id' => 3,
-                        'name' => 'City Bike Rentals',
-                        'email' => 'info@example.org',
-                        'phone' => null,
-                        'logo' => null,
-                    ],
                 ],
             ],
             'ProductCategoryResource' => [
@@ -652,6 +726,7 @@ return [
                     $productExamples,
                     metaByExample: [
                         'Product at regular price' => ['price_max' => '10.99'],
+                        'Regular product with a displayed discount' => ['price_max' => '10.99'],
                         'Product with a subsidized price' => ['price_max' => '5.00'],
                         'Product paid directly to the provider' => ['price_max' => '10.99'],
                         'Product with a subsidy and direct requester payment' => ['price_max' => '5.00'],
@@ -685,11 +760,63 @@ return [
             'v1.voucher-passes.transactions' => [
                 'responses' => $pageResponse($passTransactionExamples, perPage: 10, emptyExample: 'No transactions'),
             ],
+            'v1.vouchers.transactions' => [
+                'responses' => $pageResponse($voucherTransactionExamples, emptyExample: 'No transactions'),
+            ],
             'v1.vouchers.show' => [
                 'responses' => $detailResponse($voucherExamples),
             ],
         ],
         'schemas' => [
+            'IdentityAuthorizationEmailRedirectRequest' => [
+                'examples' => ['Open a requester sign-in link' => [
+                    'client_type' => Config::get('me-app-api.requester.client_types.0'),
+                    'implementation_key' => Config::get('me-app-api.requester.client_keys.0'),
+                ]],
+            ],
+            'OrganizationResource' => [
+                'examples' => [
+                    'Product provider' => [
+                        'id' => 3,
+                        'name' => 'City Bike Rentals',
+                        'email' => 'info@example.org',
+                        'phone' => null,
+                        'logo' => null,
+                    ],
+                ],
+            ],
+            'IndexFundsRequest' => [
+                'examples' => ['Funds with approved providers' => ['has_providers' => 1]],
+            ],
+            'IndexProductCategoriesRequest' => [
+                'examples' => ['Categories with available offers' => ['used' => 1]],
+            ],
+            'IndexProvidersRequest' => [
+                'examples' => ['Find a provider by name' => ['q' => 'City Bike Rentals']],
+            ],
+            'IndexProductsRequest' => [
+                'examples' => [
+                    'Offers by fund and category' => ['fund_ids' => [1], 'product_category_ids' => [755053]],
+                    'Nearby offers' => ['postcode' => '6811AB', 'distance' => 10],
+                    'Favorites by price' => ['bookmarked' => 1, 'order_by' => 'price', 'order_dir' => 'asc'],
+                ],
+            ],
+            'IndexVoucherPassesRequest' => [
+                'examples' => [
+                    'Active passes' => ['state' => 'active'],
+                    'Deactivated passes' => ['state' => 'deactivated'],
+                ],
+            ],
+            'IndexVoucherPassVouchersRequest' => ['examples' => $voucherFilterExamples],
+            'IndexVouchersRequest' => ['examples' => $voucherFilterExamples],
+            'IndexVoucherTransactionsRequest' => ['examples' => $transactionFilterExamples],
+            'IndexVoucherPassTransactionsRequest' => [
+                'examples' => [
+                    ...$transactionFilterExamples,
+                    'Payments for one voucher on the pass' => ['voucher_id' => 12],
+                    'Transactions across selected funds' => ['fund_ids' => [1, 2]],
+                ],
+            ],
             'BusinessTypeResource' => [
                 'examples' => [
                     'Bicycle shop' => [
@@ -735,6 +862,12 @@ return [
                         'lon' => '5.9001',
                         'photo' => null,
                     ],
+                ],
+            ],
+            'ProductUserDiscountResource' => [
+                'examples' => [
+                    'Discount shown as an amount' => $amountDiscount,
+                    'Discount shown as a percentage' => ['type' => 'percentage', 'value' => '20%'],
                 ],
             ],
             'ProductUserPriceResource' => [
@@ -822,50 +955,62 @@ return [
                 'examples' => $voucherExamples,
             ],
             'VoucherTransactionResource' => [
-                'examples' => [
-                    'Payment to a provider' => [
-                        'id' => 84,
-                        'organization_id' => 3,
-                        'product_id' => null,
-                        'address' => '0x1234567890abcdef1234567890abcdef12345678',
-                        'state' => 'pending',
-                        'state_locale' => 'In afwachting',
-                        'target' => 'provider',
-                        'amount' => '10.00',
-                        'amount_locale' => '€ 10,-',
-                        'amount_extra_cash' => '2.00',
-                        'amount_extra_cash_locale' => '€ 2,-',
-                        'organization' => [
-                            'id' => 3,
-                            'name' => 'City Bike Rentals',
-                            'logo' => null,
-                        ],
-                        'product' => null,
-                        'fund' => [
-                            'id' => 1,
-                            'name' => 'Mobility Fund',
-                        ],
-                        'reimbursement' => null,
-                        'created_at' => '2027-05-12 09:30:00',
-                        'created_at_locale' => '09:30 - 12 mei, 2027',
-                        'transfer_at' => '2027-05-14 09:30:00',
-                        'transfer_at_locale' => '09:30 - 14 mei, 2027',
-                    ],
-                ],
+                'examples' => $voucherTransactionExamples,
             ],
         ],
     ],
     'provider' => [
         'endpoints' => [
+            'v1.voucher-passes.budget-vouchers.index' => [
+                'responses' => $pageResponse(['Budget voucher' => $checkoutVoucher]),
+            ],
+            'v1.voucher-passes.reservations.quote' => ['responses' => $detailResponse($reservationQuoteExample)],
+            'v1.voucher-passes.reservations.index' => [
+                'responses' => $pageResponse($checkoutReservationExamples),
+            ],
+            'v1.voucher-passes.products.index' => [
+                'responses' => $pageResponse($checkoutProductExamples),
+            ],
+            'v1.voucher-passes.products.vouchers.index' => [
+                'responses' => $pageResponse($checkoutVoucherChoiceExamples),
+            ],
+            'v1.voucher-passes.show' => [
+                'responses' => $detailResponse($checkoutSummaryExamples),
+            ],
+            'v1.voucher-passes.transactions.store' => [
+                'request' => ['application/json' => $passPaymentExamples],
+                'responses' => $detailResponse([
+                    'Voucher shortfall paid by card' => [
+                        ...$providerPayment, 'state_locale' => 'In afwachting', 'target' => 'provider',
+                        'amount_extra_payment_method' => 'card',
+                    ],
+                    'External payment' => [
+                        ...$providerPayment, 'product_id' => 11, 'state' => 'success', 'state_locale' => 'Voltooid',
+                        'target' => 'provider', 'amount' => '0.00', 'amount_locale' => '€ 0,-',
+                        'amount_extra' => '0.00', 'amount_extra_locale' => '€ 0,-',
+                        'payment_source' => 'external',
+                        'amount_external' => '32.00', 'amount_external_locale' => '€ 32,-',
+                        'amount_external_payment_method' => 'cash',
+                    ],
+                ], status: 201),
+            ],
+
+            'v1.organizations.index' => [
+                'responses' => $inlineResponse([
+                    'Available organizations' => ['data' => [$providerOrganization]],
+                    'No available organizations' => ['data' => []],
+                ]),
+            ],
             'v1.identity.proxy.token' => [
                 'responses' => $inlineResponse([
                     'QR login request' => [
                         'access_token' => $accessToken,
-                        'auth_token' => str_repeat('5e6f', 16),
+                        'auth_token' => $qrAuthToken,
                     ],
                 ], 201),
             ],
             'v1.identity.proxy.authorize.token' => [
+                'request' => ['application/json' => $authorizeTokenExamples],
                 'responses' => $inlineResponse([
                     'QR login approved' => [
                         'success' => true,
@@ -873,7 +1018,13 @@ return [
                 ]),
             ],
             'v1.demo.transactions.update' => [
+                'request' => ['application/json' => $updateDemoPaymentExamples],
                 'responses' => $detailResponse($demoPaymentExamples),
+            ],
+            'v1.payment-methods.index' => [
+                'responses' => $inlineResponse([
+                    'Available payment methods' => ['data' => array_values($paymentMethodExamples)],
+                ]),
             ],
             'v1.product-categories.index' => [
                 'responses' => $pageResponse($categoryExamples),
@@ -883,57 +1034,61 @@ return [
             ],
             'v1.vouchers.show' => [
                 'responses' => $detailResponse([
-                    ...$scannedVoucherExamples,
-                    'Budget voucher with balance display disabled' => [
-                        ...$scannedVoucherExamples['Scanned budget voucher'],
-                        'amount_visible' => false,
+                    'Budget voucher' => [
+                        ...$checkoutVoucher,
+                        'fund' => $providerVoucherFund,
+                        'type' => 'regular',
+                        'can_charge_amount' => true,
+                        'redeemable_reservations_count' => 1,
+                        'purchasable_products_count' => 2,
+                        'product' => null,
+                        'reservation_id' => null,
                     ],
-                    'Budget voucher for product redemption only' => [
-                        ...$scannedVoucherExamples['Scanned budget voucher'],
-                        'allowed_organizations' => [],
-                        'amount' => null,
-                        'amount_locale' => null,
-                        'amount_visible' => null,
-                    ],
-                    'Product voucher with a fund-specific offer' => $fundOfferVoucher,
                 ]),
             ],
             'v1.vouchers.products.index' => [
-                'responses' => $pageResponse($providerProductExamples),
+                'responses' => $pageResponse($checkoutProductExamples),
             ],
-            'v1.vouchers.product-vouchers.index' => [
-                'responses' => $pageResponse(
-                    [
-                        ...$redeemableVoucherExamples,
-                        'Product voucher with a fund-specific offer' => $fundOfferVoucher,
-                    ],
-                    emptyExample: 'No redeemable product vouchers',
-                ),
+            'v1.vouchers.reservations.quote' => ['responses' => $detailResponse($reservationQuoteExample)],
+            'v1.vouchers.reservations.index' => [
+                'responses' => $pageResponse($checkoutReservationExamples),
+            ],
+            'v1.vouchers.products.quote' => [
+                'responses' => $detailResponse(array_map(static fn (array $choice) => array_diff_key(
+                    $choice,
+                    $checkoutVoucher,
+                    ['type' => true],
+                ), $checkoutVoucherChoiceExamples)),
             ],
             'v1.vouchers.transactions.store' => [
-                'request' => [
-                    'application/json' => $paymentExamples,
-                ],
-                'responses' => $detailResponse($providerPaymentExamples, status: 201) + [
-                    422 => [
-                        'application/json' => [
-                            'Invalid input' => [
-                                'message' => 'The given data was invalid.',
-                            ],
-                        ],
-                    ],
-                ],
+                'request' => ['application/json' => $directPaymentExamples],
+                'responses' => $detailResponse($providerPaymentExamples, status: 201),
             ],
         ],
         'schemas' => [
+            'VoucherPassResource' => [
+                'examples' => $checkoutSummaryExamples,
+            ],
+            'PassReservationResource' => [
+                'examples' => $checkoutReservationExamples,
+            ],
+            'PassProductResource' => [
+                'examples' => $checkoutProductExamples,
+            ],
+            'PassProductVoucherChoiceResource' => [
+                'examples' => $checkoutVoucherChoiceExamples,
+            ],
+            'PassBudgetVoucherResource' => [
+                'examples' => ['Budget voucher' => $checkoutVoucher],
+            ],
+            'PaymentMethodResource' => [
+                'examples' => $paymentMethodExamples,
+            ],
+            'ProviderOrganizationResource' => [
+                'examples' => ['Provider organization' => $providerOrganization],
+            ],
             'DemoTransactionResource' => [
                 'examples' => $demoPaymentExamples,
-            ],
-            'ProviderProductResource' => [
-                'examples' => $providerProductExamples,
-            ],
-            'ProviderVoucherResource' => [
-                'examples' => $scannedVoucherExamples,
             ],
             'ProviderVoucherTransactionEmployeeResource' => [
                 'examples' => $employeePaymentExamples,
@@ -941,22 +1096,55 @@ return [
             'VoucherTransactionResource' => [
                 'examples' => $providerPaymentExamples,
             ],
+            'IdentityAuthorizationEmailRedirectRequest' => [
+                'examples' => ['Open a provider sign-in link' => [
+                    'client_type' => Config::get('me-app-api.provider.client_types.0'),
+                    'implementation_key' => Config::get('me-app-api.provider.client_keys.0'),
+                ]],
+            ],
+            'IdentityAuthorizeTokenRequest' => [
+                'examples' => $authorizeTokenExamples,
+            ],
+            'UpdateTransactionRequest' => [
+                'examples' => $updateDemoPaymentExamples,
+            ],
+            'StorePassTransactionRequest' => [
+                'examples' => $passPaymentExamples,
+            ],
+            'CheckoutVoucherPassRequest' => [
+                'examples' => ['Scan a pass' => ['organization_id' => 3]],
+            ],
+            'IndexPassCheckoutRequest' => [
+                'examples' => ['First page' => ['organization_id' => 3, 'page' => 1, 'per_page' => 10]],
+            ],
+            'IndexPassProductVoucherChoicesRequest' => [
+                'examples' => [
+                    'Fixed price' => ['organization_id' => 3],
+                    'Discount offer' => ['organization_id' => 3, 'checkout_price' => 40],
+                ],
+            ],
+            'IndexProductCategoriesRequest' => [
+                'examples' => ['First page of categories' => ['page' => 1, 'per_page' => 10]],
+            ],
+            'IndexVoucherCheckoutRequest' => [
+                'examples' => ['First page' => ['organization_id' => 3, 'page' => 1]],
+            ],
+            'QuoteVoucherProductRequest' => [
+                'examples' => [
+                    'Fixed price' => ['organization_id' => 3],
+                    'Discount offer' => ['organization_id' => 3, 'checkout_price' => 40],
+                ],
+            ],
+            'IndexTransactionsRequest' => [
+                'examples' => [
+                    'Organization transactions' => ['organization_id' => 3],
+                    'Pending transactions in November' => [
+                        'organization_id' => 3, 'state' => 'pending', 'from' => '2026-11-01', 'to' => '2026-11-30',
+                    ],
+                ],
+            ],
             'StoreVoucherTransactionRequest' => [
-                'examples' => $paymentExamples,
-                // 'variants' => [
-                //     'budget_amount' => [
-                //         'Budget amount' => $paymentExamples['Budget amount'],
-                //     ],
-                //     'budget_product' => [
-                //         'Budget product' => $paymentExamples['Budget product'],
-                //     ],
-                //     'product_voucher' => [
-                //         'Product voucher' => $paymentExamples['Product voucher'],
-                //         'With note' => [
-                //             'note' => 'Example redemption',
-                //         ],
-                //     ],
-                // ],
+                'examples' => $directPaymentExamples,
             ],
         ],
     ],

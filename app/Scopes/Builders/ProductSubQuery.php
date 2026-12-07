@@ -2,6 +2,7 @@
 
 namespace App\Scopes\Builders;
 
+use App\Models\Fund;
 use App\Models\FundProductLimit;
 use App\Models\FundProductLimitProduct;
 use App\Models\FundProviderProduct;
@@ -169,22 +170,23 @@ class ProductSubQuery
         /** @var string|null $identity_id */
         $identity_id = Arr::get($options, 'identity_id');
 
-        return FundProviderProduct::query()->where(function (Builder $builder) use ($fund_id, $voucher_id, $identity_id) {
-            if ($fund_id || $voucher_id || $identity_id) {
-                $builder->whereHas('fund_provider', function (Builder $builder) use ($fund_id, $voucher_id, $identity_id) {
-                    $builder->whereHas('fund', function (Builder $builder) use ($fund_id, $voucher_id, $identity_id) {
-                        $fund_id && $builder->whereIn('funds.id', (array) $fund_id);
+        $funds = Fund::query()->selectSub(
+            FundProviderProductQuery::latestApprovalIdForFund(DB::raw('funds.id')),
+            'approval_id',
+        );
 
-                        if ($voucher_id || $identity_id) {
-                            $builder->whereHas('vouchers', function (Builder $builder) use ($voucher_id, $identity_id) {
-                                $voucher_id && $builder->whereIn('vouchers.id', (array) $voucher_id);
-                                $identity_id && $builder->whereIn('vouchers.identity_id', (array) $identity_id);
-                            });
-                        }
-                    });
-                });
-            }
-        });
+        if ($fund_id) {
+            $funds->whereIn('funds.id', (array) $fund_id);
+        }
+
+        if ($voucher_id || $identity_id) {
+            $funds->whereHas('vouchers', function (Builder $query) use ($voucher_id, $identity_id) {
+                $voucher_id && $query->whereIn('vouchers.id', (array) $voucher_id);
+                $identity_id && $query->whereIn('vouchers.identity_id', (array) $identity_id);
+            });
+        }
+
+        return FundProviderProduct::query()->whereIn('fund_provider_products.id', $funds);
     }
 
     /**

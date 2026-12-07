@@ -292,6 +292,7 @@ class EventLogService implements IEventLogService
             'id' => $transaction->id,
             'amount' => currency_format($transaction->amount),
             'amount_locale' => currency_format_locale($transaction->amount),
+            'amount_voucher' => $transaction->amount_voucher,
             'iban_to' => $transaction->iban_to,
             'iban_from' => $transaction->iban_from,
             'initiator' => $transaction->initiator,

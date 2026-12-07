@@ -142,18 +142,11 @@ class ProductReservationPolicy
             return false;
         }
 
-        if (!$productReservation->extra_payment) {
+        if ($productReservation->isCancelableByRequester()) {
             return true;
         }
 
-        $expiresIn = $productReservation->expiresIn();
-        $isCancelable = $productReservation->extra_payment->isCancelable();
-
-        if ($isCancelable || ($productReservation->isWaiting() && $expiresIn <= 0)) {
-            return true;
-        }
-
-        $time = now()->addSeconds($expiresIn)->diffForHumans(now());
+        $time = now()->addSeconds($productReservation->expiresIn())->diffForHumans(now());
 
         return $this->deny(__('policies.reservations.timeout_extra_payment', [
             'time' => $time,

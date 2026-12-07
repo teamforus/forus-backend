@@ -2,7 +2,7 @@
 
 namespace App\Services\MeAppApiService\Documentation\Extractors;
 
-use App\Http\Requests\Api\Platform\Vouchers\Transactions\StoreVoucherTransactionRequest;
+use App\Services\MeAppApiService\Http\Requests\Provider\Vouchers\StoreVoucherTransactionRequest;
 use App\Services\MeAppApiService\Http\Requests\Shared\Identity\IdentityAuthorizationEmailRedirectRequest;
 use Dedoc\Scramble\Diagnostics\DiagnosticsCollector;
 use Dedoc\Scramble\Support\Generator\TypeTransformer;

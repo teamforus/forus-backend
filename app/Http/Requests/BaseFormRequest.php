@@ -14,9 +14,9 @@ use App\Services\Forus\Notification\NotificationService;
 use App\Traits\ThrottleWithMeta;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Log\LogManager;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Psr\Log\LoggerInterface;
 
 class BaseFormRequest extends \Illuminate\Foundation\Http\FormRequest
 {
@@ -130,7 +130,7 @@ class BaseFormRequest extends \Illuminate\Foundation\Http\FormRequest
      */
     public function perPageRule(int $max = 100): string
     {
-        return "nullable|numeric|min:0|max:$max";
+        return "sometimes|integer|min:0|max:$max";
     }
 
     /**
@@ -138,7 +138,7 @@ class BaseFormRequest extends \Illuminate\Foundation\Http\FormRequest
      */
     public function pageRule(): string
     {
-        return 'nullable|integer|min:1';
+        return 'sometimes|integer|min:1';
     }
 
     /**
@@ -255,9 +255,9 @@ class BaseFormRequest extends \Illuminate\Foundation\Http\FormRequest
     }
 
     /**
-     * @return LogManager|null
+     * @return LoggerInterface
      */
-    public function logger(): ?LogManager
+    public function logger(): LoggerInterface
     {
         return logger();
     }

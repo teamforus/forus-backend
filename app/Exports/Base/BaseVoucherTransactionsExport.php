@@ -2,6 +2,7 @@
 
 namespace App\Exports\Base;
 
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\VoucherTransaction;
 use Illuminate\Database\Eloquent\Model;
 
@@ -33,9 +34,15 @@ class BaseVoucherTransactionsExport extends BaseExport
                 currency_format($model->product_reservation?->amount_extra)
                 : '',
             'amount_extra_cash' => currency_format($model->amount_extra_cash),
-            'method' => $model->product_reservation?->amount_extra > 0
-                ? 'iDeal + Tegoed'
-                : 'Tegoed',
+            'amount_external' => $model->amount_external === null ? '' : currency_format($model->amount_external),
+            'method' => match (true) {
+                $model->payment_source === ProductPaymentSource::External => static::trans('method_external'),
+                $model->amount_extra_payment_method !== null => __('export.voucher_transactions.method_with_extra', [
+                    'method' => __('transaction.payment_method.' . $model->amount_extra_payment_method->value),
+                ]),
+                $model->product_reservation?->amount_extra > 0 => 'iDeal + Tegoed',
+                default => 'Tegoed',
+            },
             'branch_id' => $model->branch_id,
             'branch_name' => $model->branch_name,
             'branch_number' => $model->branch_number,

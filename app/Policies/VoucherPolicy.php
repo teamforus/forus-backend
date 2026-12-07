@@ -508,7 +508,7 @@ class VoucherPolicy
             $voucher,
             null,
             false,
-            allowExternalReservations: $dashboardReservation,
+            externalPriceTypes: $dashboardReservation ? Product::EXTERNAL_RESERVATION_PRICE_TYPES : [],
         )->doesntExist()) {
             return $this->deny('no_available_products');
         }

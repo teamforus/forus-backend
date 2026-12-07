@@ -5,6 +5,7 @@ namespace App\Listeners;
 use App\Events\VoucherTransactions\VoucherTransactionBunqSuccess;
 use App\Events\VoucherTransactions\VoucherTransactionCreated;
 use App\Mail\Forus\TransactionVerifyMail;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\FundProvider;
 use App\Models\Voucher;
 use App\Notifications\Identities\Voucher\IdentityProductVoucherTransactionNotification;
@@ -53,7 +54,11 @@ class VoucherTransactionsSubscriber
         if ($type == 'budget') {
             $event = $voucher->log(Voucher::EVENT_TRANSACTION, $eventMeta, $logData);
 
-            if ($transaction->isOutgoing()) {
+            $hasExternalPaymentWithoutDebit =
+                $transaction->payment_source === ProductPaymentSource::External &&
+                bccomp($transaction->amount_voucher ?? $transaction->amount, '0', 2) === 0;
+
+            if ($transaction->isOutgoing() && !$hasExternalPaymentWithoutDebit) {
                 IdentityVoucherBudgetTransactionNotification::send($event);
             }
         }

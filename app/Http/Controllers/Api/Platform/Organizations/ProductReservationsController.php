@@ -211,11 +211,7 @@ class ProductReservationsController extends Controller
         $employee = $organization->findEmployee($request->auth_address());
         $shareNoteByEmail = $request->filled('note') && $request->boolean('share_note_by_email');
 
-        $productReservation->acceptProvider(
-            $employee,
-            $request->post('note'),
-            $shareNoteByEmail,
-        );
+        $productReservation->acceptProvider($employee, $request->post('note'), $shareNoteByEmail);
 
         if ($shareNoteByEmail) {
             $productReservation->provider_messages()->create([
@@ -247,7 +243,7 @@ class ProductReservationsController extends Controller
         $employee = $organization->findEmployee($request->auth_address());
         $shareNoteByEmail = $request->filled('note') && $request->boolean('share_note_by_email');
 
-        $productReservation->rejectOrCancelProvider(
+        $productReservation = $productReservation->rejectOrCancelProvider(
             $employee,
             $request->post('note'),
             $shareNoteByEmail,

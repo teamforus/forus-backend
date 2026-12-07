@@ -90,6 +90,24 @@ class VoucherTransactionQuery
     }
 
     /**
+     * @param Builder<VoucherTransaction> $query
+     * @param Voucher $voucher
+     * @return Builder<VoucherTransaction>
+     */
+    public static function whereForRequesterVoucher(Builder $query, Voucher $voucher): Builder
+    {
+        return $query->where(function (Builder $query) use ($voucher) {
+            $query->where('voucher_id', $voucher->id);
+
+            $query->orWhereHas('voucher', function (Builder $query) use ($voucher) {
+                $query->where('parent_id', $voucher->id);
+                $query->where('identity_id', $voucher->identity_id);
+                $query->whereNotNull('product_reservation_id');
+            });
+        });
+    }
+
+    /**
      * @param Builder|Relation|VoucherTransaction $builder
      * @return Builder|Relation|VoucherTransaction
      */

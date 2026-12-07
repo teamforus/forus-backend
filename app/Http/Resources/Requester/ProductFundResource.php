@@ -68,7 +68,7 @@ class ProductFundResource extends BaseJsonResource
             'payment_source' => $this->fundProviderProduct?->payment_source ?? ProductPaymentSource::Voucher,
             'external_payment_required' => $this->fundProviderProduct?->payment_source === ProductPaymentSource::External &&
                 $product->supportsExternalReservation() &&
-                bccomp($this->fundProviderProduct->externalPaymentAmounts($product)->amountExternal, '0', 2) > 0,
+                bccomp($this->fundProviderProduct->externalPaymentAmounts($product->price)->amountExternal, '0', 2) > 0,
             ...$this->features,
             ...$this->makeTimestamps([
                 'end_at' => $fund->end_date,

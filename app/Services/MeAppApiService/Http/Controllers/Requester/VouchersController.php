@@ -6,8 +6,13 @@ use App\Http\Controllers\Api\Platform\VouchersController as LegacyVouchersContro
 use App\Http\Controllers\Controller;
 use App\Http\Resources\VoucherCollectionResource as LegacyVoucherCollectionResource;
 use App\Models\Voucher;
-use App\Services\MeAppApiService\Http\Requests\Requester\IndexVouchersRequest;
+use App\Models\VoucherTransaction;
+use App\Scopes\Builders\VoucherTransactionQuery;
+use App\Searches\VoucherTransactionsSearch;
+use App\Services\MeAppApiService\Http\Requests\Requester\Vouchers\IndexVouchersRequest;
+use App\Services\MeAppApiService\Http\Requests\Requester\Vouchers\IndexVoucherTransactionsRequest;
 use App\Services\MeAppApiService\Http\Resources\Requester\VoucherResource;
+use App\Services\MeAppApiService\Http\Resources\Requester\VoucherTransactionResource;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -45,6 +50,30 @@ class VouchersController extends Controller
         $response = resolve(LegacyVouchersController::class)->show($voucher);
 
         return new VoucherResource($response->resource);
+    }
+
+    /**
+     * List voucher transactions.
+     *
+     * @param IndexVoucherTransactionsRequest $request
+     * @param Voucher $voucher
+     * @throws AuthorizationException
+     * @return AnonymousResourceCollection
+     */
+    public function transactions(IndexVoucherTransactionsRequest $request, Voucher $voucher): AnonymousResourceCollection
+    {
+        $this->authorize('show', $voucher);
+
+        $query = VoucherTransactionQuery::whereForRequesterVoucher(VoucherTransaction::query(), $voucher);
+
+        $search = new VoucherTransactionsSearch([
+            'targets' => VoucherTransaction::TARGETS,
+            ...$request->safe()->only([
+                'direction', 'from', 'to', 'order_by', 'order_dir',
+            ]),
+        ], $query);
+
+        return VoucherTransactionResource::queryCollection($search->searchRequester(), $request);
     }
 
     /**

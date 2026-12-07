@@ -48,6 +48,10 @@ class ProviderVoucherTransactionResource extends BaseJsonResource
             'amount_locale' => currency_format_locale($transaction->amount),
             'amount_extra_cash' => currency_format($transaction->amount_extra_cash),
             'amount_extra_cash_locale' => currency_format_locale($transaction->amount_extra_cash),
+            'amount_external' => $transaction->amount_external,
+            'amount_external_locale' => $transaction->amount_external === null
+                ? null
+                : currency_format_locale($transaction->amount_external),
             'timestamp' => $transaction->created_at->timestamp,
             'cancelable' => $transaction->isCancelable(),
             'transfer_in' => $transaction->daysBeforeTransaction(),

@@ -77,6 +77,9 @@ Route::middleware('api.auth')->group(static function (): void {
         // read identity details
         Route::get('/', [MobileIdentityController::class, 'show'])
             ->middleware('throttle:' . RateLimiterName::IdentityRead->value)->name('show');
+
+        // sign out of the current session
+        Route::delete('proxy', [IdentityController::class, 'proxyDestroy'])->name('proxy.destroy');
     });
 
     // register device token for push notifications

@@ -6,10 +6,11 @@ use App\Http\Middleware\ApiAuthMiddleware;
 use App\Http\Middleware\ClientTypeMiddleware;
 use App\Http\Middleware\ClientVersionMiddleware;
 use App\Http\Middleware\ImplementationKeyMiddleware;
-use App\Http\Requests\Api\Platform\Vouchers\Transactions\StoreVoucherTransactionRequest;
 use App\Services\MeAppApiService\Documentation\Catalogs\DescriptionCatalog;
 use App\Services\MeAppApiService\Documentation\Schemas\PaymentInputSchema;
 use App\Services\MeAppApiService\Enums\RateLimiterName;
+use App\Services\MeAppApiService\Http\Requests\Provider\VoucherPasses\StorePassTransactionRequest;
+use App\Services\MeAppApiService\Http\Requests\Provider\Vouchers\StoreVoucherTransactionRequest;
 use Dedoc\Scramble\Contracts\OperationTransformer;
 use Dedoc\Scramble\OpenApiContext;
 use Dedoc\Scramble\Support\Generator\Combined\AnyOf;
@@ -78,6 +79,17 @@ readonly class MobileOperationTransformer implements OperationTransformer
         }
 
         foreach ($operation->parameters as $parameter) {
+            if ($parameter instanceof Parameter && $parameter->in === 'path' &&
+                $parameter->name === 'voucher_address_or_physical_code' &&
+                $parameter->schema?->type instanceof IntegerType) {
+                $parameter->setSchema(Schema::fromType(new StringType()));
+            }
+
+            if ($parameter instanceof Parameter && $parameter->in === 'path' &&
+                $parameter->name === 'reservation_id' && $route->named('mobile.provider.v1.*.reservations.quote')) {
+                $parameter->setSchema(Schema::fromType(new IntegerType()));
+            }
+
             if (!$parameter instanceof Parameter || $parameter->in !== 'query' ||
                 !$parameter->schema instanceof Schema || !$parameter->schema->type instanceof BooleanType) {
                 continue;
@@ -153,10 +165,35 @@ readonly class MobileOperationTransformer implements OperationTransformer
             $forbidden[] = DescriptionCatalog::load($appKey)->fragment('token_state');
         }
 
+        $listsVoucherActions = $route->named(
+            'mobile.provider.v1.vouchers.show',
+            'mobile.provider.v1.vouchers.reservations.index',
+            'mobile.provider.v1.vouchers.products.index',
+        );
+
+        $directVoucherCheckout = $listsVoucherActions || $route->named(
+            'mobile.provider.v1.vouchers.products.quote',
+            'mobile.provider.v1.vouchers.reservations.quote',
+            'mobile.provider.v1.vouchers.transactions.store',
+        );
+
+        if ($listsVoucherActions) {
+            $forbidden[] = 'the selected provider has no checkout actions for this voucher';
+        } elseif ($directVoucherCheckout) {
+            $forbidden[] = 'the voucher is ineligible for checkout';
+        }
+
         if ($forbidden) {
-            $operation->addResponse(Response::make(403)->setContent('application/json', Schema::fromType(
-                (new ObjectType())->addProperty('message', new StringType())->setRequired(['message']),
-            )));
+            $error = (new ObjectType())->addProperty('message', new StringType())->setRequired(['message']);
+
+            if ($listsVoucherActions) {
+                $error->addProperty('error', (new StringType())->enum([
+                    'provider_not_applied', 'provider_pending', 'provider_declined',
+                    'provider_unsubscribed', 'no_available_actions',
+                ]));
+            }
+
+            $operation->addResponse(Response::make(403)->setContent('application/json', Schema::fromType($error)));
         }
 
         if ($route->named('mobile.*.v1.identity.proxy.check-token')) {
@@ -175,25 +212,50 @@ readonly class MobileOperationTransformer implements OperationTransformer
                 ->setContent('text/html', Schema::fromType(new StringType())));
         }
 
-        if ($route->named('mobile.provider.v1.vouchers.transactions.store')) {
+        if ($directVoucherCheckout || $route->named(
+            'mobile.provider.v1.voucher-passes.*',
+            'mobile.requester.v1.vouchers.transactions',
+        )) {
+            $error = (new ObjectType())->addProperty('message', new StringType())->setRequired(['message']);
+
+            if ($route->named(
+                'mobile.provider.v1.vouchers.transactions.store',
+                'mobile.provider.v1.voucher-passes.transactions.store',
+            )) {
+                $error->addProperty('error', (new StringType())->enum([
+                    'product_unavailable', 'reservation_unavailable',
+                ]));
+            } elseif ($route->named(
+                'mobile.provider.v1.vouchers.products.quote',
+                'mobile.provider.v1.voucher-passes.products.vouchers.index',
+            )) {
+                $error->addProperty('error', (new StringType())->enum(['product_unavailable']));
+            } elseif ($route->named('mobile.provider.v1.*.reservations.quote')) {
+                $error->addProperty('error', (new StringType())->enum(['reservation_unavailable']));
+            }
+
+            $operation->addResponse(Response::make(404)->setContent('application/json', Schema::fromType($error)));
+        }
+
+        $passPayment = $route->named('mobile.provider.v1.voucher-passes.transactions.store');
+
+        if ($passPayment || $route->named('mobile.provider.v1.vouchers.transactions.store')) {
             $schema = $this->context->openApi->components->addSchema(
-                StoreVoucherTransactionRequest::class,
-                Schema::fromType(new PaymentInputSchema()),
+                $passPayment ? StorePassTransactionRequest::class : StoreVoucherTransactionRequest::class,
+                Schema::fromType(new PaymentInputSchema(selectVoucher: $passPayment)),
             );
 
             $operation->requestBodyObject = RequestBodyObject::make()
                 ->setContent('application/json', $schema);
 
-            $this->response($operation, 200)->setCode(201);
-
             $operation->addResponse(Response::make(422)->setContent('application/json', Schema::fromType(
                 (new ObjectType())->addProperty('message', new StringType())
                     ->addProperty('errors', (new ObjectType())->additionalProperties(
                         (new ArrayType())->setItems(new StringType()),
-                    ))->setRequired(['message']),
+                    ))->setRequired($passPayment ? ['message'] : ['message', 'errors']),
             )));
 
-            $operation->addResponse(Response::make(429));
+            $this->response($operation, 200)->setCode(201);
         }
 
         $rateLimiterMiddleware = array_map(

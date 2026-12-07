@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\VoucherTransactionPaymentMethod;
+use App\Modules\VoucherPass\Models\VoucherPass;
 use App\Scopes\Builders\VoucherTransactionQuery;
 use App\Services\EventLogService\Traits\HasLogs;
 use Carbon\Carbon;
@@ -39,7 +42,16 @@ use Illuminate\Support\Str;
  * @property int|null $voucher_transaction_bulk_id
  * @property string $amount
  * @property string|null $amount_voucher
+ * @property int|null $voucher_pass_id
+ * @property int|null $product_category_id
+ * @property-read VoucherPass|null $voucher_pass
  * @property string|null $amount_extra_cash
+ * @property VoucherTransactionPaymentMethod|null $amount_extra_payment_method
+ * @property ProductPaymentSource $payment_source
+ * @property string|null $amount_external
+ * @property VoucherTransactionPaymentMethod|null $amount_external_payment_method
+ * @property string|null $price_before_discount
+ * @property string|null $price_after_discount
  * @property string|null $iban_from
  * @property string|null $iban_to
  * @property string|null $iban_to_name
@@ -219,14 +231,24 @@ class VoucherTransaction extends Model
         'target', 'target_iban', 'target_name', 'uid',
         'target_source_type', 'target_source_id',
         'branch_id', 'branch_name', 'branch_number', 'upload_batch_id', 'description',
-        'amount_extra_cash',
+        'amount_extra_cash', 'amount_extra_payment_method', 'payment_source', 'amount_external', 'amount_external_payment_method',
+        'voucher_pass_id', 'product_category_id', 'price_before_discount', 'price_after_discount',
     ];
 
     protected $hidden = [
         'voucher_id', 'last_attempt_at', 'attempts', 'notes',
     ];
 
+    /**
+     * @var array
+     */
     protected $casts = [
+        'amount_extra_payment_method' => VoucherTransactionPaymentMethod::class,
+        'payment_source' => ProductPaymentSource::class,
+        'amount_external' => 'decimal:2',
+        'amount_external_payment_method' => VoucherTransactionPaymentMethod::class,
+        'price_before_discount' => 'decimal:2',
+        'price_after_discount' => 'decimal:2',
         'transfer_at' => 'datetime',
         'non_cancelable_at' => 'datetime',
     ];
@@ -855,6 +877,14 @@ class VoucherTransaction extends Model
             'type' => $type,
             'value' => $value,
         ]);
+    }
+
+    /**
+     * @return BelongsTo
+     */
+    public function voucher_pass(): BelongsTo
+    {
+        return $this->belongsTo(VoucherPass::class);
     }
 
     /**

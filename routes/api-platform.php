@@ -421,13 +421,10 @@ $router->group(['middleware' => 'api.auth'], static function () use ($router) {
 
     // todo: deprecated, moved store endpoint to separate route provider/vouchers.transactions
     if (!Env::get('DISABLE_FALLBACK_TRANSACTIONS', false)) {
-        $router->resource(
-            'vouchers.transactions',
-            "Api\Platform\Vouchers\TransactionsController"
-        )->parameters([
-            'transactions' => 'transaction_address',
-            'vouchers' => 'voucher_address_or_physical_code',
-        ])->only('index', 'show', 'store');
+        $router->post(
+            'vouchers/{voucher_address_or_physical_code}/transactions',
+            'Api\Platform\Vouchers\TransactionsController@store',
+        )->name('vouchers.transactions.store');
     }
 
     $router->resource(

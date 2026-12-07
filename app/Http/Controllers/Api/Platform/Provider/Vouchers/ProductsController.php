@@ -50,7 +50,7 @@ class ProductsController extends Controller
             $voucher,
             $organizationQuery->select('id'),
             $checkForReservableFlag,
-            allowExternalReservations: $allowExternalReservations,
+            externalPriceTypes: $allowExternalReservations ? Product::EXTERNAL_RESERVATION_PRICE_TYPES : [],
         );
 
         // Product approved to be bought by target voucher

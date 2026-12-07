@@ -17,6 +17,7 @@ use App\Exports\VoucherExport;
 use App\Helpers\Number;
 use App\Models\Data\VoucherExportData;
 use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\VoucherTransactionPaymentMethod;
 use App\Models\Traits\HasDbTokens;
 use App\Models\Traits\HasFormattedTimestamps;
 use App\Models\Traits\HasUniqueNumber;
@@ -28,6 +29,7 @@ use App\Services\BackofficeApiService\BackofficeApi;
 use App\Services\EventLogService\Models\EventLog;
 use App\Services\EventLogService\Traits\HasLogs;
 use App\Services\IdentityBsnService\IdentityBsnService;
+use Closure;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -1085,7 +1087,7 @@ class Voucher extends Model
                 ]);
             }
 
-            $payment = $fundProviderProduct->externalPaymentAmounts($product);
+            $payment = $fundProviderProduct->externalPaymentAmounts($product->price);
             $amount = $payment->amountSponsor;
             $user_price = '0.00';
             $extra_amount = 0;
@@ -1713,6 +1715,7 @@ class Voucher extends Model
             'address' => resolve('token_generator')->address(),
             'initiator' => VoucherTransaction::INITIATOR_PROVIDER,
             'voucher_id' => $this->id,
+            'payment_source' => ProductPaymentSource::Voucher,
         ], $attributes);
 
         return VoucherTransaction::create(array_merge($data, $reviewRequired ? [
@@ -1868,6 +1871,56 @@ class Voucher extends Model
         ));
 
         return $this;
+    }
+
+    /**
+     * @param Closure(Voucher): VoucherTransaction $payment
+     * @throws Throwable
+     * @return VoucherTransaction
+     */
+    public function withProviderPaymentLock(Closure $payment): VoucherTransaction
+    {
+        return DB::transaction(function () use ($payment) {
+            return $payment(self::query()->lockForUpdate()->findOrFail($this->id));
+        });
+    }
+
+    /**
+     * @param Organization $provider
+     * @param Employee|null $employee
+     * @param array{amount: string|int|float, amount_voucher?: string|float|null,
+     *     amount_extra_cash?: string|int|float|null, product_id?: int|null, fund_provider_product_id?: int|null,
+     *     state?: string, voucher_pass_id?: int, product_category_id?: int,
+     *     payment_source?: ProductPaymentSource, amount_external?: string|null,
+     *     amount_extra_payment_method?: VoucherTransactionPaymentMethod|null,
+     *     amount_external_payment_method?: VoucherTransactionPaymentMethod|null,
+     *     price_before_discount?: string|null, price_after_discount?: string|null} $payment
+     * @param string|null $note
+     * @return VoucherTransaction
+     */
+    public function makeProviderPayment(
+        Organization $provider,
+        ?Employee $employee,
+        array $payment,
+        ?string $note,
+    ): VoucherTransaction {
+        $transaction = $this->makeTransaction([
+            ...$payment,
+            'target' => VoucherTransaction::TARGET_PROVIDER,
+            'organization_id' => $provider->id,
+            'employee_id' => $employee?->id,
+            'branch_id' => $employee?->office?->branch_id,
+            'branch_number' => $employee?->office?->branch_number,
+            'branch_name' => $employee?->office?->branch_name,
+        ], $this->needsTransactionReview());
+
+        $note && $transaction->addNote('provider', $note);
+
+        VoucherTransactionCreated::dispatch($transaction, $note ? [
+            'voucher_transaction_note' => $note,
+        ] : []);
+
+        return $transaction;
     }
 
     /**

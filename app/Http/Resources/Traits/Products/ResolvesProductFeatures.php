@@ -26,6 +26,7 @@ trait ResolvesProductFeatures
 
         $scanningEnabled =
             $product->qr_enabled &&
+            !$product->isInformational() &&
             $product->organization->fund_providers
                 ->where('allow_budget', true)
                 ->where('fund_id', $fund->id)
@@ -33,7 +34,7 @@ trait ResolvesProductFeatures
             (!$deal || $deal->allow_scanning);
 
         return [
-            'feature_scanning_enabled' => !$externalPayment && $scanningEnabled,
+            'feature_scanning_enabled' => $scanningEnabled,
             'feature_reservations_enabled' => $reservationsEnabled,
             'feature_reservation_extra_payments_enabled' => !$externalPayment && $reservationsExtraPaymentEnabled,
         ];

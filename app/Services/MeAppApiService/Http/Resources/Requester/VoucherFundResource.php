@@ -4,7 +4,6 @@ namespace App\Services\MeAppApiService\Http\Resources\Requester;
 
 use App\Http\Resources\BaseJsonResource;
 use App\Http\Resources\Small\MediaSmallResource;
-use App\Models\Enums\FundType;
 use App\Models\Fund;
 use App\Services\MeAppApiService\Http\Resources\Shared\OrganizationResource;
 use Illuminate\Http\Request;
@@ -35,7 +34,6 @@ class VoucherFundResource extends BaseJsonResource
             ...$fund->only([
                 'id', 'name',
             ]),
-            'type' => FundType::forFund($fund),
             ...$fund->translateColumns($fund->only([
                 'name',
             ])),

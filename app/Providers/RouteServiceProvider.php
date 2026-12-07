@@ -96,6 +96,13 @@ class RouteServiceProvider extends ServiceProvider
             return FundProviderInvitation::where(compact('token'))->firstOrFail();
         });
 
+        $router->bind('voucher_number', static function (string $number) {
+            return Voucher::where('number', $number)
+                ->whereDoesntHave('product_reservation')
+                ->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER)
+                ->firstOrFail();
+        });
+
         $router->bind('voucher_number_or_address', static function ($value) {
             return $value ? Voucher::queryByAddress($value, includeNumber: true)
                 ->whereDoesntHave('product_reservation')
