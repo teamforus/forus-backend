@@ -30,6 +30,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Exceptions\IncompatibleWithGoogleAuthenticatorException;
 use PragmaRX\Google2FA\Exceptions\InvalidCharactersException;
@@ -156,6 +157,8 @@ class Identity extends Model implements Authenticatable
         // 1 month
         'confirmation_code' => 60 * 60 * 24 * 30,
     ];
+
+    private const int PIN_ALLOCATION_ATTEMPTS = 32;
 
     /**
      * The attributes that are mass assignable.
@@ -788,6 +791,10 @@ class Identity extends Model implements Authenticatable
         ?Identity $identity = null,
         string $state = 'pending',
     ): IdentityProxy {
+        if ($type === 'pin_code') {
+            return static::createPinProxy($identity, $state);
+        }
+
         try {
             $exchangeToken = static::uniqExchangeToken($type);
         } catch (Throwable $e) {
@@ -1196,14 +1203,76 @@ class Identity extends Model implements Authenticatable
         do {
             $token = match ($type) {
                 'qr_code' => static::makeToken(64),
-                'pin_code' => (string) random_int(111111, 999999),
                 'email_code' => static::makeToken(128),
                 'short_token', 'confirmation_code' => static::makeToken(200),
                 default => throw new Exception(trans('identity-proxy.unknown_token_type')),
             };
-        } while (IdentityProxy::whereAccessToken($token)->exists());
+        } while (IdentityProxy::where('exchange_token', $token)->where('type', $type)->exists());
 
         return $token;
+    }
+
+    /**
+     * @param Identity|null $identity
+     * @param string $state
+     * @throws Throwable
+     * @return IdentityProxy
+     */
+    private static function createPinProxy(?Identity $identity, string $state): IdentityProxy
+    {
+        return DB::transaction(function () use ($identity, $state) {
+            DB::table('identity_pin_locks')->where('id', 1)->lockForUpdate()->firstOrFail();
+
+            for ($attempt = 0; $attempt < self::PIN_ALLOCATION_ATTEMPTS; $attempt++) {
+                $pin = token_generator()->generatePin();
+
+                if (static::unexpiredPinProxies($pin, withTrashed: true)->first()) {
+                    continue;
+                }
+
+                return static::createProxy($pin, 'pin_code', static::EXPIRATION_TIMES['pin_code'], $identity, $state);
+            }
+
+            abort(503);
+        }, 3);
+    }
+
+    /**
+     * @param string $pin
+     * @param bool $withTrashed
+     * @return LazyCollection<int, IdentityProxy>
+     */
+    private static function unexpiredPinProxies(string $pin, bool $withTrashed = false): LazyCollection
+    {
+        return IdentityProxy::where('type', 'pin_code')
+            ->where('exchange_token', $pin)
+            ->withTrashed($withTrashed)
+            ->lockForUpdate()
+            ->cursor()
+            ->reject(fn (IdentityProxy $proxy) => $proxy->exchange_time_expired);
+    }
+
+    /**
+     * @param string $exchangeToken
+     * @param string $type
+     * @return IdentityProxy|null
+     */
+    private static function lockProxyForExchange(string $exchangeToken, string $type): ?IdentityProxy
+    {
+        if ($type !== 'pin_code') {
+            $proxy = IdentityProxy::findByExchangeToken($exchangeToken, $type);
+
+            return $proxy ? IdentityProxy::lockForUpdate()->find($proxy->id) : null;
+        }
+
+        /** @var SupportCollection<int, IdentityProxy> $matches */
+        $matches = static::unexpiredPinProxies($exchangeToken)->take(2)->collect();
+
+        if ($matches->isEmpty() && IdentityProxy::findByExchangeToken($exchangeToken, $type)) {
+            abort(403, trans('identity-proxy.code.expired'));
+        }
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     /**
@@ -1251,8 +1320,7 @@ class Identity extends Model implements Authenticatable
         ?IdentityProxy $sourceProxy = null,
     ): IdentityProxy {
         return DB::transaction(function () use ($type, $exchangeToken, $identity, $ip, $inherit2FA, $sourceProxy) {
-            $proxy = IdentityProxy::findByExchangeToken($exchangeToken, $type);
-            $proxy = $proxy ? IdentityProxy::lockForUpdate()->find($proxy->id) : null;
+            $proxy = static::lockProxyForExchange($exchangeToken, $type);
 
             if (empty($proxy)) {
                 abort(404, trans('identity-proxy.code.not-found'));

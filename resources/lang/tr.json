@@ -1533,7 +1533,7 @@
     "throttles.physical_cards.to_many_attempts.title": "Çok fazla deneme!",
     "throttles.prevalidations.not_found.message": "Yanlış veya kullanılmış bir aktivasyon kodu girdiniz. Bu, :max_attempts'den :attempts denemenizdir ve bundan sonra :decay_minutes dakika boyunca engelleneceksiniz.",
     "throttles.prevalidations.not_found.title": "Bu fon için bir krediniz var!",
-    "throttles.prevalidations.to_many_attempts.message": "Aktivasyon kodunu üç kez yanlış girdiniz, lütfen :available_in_min dakika içinde tekrar deneyin.",
+    "throttles.prevalidations.to_many_attempts.message": "Aktivasyon kodunu :max_attempts kez yanlış girdiniz, lütfen :available_in_min dakika sonra tekrar deneyin.",
     "throttles.prevalidations.to_many_attempts.title": "Çok fazla deneme!",
     "throttles.prevalidations.used.message": "Bu kod zaten kullanıldı. Bu, :max_attempts'den :attempts denemenizdir ve sonrasında :decay_minutes dakika boyunca engelleneceksiniz.",
     "throttles.prevalidations.used.title": "Kullanılmış!",

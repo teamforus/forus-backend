@@ -229,7 +229,7 @@ class ValidatorFundRequestResource extends BaseJsonResource
     {
         return $request->isDisregarded() && FundRequestQuery::wherePendingOrApprovedAndVoucherIsActive(
             $request->fund->fund_requests()->where('id', '!=', $request->id),
-            $request->id,
+            $request->identity_id,
         )->exists();
     }
 }

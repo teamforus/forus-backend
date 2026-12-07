@@ -1533,7 +1533,7 @@
     "throttles.physical_cards.to_many_attempts.title": "Trop de tentatives !",
     "throttles.prevalidations.not_found.message": "Vous avez saisi un code d'activation incorrect ou utilisé. Il s'agit de votre __PlaceHOLDER_0__ tentative depuis :max_attempts après laquelle vous serez bloqué pendant :decay_minutes minutes.",
     "throttles.prevalidations.not_found.title": "Vous avez un crédit pour ce fonds !",
-    "throttles.prevalidations.to_many_attempts.message": "Vous avez saisi trois fois un code d'activation erroné, veuillez réessayer dans :available_in_min minutes.",
+    "throttles.prevalidations.to_many_attempts.message": "Vous avez saisi :max_attempts fois un code d'activation erroné, veuillez réessayer dans :available_in_min minutes.",
     "throttles.prevalidations.to_many_attempts.title": "Trop de tentatives !",
     "throttles.prevalidations.used.message": "Ce code a déjà été utilisé. Il s'agit de votre :attempts tentative à partir de :max_attempts après laquelle vous serez bloqué pendant :decay_minutes minutes.",
     "throttles.prevalidations.used.title": "Utilisé !",
