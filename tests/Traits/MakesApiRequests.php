@@ -2300,6 +2300,24 @@ trait MakesApiRequests
     }
 
     /**
+     * @param string $app
+     * @param array $headers
+     * @param string|null $comment
+     * @return TestResponse
+     */
+    protected function apiStoreMobileIdentityDeletionRequest(string $app, array $headers, ?string $comment): TestResponse
+    {
+        $url = match ($app) {
+            'requester' => route('mobile.requester.v1.identity.deletion-requests.store'),
+            'provider' => route('mobile.provider.v1.identity.deletion-requests.store'),
+        };
+
+        return $comment === null
+            ? $this->post($url, [], $headers)
+            : $this->postJson($url, ['comment' => $comment], $headers);
+    }
+
+    /**
      * @param Identity|false $identity
      * @return array
      */

@@ -157,6 +157,10 @@ return [
         'attribute-name' => [
             'rule-name' => 'custom-message',
         ],
+        'comment' => [
+            'string' => 'De opmerking moet tekst zijn.',
+            'max' => 'Uw opmerking mag maximaal :max tekens bevatten.',
+        ],
     ],
 
     'rules' => [

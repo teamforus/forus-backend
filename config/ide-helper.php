@@ -66,6 +66,7 @@ return [
 
     'model_locations' => [
         'app/Models',
+        'app/Modules/Identity/Models',
         'app/Services/BankService/Models',
         'app/Services/BunqService/Models',
         'app/Services/CmsService/ImplementationBlocks/Models',

@@ -7,4 +7,7 @@ return [
         'unknown_identity' => 'Deze gegevens zijn niet bekend',
         'invalid_pin_code' => 'Ongeldige invoer van de oude code',
     ],
+    'deletion_requests' => [
+        'limit_reached' => 'U heeft vandaag het maximale aantal verzoeken bereikt. Probeer het morgen opnieuw.',
+    ],
 ];

@@ -285,6 +285,21 @@ return [
                 'summary' => 'Sign out of the current session.',
                 'description' => 'Deactivate the access token used for this request. Other sessions stay signed in.',
             ],
+            'v1.identity.deletion-requests.store' => [
+                'description' => implode(' ', [
+                    'Request deletion of the signed-in account. Send an optional comment or omit the request body.',
+                    'Forus processes requests after submission. The requester and provider apps share a limit',
+                    'of 10 requests per account per day.',
+                ]),
+                'responses' => [
+                    202 => [
+                        'description' => 'The deletion request was saved and is pending.',
+                        'fields' => [
+                            'status' => 'Always `pending` on submission.',
+                        ],
+                    ],
+                ],
+            ],
             'v1.identity.proxy.code' => [
                 'summary' => 'Create a PIN login request.',
                 'description' => 'Display the returned `auth_code` for approval. Keep the `access_token` to check login status.',
@@ -357,6 +372,11 @@ return [
             ],
         ],
         'schemas' => [
+            'StoreIdentityDeletionRequest' => [
+                'fields' => [
+                    'comment' => 'Optional note for the Forus team handling your deletion request.',
+                ],
+            ],
             'DeleteDevicePushRequest' => [
                 'description' => 'Unregister a device from push notifications.',
                 'fields' => [

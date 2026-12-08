@@ -78,6 +78,10 @@ Route::middleware('api.auth')->group(static function (): void {
         Route::get('/', [MobileIdentityController::class, 'show'])
             ->middleware('throttle:' . RateLimiterName::IdentityRead->value)->name('show');
 
+        // submit a request to delete the signed-in account
+        Route::post('deletion-requests', [MobileIdentityController::class, 'requestDeletion'])
+            ->name('deletion-requests.store');
+
         // sign out of the current session
         Route::delete('proxy', [IdentityController::class, 'proxyDestroy'])->name('proxy.destroy');
     });

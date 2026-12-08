@@ -267,6 +267,20 @@ readonly class MobileOperationTransformer implements OperationTransformer
             $this->addThrottleResponses($operation, html: $browserRedirect);
         }
 
+        if ($route->named('mobile.*.v1.identity.deletion-requests.store')) {
+            $message = (new StringType())->example(trans('identity.deletion_requests.limit_reached', [], 'nl'));
+            $response = $this->response($operation, 429);
+
+            $response->setContent('application/json', Schema::fromType(
+                (new ObjectType())->addProperty('message', $message)->setRequired(['message']),
+            ));
+
+            $response->addHeader('Retry-After', new Header(
+                required: true,
+                schema: Schema::fromType(new IntegerType()),
+            ));
+        }
+
         $operation->setAttribute('documentation_values', ['causes' => implode(', ', $forbidden)]);
         $this->addQueryRequestSchema($operation, $routeInfo);
     }

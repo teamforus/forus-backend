@@ -5,12 +5,17 @@ namespace App\Services\MeAppApiService\Http\Controllers\Shared;
 use App\Http\Controllers\Api\IdentityController as LegacyIdentityController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BaseFormRequest;
+use App\Modules\Identity\Models\IdentityDeletionRequest;
+use App\Modules\Identity\Services\IdentityDeletionRequestService;
 use App\Services\MeAppApiService\Http\Requests\Shared\Identity\IdentityAuthorizationEmailRedirectRequest;
 use App\Services\MeAppApiService\Http\Requests\Shared\Identity\IdentityStoreRequest;
+use App\Services\MeAppApiService\Http\Requests\Shared\Identity\StoreIdentityDeletionRequest;
 use App\Services\MeAppApiService\Http\Resources\Shared\IdentityResource;
 use App\Services\MeAppApiService\MeAppApiService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
+use Throwable;
 
 class IdentityController extends Controller
 {
@@ -19,6 +24,7 @@ class IdentityController extends Controller
      *
      * @param IdentityStoreRequest $request
      * @return Response
+     * @throws Throwable
      */
     public function store(IdentityStoreRequest $request): Response
     {
@@ -80,5 +86,30 @@ class IdentityController extends Controller
         $response = resolve(LegacyIdentityController::class)->getPublic($request);
 
         return new IdentityResource($response->resource);
+    }
+
+    /**
+     * Request account deletion.
+     *
+     * @param StoreIdentityDeletionRequest $request
+     * @throws Throwable
+     * @return JsonResponse
+     */
+    public function requestDeletion(StoreIdentityDeletionRequest $request): JsonResponse
+    {
+        $identity = $request->identity();
+        $retryAfter = resolve(IdentityDeletionRequestService::class)->submit($identity, $request->validated('comment'));
+
+        if ($retryAfter !== null) {
+            return new JsonResponse(
+                ['message' => __('identity.deletion_requests.limit_reached')],
+                429,
+                ['Retry-After' => (string) $retryAfter],
+            );
+        }
+
+        return new JsonResponse([
+            'status' => IdentityDeletionRequest::STATUS_PENDING,
+        ], 202);
     }
 }
