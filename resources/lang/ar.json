@@ -1534,7 +1534,7 @@
     "throttles.physical_cards.to_many_attempts.title": "محاولات كثيرة جداً!",
     "throttles.prevalidations.not_found.message": "لقد أدخلت رمز تفعيل غير صحيح أو مستخدم. هذه هي __محاولة __حامل_المكان_0___ من __حامل_المكان_1_وبعدها سيتم حظرك لمدة __حامل_المكان_2___ دقيقة.",
     "throttles.prevalidations.not_found.title": "لديك رصيد لهذا الصندوق!",
-    "throttles.prevalidations.to_many_attempts.message": "لقد أدخلت رمز التفعيل الخاطئ ثلاث مرات، يرجى المحاولة مرة أخرى خلال :available_in_min__ دقيقة.",
+    "throttles.prevalidations.to_many_attempts.message": "بلغت الحد الأقصى لمحاولات إدخال رمز التفعيل (:max_attempts). يرجى المحاولة مرة أخرى بعد :available_in_min دقيقة.",
     "throttles.prevalidations.to_many_attempts.title": "محاولات كثيرة جداً!",
     "throttles.prevalidations.used.message": "لقد تم استخدام هذا الرمز بالفعل. هذه هي محاولة :attempts_ من :max_attempts وبعد ذلك سيتم حظرك لمدة :decay_minutes_ دقيقة.",
     "throttles.prevalidations.used.title": "مستعمل!",

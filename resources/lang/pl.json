@@ -1534,7 +1534,7 @@
     "throttles.physical_cards.to_many_attempts.title": "Zbyt wiele prób!",
     "throttles.prevalidations.not_found.message": "Wprowadzono nieprawidłowy lub wykorzystany kod aktywacyjny. To jest Twoja :attempts próba od :max_attempts, po której zostaniesz zablokowany na :decay_minutes minut.",
     "throttles.prevalidations.not_found.title": "Masz kredyt na ten fundusz!",
-    "throttles.prevalidations.to_many_attempts.message": "Trzykrotnie wprowadzono nieprawidłowy kod aktywacyjny, spróbuj ponownie za :available_in_min minut.",
+    "throttles.prevalidations.to_many_attempts.message": "Osiągnięto limit prób wpisania kodu aktywacyjnego (:max_attempts). Spróbuj ponownie za :available_in_min min.",
     "throttles.prevalidations.to_many_attempts.title": "Zbyt wiele prób!",
     "throttles.prevalidations.used.message": "Ten kod został już użyty. Jest to próba :attempts z :max_attempts, po której zostaniesz zablokowany na :decay_minutes minut.",
     "throttles.prevalidations.used.title": "Używany!",

@@ -57,12 +57,8 @@ trait ThrottleWithMeta
      * @param int $code
      * @throws AuthorizationJsonException
      */
-    protected function responseWithThrottleMeta(
-        $error,
-        Request $request,
-        string $type = 'prevalidations',
-        int $code = 429
-    ): void {
+    protected function responseWithThrottleMeta($error, Request $request, string $type, int $code): void
+    {
         $key = $this->throttleKey($request);
         $available_in = $this->limiter()->tooManyAttempts($key, $this->maxAttempts()) ?
             max(1, $this->limiter()->availableIn($key)) : null;
@@ -70,7 +66,7 @@ trait ThrottleWithMeta
         $available_in_sec = $available_in !== null ? ceil($available_in) : null;
 
         $meta = [
-            'error' => 'not_found',
+            'error' => $error,
             'attempts' => $this->limiter()->attempts($key),
             'available_in' => $available_in,
             'available_in_min' => $available_in_min,

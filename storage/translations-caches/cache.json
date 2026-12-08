@@ -1533,7 +1533,7 @@
     "throttles.physical_cards.to_many_attempts.title": "Te veel pogingen!",
     "throttles.prevalidations.not_found.message": "U heeft een verkeerde of gebruikte activatiecode ingevuld. Dit is uw :attempts poging uit :max_attempts waarna u voor :decay_minutes minuten geblokeerd wordt.",
     "throttles.prevalidations.not_found.title": "U heeft een tegoed voor dit fonds!",
-    "throttles.prevalidations.to_many_attempts.message": "U heeft driemaal een verkeerde activatiecode ingevuld. \nProbeer het over :available_in_min minuten opnieuw.",
+    "throttles.prevalidations.to_many_attempts.message": "U heeft :max_attempts keer een verkeerde activatiecode ingevuld. \nProbeer het over :available_in_min minuten opnieuw.",
     "throttles.prevalidations.to_many_attempts.title": "Te veel pogingen!",
     "throttles.prevalidations.used.message": "Deze code is al gebruikt.\nDit is uw :attempts poging uit :max_attempts waarna u voor :decay_minutes minuten geblokeerd wordt.",
     "throttles.prevalidations.used.title": "Gebruikt!",

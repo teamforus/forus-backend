@@ -1580,7 +1580,7 @@
     "throttles.physical_cards.to_many_attempts.title": "Too many attempts!",
     "throttles.prevalidations.not_found.message": "You entered an incorrect or used activation code. This is your :attempts attempt from :max_attempts after which you will be blocked for :decay_minutes minutes.",
     "throttles.prevalidations.not_found.title": "You have a credit for this fund!",
-    "throttles.prevalidations.to_many_attempts.message": "You entered the wrong activation code three times, please try again in :available_in_min minutes.",
+    "throttles.prevalidations.to_many_attempts.message": "You reached the activation code attempt limit (:max_attempts). Please try again in :available_in_min minutes.",
     "throttles.prevalidations.to_many_attempts.title": "Too many attempts!",
     "throttles.prevalidations.used.message": "This code has already been used. This is your :attempts attempt from :max_attempts after which you will be blocked for :decay_minutes minutes.",
     "throttles.prevalidations.used.title": "Used!",
