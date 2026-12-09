@@ -64,7 +64,7 @@ trait MakesTestVoucherPasses
         ] = $fixture;
 
         $passWithTypeLabel = $this->makeTestVoucherPass($org, $owner, $target, ['print_label' => '']);
-        $passWithTypeLabel->types()->attach($type);
+        $passWithTypeLabel->type()->associate($type)->save();
 
         $unlabeledPass = $this->makeTestVoucherPass($org, $owner, $target, ['print_label' => '']);
         $unlabeledPass->explicit_funds()->attach($fund);
@@ -92,7 +92,7 @@ trait MakesTestVoucherPasses
         $unrelatedPass = $this->makeTestVoucherPass($organization, $unrelatedIdentity, $unrelatedIdentity);
 
         foreach ([$sharedPass, $targetOwnPass, $unrelatedPass] as $pass) {
-            $pass->types()->attach($type);
+            $pass->type()->associate($type)->save();
         }
 
         return compact('targetOwnPass', 'sharedPass', 'target', 'fund');
@@ -126,7 +126,7 @@ trait MakesTestVoucherPasses
     {
         $fixture = $this->makeVoucherPassFixture();
         $sharedPass = $this->makeTestVoucherPass($fixture['organization'], $fixture['owner'], $fixture['target']);
-        $sharedPass->types()->attach($fixture['type']);
+        $sharedPass->type()->associate($fixture['type'])->save();
 
         return [...$fixture, 'sharedPass' => $sharedPass];
     }
@@ -223,7 +223,7 @@ trait MakesTestVoucherPasses
             'external_id' => 'pass-1',
             'owner_bsn' => $owner->bsn,
             'target_bsn' => $target->bsn,
-            'type_names' => ['Family'],
+            'type_name' => 'Family',
             'fund_ids' => [],
             'print_label' => 'Family budget',
             'state' => 'active',

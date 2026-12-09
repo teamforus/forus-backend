@@ -35,10 +35,17 @@ class RequesterAppVoucherPassTest extends TestCase
         $this->assertSame('owned', $accessTypes[$targetOwnPass->id]);
         $this->assertSame('shared', $accessTypes[$sharedPass->id]);
 
+        $issuer = $rows->firstWhere('id', $sharedPass->id)['organization'];
+
+        $this->assertSame($sharedPass->organization->email, $issuer['email']);
+        $this->assertSame($sharedPass->organization->phone, $issuer['phone']);
+
         $this
             ->apiGetRequesterAppPassRequest($sharedPass, $target)
             ->assertOk()
-            ->assertJsonPath('data.code', $sharedPass->code);
+            ->assertJsonPath('data.code', $sharedPass->code)
+            ->assertJsonPath('data.organization.email', $sharedPass->organization->email)
+            ->assertJsonPath('data.organization.phone', $sharedPass->organization->phone);
 
         $this->apiGetRequesterAppPassVouchersRequest($sharedPass, $target)->assertOk()->assertJsonPath('meta.total', 0);
     }
@@ -133,6 +140,36 @@ class RequesterAppVoucherPassTest extends TestCase
             ->assertJsonPath('data.owner_name', null)
             ->assertJsonPath('data.owner_birth_date', null)
             ->assertJsonPath('data.owner_municipality_code', null);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testPassStyleUsesTypeColorsWithAnExplicitFundOverride(): void
+    {
+        [
+            'sharedPass' => $pass,
+            'type' => $type,
+            'fund' => $fund,
+            'target' => $target,
+        ] = $this->makeRequesterPassFixture();
+
+        $colors = [
+            'background_color' => '#123456',
+            'text_color' => '#ABCDEF',
+            'label_background_color' => '#FEDCBA',
+            'label_text_color' => '#654321',
+        ];
+
+        $type->update([...$colors, 'how_it_works' => 'Show your **pass**.']);
+        $pass->explicit_funds()->attach($fund);
+
+        $this
+            ->apiGetRequesterAppPassRequest($pass, $target)
+            ->assertOk()
+            ->assertJsonPath('data.style', $colors)
+            ->assertJsonPath('data.how_it_works_html', "<p>Show your <strong>pass</strong>.</p>\n");
     }
 
     /**

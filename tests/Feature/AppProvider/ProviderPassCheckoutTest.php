@@ -280,7 +280,7 @@ class ProviderPassCheckoutTest extends TestCase
     private function makeCoveredFund(VoucherPass $pass, Fund $fund): Fund
     {
         $coveredFund = $this->makeTestFund($fund->organization);
-        $pass->types()->firstOrFail()->funds()->attach($coveredFund->id);
+        $pass->type()->firstOrFail()->funds()->attach($coveredFund->id);
 
         return $coveredFund;
     }

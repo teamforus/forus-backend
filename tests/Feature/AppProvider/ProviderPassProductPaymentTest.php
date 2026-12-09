@@ -360,7 +360,7 @@ class ProviderPassProductPaymentTest extends TestCase
         $product = $this->makeTestProduct($provider);
         $other = $this->makeTestFund($fund->organization);
 
-        $pass->types()->firstOrFail()->funds()->attach($other->id);
+        $pass->type()->firstOrFail()->funds()->attach($other->id);
         $this->addProductToFund($other, $product, false);
 
         $eligible = $this->makeTestVoucher($other, $owner, amount: 60);

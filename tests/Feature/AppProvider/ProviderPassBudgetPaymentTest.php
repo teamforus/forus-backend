@@ -108,7 +108,7 @@ class ProviderPassBudgetPaymentTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.id', $voucher->id);
 
-        $pass->types()->firstOrFail()->funds()->detach($fund->id);
+        $pass->type()->firstOrFail()->funds()->detach($fund->id);
 
         $this->assertPaymentRejected($pass, $headers, $voucher, [...$providerParams, ...$this->manualCharge($voucher)]);
     }

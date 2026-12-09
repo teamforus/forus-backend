@@ -506,6 +506,7 @@ $pass = [
     'state' => 'active',
     'state_locale' => 'Active',
     'label' => 'Family pass',
+    'how_it_works_html' => '<p>Show your pass to the provider at checkout.</p>',
     'style' => [
         'background_color' => '#1600B8',
         'text_color' => '#FFFFFF',
@@ -518,7 +519,13 @@ $pass = [
     'owner_birth_date' => '1990-05-12',
     'owner_birth_date_locale' => '12 mei, 1990',
     'owner_municipality_code' => '0363',
-    'organization' => ['id' => 8, 'name' => 'Mobility Foundation', 'logo' => null],
+    'organization' => [
+        'id' => 8,
+        'name' => 'Mobility Foundation',
+        'email' => 'support@example.org',
+        'phone' => null,
+        'logo' => null,
+    ],
     ...$creationTime,
 ];
 

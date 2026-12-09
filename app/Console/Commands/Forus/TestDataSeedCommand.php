@@ -103,6 +103,16 @@ class TestDataSeedCommand extends BaseCommand
         $testData->success('✓ Fund requests created!');
         $testData->separator();
 
+        $testData->info('⇾ Making voucher passes!');
+        $testData->makeVoucherPasses($sponsors, $baseIdentity);
+        $testData->success('✓ Voucher passes created!');
+        $testData->separator();
+
+        $testData->info('⇾ Making sponsor profile records!');
+        $testData->makeSponsorProfileRecords();
+        $testData->success('✓ Sponsor profile records created!');
+        $testData->separator();
+
         $testData->info('⇾ Appending physical cards!');
         $testData->appendPhysicalCards();
         $testData->success('✓ Physical cards attached!');

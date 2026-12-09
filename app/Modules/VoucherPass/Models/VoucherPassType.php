@@ -4,16 +4,25 @@ namespace App\Modules\VoucherPass\Models;
 
 use App\Models\Fund;
 use App\Models\Organization;
+use App\Support\MarkdownParser;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use League\CommonMark\Exception\CommonMarkException;
 
 /**
  * @property int $id
  * @property int $organization_id
  * @property string $name
+ * @property string|null $background_color
+ * @property string|null $text_color
+ * @property string|null $label_background_color
+ * @property string|null $label_text_color
+ * @property string|null $how_it_works
+ * @property-read string|null $how_it_works_html
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Organization $organization
@@ -22,7 +31,19 @@ use Illuminate\Support\Carbon;
  */
 class VoucherPassType extends Model
 {
-    protected $fillable = ['organization_id', 'name'];
+    protected $fillable = [
+        'organization_id', 'name', 'background_color', 'text_color', 'label_background_color', 'label_text_color',
+        'how_it_works',
+    ];
+
+    /**
+     * @throws CommonMarkException
+     * @return string|null
+     */
+    public function getHowItWorksHtmlAttribute(): ?string
+    {
+        return filled($this->how_it_works) ? resolve(MarkdownParser::class)->toHtml($this->how_it_works) : null;
+    }
 
     /**
      * @return BelongsTo
@@ -41,16 +62,11 @@ class VoucherPassType extends Model
     }
 
     /**
-     * @return BelongsToMany
+     * @return HasMany
      */
-    public function voucher_passes(): BelongsToMany
+    public function voucher_passes(): HasMany
     {
-        return $this->belongsToMany(
-            VoucherPass::class,
-            'voucher_pass_type_links',
-            'voucher_pass_type_id',
-            'voucher_pass_id',
-        );
+        return $this->hasMany(VoucherPass::class, 'voucher_pass_type_id');
     }
 
     /**

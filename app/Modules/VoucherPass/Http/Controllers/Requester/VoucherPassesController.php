@@ -10,6 +10,7 @@ use App\Modules\VoucherPass\Http\Requests\Requester\VoucherPasses\Vouchers\Index
 use App\Modules\VoucherPass\Http\Resources\Requester\VoucherPassResource;
 use App\Modules\VoucherPass\Http\Resources\Requester\VoucherPassTransactionResource;
 use App\Modules\VoucherPass\Http\Resources\Requester\VoucherPassVoucherResource;
+use App\Modules\VoucherPass\Http\Resources\Requester\WebshopVoucherPassTransactionResource;
 use App\Modules\VoucherPass\Models\VoucherPass;
 use App\Modules\VoucherPass\Queries\VoucherPassQuery;
 use App\Modules\VoucherPass\Searches\VoucherPassSearch;
@@ -92,20 +93,41 @@ class VoucherPassesController extends Controller
         IndexVoucherPassTransactionsRequest $request,
         VoucherPass $voucherPass,
     ): AnonymousResourceCollection {
+        return VoucherPassTransactionResource::queryCollection(
+            $this->transactionSearch($request, $voucherPass)->searchRequester(),
+            $request->validated('per_page', 10),
+        );
+    }
+
+    /**
+     * @throws AuthorizationException
+     */
+    public function webshopTransactions(
+        IndexVoucherPassTransactionsRequest $request,
+        VoucherPass $voucherPass,
+    ): AnonymousResourceCollection {
+        return WebshopVoucherPassTransactionResource::queryCollection(
+            $this->transactionSearch($request, $voucherPass)->searchRequester(),
+            $request->validated('per_page', 10),
+        );
+    }
+
+    /**
+     * @throws AuthorizationException
+     */
+    private function transactionSearch(
+        IndexVoucherPassTransactionsRequest $request,
+        VoucherPass $voucherPass,
+    ): VoucherTransactionsSearch {
         $this->authorize('viewTransactionsRequester', $voucherPass);
 
         $query = VoucherPassQuery::transactions($voucherPass);
 
-        $search = new VoucherTransactionsSearch([
+        return new VoucherTransactionsSearch([
             'targets' => VoucherTransaction::TARGETS,
             ...$request->safe()->only([
                 'voucher_id', 'fund_ids', 'direction', 'from', 'to', 'order_by', 'order_dir',
             ]),
         ], $query);
-
-        return VoucherPassTransactionResource::queryCollection(
-            $search->searchRequester(),
-            $request->validated('per_page', 10),
-        );
     }
 }

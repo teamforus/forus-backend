@@ -29,7 +29,7 @@ class RequesterAppVoucherPassVouchersTest extends TestCase
             'target' => $recipient,
         ] = $this->makeRequesterPassFixture();
 
-        $passType = $pass->types()->firstOrFail();
+        $passType = $pass->type()->firstOrFail();
         $replacementFund = $this->makeTestFund($originalFund->organization);
         $originalFundVoucher = $this->makeTestVoucher($originalFund, $owner);
         $replacementFundVoucher = $this->makeTestVoucher($replacementFund, $owner);

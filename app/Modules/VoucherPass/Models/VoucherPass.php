@@ -19,6 +19,7 @@ use Random\RandomException;
 
 /**
  * @property int $id
+ * @property int|null $voucher_pass_type_id
  * @property int $organization_id
  * @property string|null $external_id
  * @property int $owner_identity_id
@@ -35,7 +36,7 @@ use Random\RandomException;
  * @property-read Identity $owner_identity
  * @property-read Identity $target_identity
  * @property-read Employee|null $employee
- * @property-read Collection<int, VoucherPassType> $types
+ * @property-read VoucherPassType|null $type
  * @property-read Collection<int, Fund> $explicit_funds
  */
 class VoucherPass extends Model implements DCPOrderable
@@ -52,7 +53,7 @@ class VoucherPass extends Model implements DCPOrderable
 
     protected $fillable = [
         'organization_id', 'external_id', 'owner_identity_id', 'target_identity_id', 'code',
-        'print_label', 'state', 'print_requested', 'employee_id',
+        'print_label', 'state', 'print_requested', 'employee_id', 'voucher_pass_type_id',
     ];
 
     protected $casts = [
@@ -105,16 +106,11 @@ class VoucherPass extends Model implements DCPOrderable
     }
 
     /**
-     * @return BelongsToMany
+     * @return BelongsTo
      */
-    public function types(): BelongsToMany
+    public function type(): BelongsTo
     {
-        return $this->belongsToMany(
-            VoucherPassType::class,
-            'voucher_pass_type_links',
-            'voucher_pass_id',
-            'voucher_pass_type_id',
-        );
+        return $this->belongsTo(VoucherPassType::class, 'voucher_pass_type_id');
     }
 
     /**

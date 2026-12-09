@@ -71,7 +71,7 @@ class VoucherPassQuery
 
                     $query->whereHas('voucher_pass_types', function (Builder $query) use ($pass) {
                         $query->where('voucher_pass_types.organization_id', $pass->organization_id);
-                        $query->whereRelation('voucher_passes', 'voucher_passes.id', $pass->id);
+                        $query->whereKey($pass->voucher_pass_type_id);
                     });
                 });
             });

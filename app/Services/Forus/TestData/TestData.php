@@ -34,9 +34,15 @@ use App\Models\PersonBsnApiRecordType;
 use App\Models\Prevalidation;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\Profile;
 use App\Models\RecordType;
+use App\Models\Voucher;
 use App\Models\VoucherTransaction;
 use App\Modules\DCP\Models\DCPConnection;
+use App\Modules\RequesterImport\Models\RequesterImportRow;
+use App\Modules\RequesterImport\Services\RequesterImportProfileSyncService;
+use App\Modules\VoucherPass\Models\VoucherPass;
+use App\Modules\VoucherPass\Models\VoucherPassType;
 use App\Rules\BsnRule;
 use App\Scopes\Builders\FundQuery;
 use App\Scopes\Builders\ProductQuery;
@@ -71,6 +77,7 @@ class TestData
     private array|NestedsetCollection $productCategories;
 
     private Generator $faker;
+    private array $seededIdentityNames = [];
 
     public function __construct()
     {
@@ -114,11 +121,17 @@ class TestData
             $emailSlug . '-' . $this->integerToRoman($this->emailNth++),
         ));
 
-        $identity = Identity::build(email: $email, records: [
-            'primary_email' => $email,
+        $names = [
             'given_name' => $this->faker->firstName(),
             'family_name' => $this->faker->lastName(),
+        ];
+
+        $identity = Identity::build(email: $email, records: [
+            'primary_email' => $email,
+            ...$names,
         ]);
+
+        $this->seededIdentityNames[$identity->id] = $names;
 
         $identity->primary_email->setVerified();
         $proxy = Identity::makeProxy('confirmation_code', $identity, 'active');
@@ -180,12 +193,15 @@ class TestData
                 continue;
             }
 
-            foreach ($types as $name => $fundKeys) {
+            foreach ($types as $name => $definition) {
                 $fundIds = array_map(function (string $key) use ($organization): int {
                     return $organization->funds()->whereRelation('fund_config', 'key', $key)->sole()->id;
-                }, $fundKeys);
+                }, $definition['fund_keys'] ?? []);
 
-                $type = $organization->voucher_pass_types()->firstOrCreate(['name' => $name]);
+                $type = $organization->voucher_pass_types()->updateOrCreate(['name' => $name], Arr::only($definition, [
+                    'background_color', 'text_color', 'label_background_color', 'label_text_color', 'how_it_works',
+                ]));
+
                 $type->funds()->sync($fundIds);
             }
         }
@@ -1133,6 +1149,8 @@ class TestData
         static $rule = new BsnRule(exactlyNineDigits: true);
 
         do {
+            $bsn = null;
+
             try {
                 $bsn = resolve(IdentityBsnService::class)->normalizeBsn((string) random_int(10_000_000, 999_999_999));
             } catch (Throwable) {
@@ -1437,6 +1455,109 @@ class TestData
     }
 
     /**
+     * @param Organization[] $sponsors
+     * @param Identity $baseIdentity
+     * @throws Throwable
+     * @return void
+     */
+    public function makeVoucherPasses(array $sponsors, Identity $baseIdentity): void
+    {
+        $types = VoucherPassType::query()
+            ->whereIntegerInRaw('organization_id', Arr::pluck($sponsors, 'id'))
+            ->with('funds')
+            ->get();
+
+        if ($types->isEmpty()) {
+            return;
+        }
+
+        $owners = [$baseIdentity, $this->makeIdentity()];
+        $issuers = collect($sponsors)->whereIn('id', $types->pluck('organization_id'))->all();
+        $this->makePassOwnerImportRows($owners, $issuers);
+
+        $funds = $types->flatMap(fn (VoucherPassType $type) => $type->funds)->unique('id');
+
+        foreach ($owners as $owner) {
+            foreach ($types as $type) {
+                $type->voucher_passes()->create([
+                    'organization_id' => $type->organization_id,
+                    'owner_identity_id' => $owner->id,
+                    'target_identity_id' => $baseIdentity->id,
+                    'code' => VoucherPass::generateCode(),
+                    'state' => VoucherPass::STATE_ACTIVE,
+                    'print_label' => '',
+                    'print_requested' => false,
+                ]);
+            }
+
+            foreach ($funds as $fund) {
+                $providers = $fund->provider_organizations_approved()->wherePivot('allow_budget', true)->get();
+
+                for ($i = 0; $i < 3; $i++) {
+                    $amount = $this->faker->randomElement(['200.00', '300.00', '400.00']);
+                    $voucher = $fund->makeVoucher(identity: $owner, amount: $amount);
+
+                    if ($providers->isNotEmpty()) {
+                        $provider = $providers->random();
+                        $voucher->makeProviderPayment($provider, $provider->findEmployee($baseIdentity->address), [
+                            'amount' => min((int) $amount, random_int(
+                                (int) $this->config('voucher_transaction_min'),
+                                (int) $this->config('voucher_transaction_max'),
+                            )),
+                            'state' => VoucherTransaction::STATE_SUCCESS,
+                        ], null);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function makeSponsorProfileRecords(): void
+    {
+        $municipality = collect($this->config('record_types', []))->firstWhere('key', 'municipality_code');
+        $municipalityCodes = array_column($municipality['options'] ?? [], 0);
+
+        $identityIds = array_keys($this->seededIdentityNames);
+
+        $passOwners = VoucherPass::query()
+            ->whereIntegerInRaw('owner_identity_id', $identityIds)
+            ->select('owner_identity_id as identity_id', 'organization_id');
+
+        $holders = Voucher::query()
+            ->join('funds', 'funds.id', '=', 'vouchers.fund_id')
+            ->whereIntegerInRaw('vouchers.identity_id', $identityIds)
+            ->select(['vouchers.identity_id', 'funds.organization_id'])
+            ->toBase()
+            ->union($passOwners->toBase())
+            ->get()
+            ->groupBy('identity_id');
+
+        foreach ($holders as $identityId => $holdings) {
+            $records = [
+                ...$this->seededIdentityNames[$identityId],
+                'birth_date' => $this->faker->dateTimeBetween('-80 years', '-1 year')->format('Y-m-d'),
+            ];
+
+            if ($municipalityCodes) {
+                $records['municipality_code'] = $this->faker->randomElement($municipalityCodes);
+            }
+
+            foreach ($holdings as $holding) {
+                $profile = Profile::firstOrCreate([
+                    'identity_id' => $identityId,
+                    'organization_id' => $holding->organization_id,
+                ]);
+
+                $profile->updateRecords($records);
+            }
+        }
+    }
+
+    /**
      * @param Identity $identity
      * @throws Throwable
      * @return void
@@ -1552,6 +1673,36 @@ class TestData
             UploadedFile::fake()->image(Str::random() . '.jpg', 50, 50),
             'fund_request_record_proof',
         );
+    }
+
+    /**
+     * @param Identity[] $owners
+     * @param Organization[] $issuers
+     * @throws Throwable
+     * @return void
+     */
+    private function makePassOwnerImportRows(array $owners, array $issuers): void
+    {
+        foreach ($owners as $owner) {
+            if (!$owner->bsn) {
+                do {
+                    $bsn = self::randomFakeBsn();
+                } while (Identity::findByBsn($bsn) || RequesterImportRow::where('bsn', $bsn)->exists());
+
+                $owner->setBsnRecord($bsn);
+            }
+        }
+
+        $syncService = resolve(RequesterImportProfileSyncService::class);
+
+        foreach ($issuers as $sponsor) {
+            $employee = $sponsor->employees()->where('identity_address', $sponsor->identity_address)->firstOrFail();
+
+            foreach ($owners as $owner) {
+                $row = RequesterImportRow::firstOrCreate(['organization_id' => $sponsor->id, 'bsn' => $owner->bsn]);
+                $syncService->syncRow($row, $employee);
+            }
+        }
     }
 
     /**

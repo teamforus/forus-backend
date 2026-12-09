@@ -20,7 +20,7 @@ use Illuminate\Http\Request;
 class VoucherPassResource extends MobileBaseJsonResource
 {
     public const array LOAD = [
-        'types',
+        'type',
     ];
 
     public const array LOAD_NESTED = [
@@ -57,20 +57,19 @@ class VoucherPassResource extends MobileBaseJsonResource
         $identityId = BaseFormRequest::createFrom($request)->auth_id();
 
         $active = $pass->state === VoucherPass::STATE_ACTIVE;
-
-        $label = filled($pass->print_label) ? $pass->print_label : $pass->types
-            ->where('organization_id', $pass->organization_id)->implode('name', ', ');
+        $type = $pass->type?->organization_id === $pass->organization_id ? $pass->type : null;
 
         return [
             ...$pass->only([
                 'id', 'state', 'state_locale',
             ]),
-            'label' => $label !== '' ? $label : null,
+            'label' => filled($pass->print_label) ? $pass->print_label : $type?->name,
+            'how_it_works_html' => $type?->how_it_works_html,
             'style' => [
-                'background_color' => '#1600B8',
-                'text_color' => '#FFFFFF',
-                'label_background_color' => '#FF5A20',
-                'label_text_color' => '#000000',
+                'background_color' => $type?->background_color ?? '#1600B8',
+                'text_color' => $type?->text_color ?? '#FFFFFF',
+                'label_background_color' => $type?->label_background_color ?? '#FF5A20',
+                'label_text_color' => $type?->label_text_color ?? '#000000',
             ],
             'code' => $active ? $pass->code : null,
             'access_type' => $pass->owner_identity_id === $identityId ?
@@ -78,7 +77,7 @@ class VoucherPassResource extends MobileBaseJsonResource
             ...$this->ownerProfileFields($pass->owner_identity, $pass->organization_id),
             'organization' => [
                 ...$pass->organization->only([
-                    'id', 'name',
+                    'id', 'name', 'email', 'phone',
                 ]),
                 'logo' => new MediaSmallResource($pass->organization->logo),
             ],

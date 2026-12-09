@@ -341,6 +341,7 @@ return [
         ],
         'implementation' => [
             'key' => 'gelrepas',
+            'webshop_wallet_mode' => 'both_passes_primary',
             'title' => 'Gelrepas',
             'page_title_suffix' => 'Gelrepas',
             'email_from_name' => 'Gelrepas',

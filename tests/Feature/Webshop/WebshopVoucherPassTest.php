@@ -40,7 +40,9 @@ class WebshopVoucherPassTest extends TestCase
         $this
             ->apiGetWebshopPassRequest($sharedPass, $targetHeaders)
             ->assertOk()
-            ->assertJsonPath('data.code', $sharedPass->code);
+            ->assertJsonPath('data.code', $sharedPass->code)
+            ->assertJsonPath('data.organization.email', $sharedPass->organization->email)
+            ->assertJsonPath('data.organization.phone', $sharedPass->organization->phone);
 
         $this->apiGetWebshopPassVouchersRequest($sharedPass, $targetHeaders)->assertOk()->assertJsonPath('meta.total', 0);
     }
@@ -140,6 +142,38 @@ class WebshopVoucherPassTest extends TestCase
             ->assertJsonPath('data.owner_name', null)
             ->assertJsonPath('data.owner_birth_date', null)
             ->assertJsonPath('data.owner_municipality_code', null);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testPassStyleFallsBackForMissingColorsAndUntypedPasses(): void
+    {
+        [
+            'sharedPass' => $pass,
+            'unlabeledPass' => $untypedPass,
+            'target' => $target,
+            'fund' => $fund,
+            'type' => $type,
+        ] = $this->makePassLabelFixture();
+
+        $headers = $this->makeWebshopHeaders($target, $fund);
+        $type->update(['text_color' => '#123456']);
+
+        $defaultColors = [
+            'background_color' => '#1600B8',
+            'text_color' => '#FFFFFF',
+            'label_background_color' => '#FF5A20',
+            'label_text_color' => '#000000',
+        ];
+
+        $rows = $this->apiGetWebshopPassesRequest($headers)->assertOk()->collect('data')->keyBy('id');
+
+        $this->assertSame($defaultColors, $rows[$untypedPass->id]['style']);
+        $this->assertNull($rows[$untypedPass->id]['how_it_works_html']);
+        $this->assertNull($rows[$pass->id]['how_it_works_html']);
+        $this->assertSame([...$defaultColors, 'text_color' => '#123456'], $rows[$pass->id]['style']);
     }
 
     /**

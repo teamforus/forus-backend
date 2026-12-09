@@ -60,7 +60,7 @@ class VoucherPassTest extends TestCase
                 'action' => 'add',
             ], $changes['target_bsn']);
 
-            $this->assertSame(['Family'], $changes['type_names']['value']);
+            $this->assertSame('Family', $changes['type_name']['value']);
         }
 
         $this->assertSame($before, $this->passStorageCounts());
@@ -95,7 +95,7 @@ class VoucherPassTest extends TestCase
             $this->assertSame($organization->id, $pass->organization_id);
             $this->assertSame($owner->id, $pass->owner_identity_id);
             $this->assertSame($recipient->id, $pass->target_identity_id);
-            $this->assertSame([$type->id], $pass->types->modelKeys());
+            $this->assertSame($type->id, $pass->voucher_pass_type_id);
             $this->assertSame([], $pass->explicit_funds->modelKeys());
             $this->assertSame($pass->code, $response->json("data.$index.code"));
             $this->assertMatchesRegularExpression('/^[A-F0-9]{4}(?:-[A-F0-9]{4}){3}$/', $pass->code);
@@ -129,7 +129,7 @@ class VoucherPassTest extends TestCase
             'print_label' => 'Helper budget',
             'state' => 'deactivated',
             'print_requested' => false,
-            'type_names' => ['Helper'],
+            'type_name' => 'Helper',
             'fund_ids' => [$otherFund->id],
         ];
 
@@ -150,7 +150,7 @@ class VoucherPassTest extends TestCase
         $this->assertSame('Helper budget', $pass->print_label);
         $this->assertSame('deactivated', $pass->state);
         $this->assertFalse($pass->print_requested);
-        $this->assertSame([$otherType->id], $pass->types->modelKeys());
+        $this->assertSame($otherType->id, $pass->voucher_pass_type_id);
         $this->assertSame([$otherFund->id], $pass->explicit_funds->modelKeys());
         $this->assertSame($createdAt, $pass->created_at->toDateTimeString());
         $this->assertNotSame($createdAt, $updatedAt);
@@ -284,7 +284,7 @@ class VoucherPassTest extends TestCase
         $data = $this->makeVoucherPassData($owner, $target);
         $pass = $this->importVoucherPass($organization, $data);
         $before = $pass->getAttributes();
-        $types = $pass->types->modelKeys();
+        $typeId = $pass->voucher_pass_type_id;
 
         foreach (['owner_bsn' => $target->bsn, 'external_id' => 'replacement-uid'] as $field => $value) {
             $this
@@ -297,7 +297,7 @@ class VoucherPassTest extends TestCase
                 ->assertJsonValidationErrors($field);
 
             $this->assertSame($before, $pass->refresh()->getAttributes());
-            $this->assertSame($types, $pass->types->modelKeys());
+            $this->assertSame($typeId, $pass->voucher_pass_type_id);
         }
 
         $this
@@ -388,11 +388,10 @@ class VoucherPassTest extends TestCase
             $this->makeVoucherPassFixture();
 
         $otherFund = $this->makeTestFund($organization);
-        $otherType = $this->makeVoucherPassType($organization, 'Helper', [$otherFund->id]);
+        $type->funds()->attach($otherFund);
         $override = $this->makeTestFund($organization);
 
         $data = $this->makeVoucherPassData($owner, $target, [
-            'type_names' => ['Family', 'Helper'],
             'fund_ids' => [$override->id],
         ]);
 
@@ -404,9 +403,13 @@ class VoucherPassTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.fund_ids', [$override->id]);
 
-        $types = collect($listed->json('data.0.types'))->keyBy('id');
-        $this->assertSame([$fund->id], $types[$type->id]['fund_ids']);
-        $this->assertSame([$otherFund->id], $types[$otherType->id]['fund_ids']);
+        $this->assertEqualsCanonicalizing([$fund->id, $otherFund->id], $listed->json('data.0.type.fund_ids'));
+
+        $this
+            ->apiUpdateVoucherPassRequest($organization, $pass, [...$data, 'type_name' => ' '], $organization->identity)
+            ->assertOk()
+            ->assertJsonPath('data.type', null)
+            ->assertJsonPath('data.fund_ids', [$override->id]);
 
         $this
             ->apiUpdateVoucherPassRequest($organization, $pass, [
@@ -415,12 +418,11 @@ class VoucherPassTest extends TestCase
             ], $organization->identity)
             ->assertOk()
             ->assertJsonPath('data.fund_ids', [])
-            ->assertJsonCount(2, 'data.types');
+            ->assertJsonPath('data.type.id', $type->id);
 
-        $this->assertEqualsCanonicalizing([$type->id, $otherType->id], $pass->refresh()->types->modelKeys());
+        $this->assertSame($type->id, $pass->refresh()->voucher_pass_type_id);
         $this->assertSame([], $pass->explicit_funds->modelKeys());
-        $this->assertSame([$fund->id], $type->refresh()->funds->modelKeys());
-        $this->assertSame([$otherFund->id], $otherType->refresh()->funds->modelKeys());
+        $this->assertEqualsCanonicalizing([$fund->id, $otherFund->id], $type->refresh()->funds->modelKeys());
     }
 
     /**
@@ -433,17 +435,17 @@ class VoucherPassTest extends TestCase
             $this->makeVoucherPassFixture();
 
         $data = $this->makeVoucherPassData($owner, $target, [
-            'type_names' => ['Unknown'],
+            'type_name' => 'Unknown',
             'fund_ids' => [$fund->id],
         ]);
 
         $before = $this->passStorageCounts();
-        $this->assertPassRowRejected($organization, $data, 'type_names.0');
+        $this->assertPassRowRejected($organization, $data, 'type_name');
         $this->assertSame($before, $this->passStorageCounts());
 
-        $pass = $this->importVoucherPass($organization, [...$data, 'type_names' => []]);
+        $pass = $this->importVoucherPass($organization, [...$data, 'type_name' => null]);
 
-        $this->assertSame([], $pass->types->modelKeys());
+        $this->assertNull($pass->type);
         $this->assertSame([$fund->id], $pass->explicit_funds->modelKeys());
     }
 
@@ -460,14 +462,31 @@ class VoucherPassTest extends TestCase
         $data = $this->makeVoucherPassData($owner, $target);
         $pass = $this->importVoucherPass($organization, $data);
         $before = $pass->getAttributes();
-        $types = $pass->types->modelKeys();
+        $typeId = $pass->voucher_pass_type_id;
         $counts = $this->passStorageCounts();
 
+        foreach ([
+            Arr::except($data, 'type_name'),
+            [...$data, 'type_name' => ['Family']],
+        ] as $payload) {
+            foreach ([false, true] as $validate) {
+                $this
+                    ->apiStoreVoucherPassesRequest($organization, [$payload], $organization->identity, $validate)
+                    ->assertUnprocessable()
+                    ->assertJsonValidationErrors('rows.0.type_name');
+            }
+
+            $this
+                ->apiUpdateVoucherPassRequest($organization, $pass, $payload, $organization->identity)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('type_name');
+        }
+
         $variants = [
-            [['type_names' => [], 'fund_ids' => [$foreignFund->id]], 'fund_ids.0'],
-            [['type_names' => ['Foreign funds']], 'type_names.0'],
-            [['type_names' => ['No funds']], 'type_names.0'],
-            [['type_names' => [], 'fund_ids' => []], 'fund_ids'],
+            [['type_name' => null, 'fund_ids' => [$foreignFund->id]], 'fund_ids.0'],
+            [['type_name' => 'Foreign funds'], 'type_name'],
+            [['type_name' => 'No funds'], 'type_name'],
+            [['type_name' => null, 'fund_ids' => []], 'fund_ids'],
         ];
 
         foreach ($variants as [$attributes, $field]) {
@@ -482,7 +501,7 @@ class VoucherPassTest extends TestCase
                 ->assertJsonValidationErrors($field);
 
             $this->assertSame($before, $pass->refresh()->getAttributes());
-            $this->assertSame($types, $pass->types->modelKeys());
+            $this->assertSame($typeId, $pass->voucher_pass_type_id);
             $this->assertSame([], $pass->explicit_funds->modelKeys());
         }
 
@@ -567,7 +586,7 @@ class VoucherPassTest extends TestCase
         $this->apiGetVoucherPassesRequest($foreign, $organization->identity)->assertForbidden();
         $this->apiGetVoucherPassConfigurationRequest($foreign, $organization->identity)->assertForbidden();
         $this->assertSame($before, $foreignPass->refresh()->getAttributes());
-        $this->assertSame([$foreignType->id], $foreignPass->types->modelKeys());
+        $this->assertSame($foreignType->id, $foreignPass->voucher_pass_type_id);
     }
 
     /**
@@ -611,7 +630,7 @@ class VoucherPassTest extends TestCase
                 }
 
                 $failedId = $id;
-                $partialLinksExist = DB::table('voucher_pass_type_links')->where('voucher_pass_id', $id)->exists() &&
+                $partialLinksExist = VoucherPass::whereKey($id)->whereNotNull('voucher_pass_type_id')->exists() &&
                     DB::table('voucher_pass_funds')->where('voucher_pass_id', $id)->exists();
 
                 throw new RuntimeException('Injected pass write failure.');
@@ -632,13 +651,12 @@ class VoucherPassTest extends TestCase
             $this->assertNotNull($failedId);
             $this->assertTrue($partialLinksExist);
             $this->assertDatabaseMissing('voucher_passes', ['id' => $failedId]);
-            $this->assertDatabaseMissing('voucher_pass_type_links', ['voucher_pass_id' => $failedId]);
             $this->assertDatabaseMissing('voucher_pass_funds', ['voucher_pass_id' => $failedId]);
 
             $created = VoucherPass::findOrFail($response->json('data.1.id'));
             $this->assertSame('keep-this-row', $created->external_id);
             $this->assertSame($response->json('data.1.code'), $created->code);
-            $this->assertCount(1, $created->types);
+            $this->assertNotNull($created->type);
             $this->assertSame([$fund->id], $created->explicit_funds->modelKeys());
             $this->assertSame(1, $organization->voucher_passes()->count());
 
@@ -726,7 +744,7 @@ class VoucherPassTest extends TestCase
     {
         return [
             'passes' => VoucherPass::count(),
-            'types' => DB::table('voucher_pass_type_links')->count(),
+            'typed_passes' => VoucherPass::whereNotNull('voucher_pass_type_id')->count(),
             'funds' => DB::table('voucher_pass_funds')->count(),
         ];
     }

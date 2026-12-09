@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 class VoucherPassRowsRule implements ValidationRule
 {
     public const array FIELDS = [
-        'external_id', 'owner_bsn', 'target_bsn', 'type_names', 'fund_ids', 'print_label', 'state', 'print_requested',
+        'external_id', 'owner_bsn', 'target_bsn', 'type_name', 'fund_ids', 'print_label', 'state', 'print_requested',
     ];
 
     /**
@@ -24,8 +24,7 @@ class VoucherPassRowsRule implements ValidationRule
             'external_id' => ['present', 'nullable', 'string', 'max:200'],
             'owner_bsn' => ['bail', 'required', 'string', new BsnRule(exactlyNineDigits: true)],
             'target_bsn' => ['bail', 'required', 'string', new BsnRule(exactlyNineDigits: true)],
-            'type_names' => ['present', 'array', 'list'],
-            'type_names.*' => ['required', 'string', 'max:200'],
+            'type_name' => ['present', 'nullable', 'string', 'max:200'],
             'fund_ids' => ['present', 'array', 'list'],
             'fund_ids.*' => ['required', 'integer', 'min:1'],
             'print_label' => ['present', 'nullable', 'string', 'max:200'],
@@ -41,11 +40,11 @@ class VoucherPassRowsRule implements ValidationRule
      */
     public static function normalize(array $row): array
     {
-        foreach (['external_id', 'owner_bsn', 'target_bsn', 'print_label', 'state'] as $key) {
+        foreach (['external_id', 'owner_bsn', 'target_bsn', 'type_name', 'print_label', 'state'] as $key) {
             if (is_string($row[$key] ?? null)) {
                 $row[$key] = trim($row[$key]);
 
-                if ($key === 'external_id' && $row[$key] === '') {
+                if (in_array($key, ['external_id', 'type_name'], true) && $row[$key] === '') {
                     $row[$key] = null;
                 }
             }
@@ -53,13 +52,6 @@ class VoucherPassRowsRule implements ValidationRule
 
         if (array_key_exists('print_label', $row) && $row['print_label'] === null) {
             $row['print_label'] = '';
-        }
-
-        if (is_array($row['type_names'] ?? null)) {
-            $row['type_names'] = array_map(
-                fn (mixed $name) => is_string($name) ? trim($name) : $name,
-                $row['type_names'],
-            );
         }
 
         return $row;
