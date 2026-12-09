@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f9840301be42c50d5e2924d4bae1fe7e",
+    "content-hash": "3c56724efb3d6ce93ea2c0804c0d14d6",
     "packages": [
         {
             "name": "astrotomic/laravel-translatable",
@@ -6748,16 +6748,16 @@
         },
         {
             "name": "nyholm/psr7",
-            "version": "1.8.2",
+            "version": "1.8.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Nyholm/psr7.git",
-                "reference": "a71f2b11690f4b24d099d6b16690a90ae14fc6f3"
+                "reference": "26c1581611614447a5ff753a450390a23f3e323e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Nyholm/psr7/zipball/a71f2b11690f4b24d099d6b16690a90ae14fc6f3",
-                "reference": "a71f2b11690f4b24d099d6b16690a90ae14fc6f3",
+                "url": "https://api.github.com/repos/Nyholm/psr7/zipball/26c1581611614447a5ff753a450390a23f3e323e",
+                "reference": "26c1581611614447a5ff753a450390a23f3e323e",
                 "shasum": ""
             },
             "require": {
@@ -6810,7 +6810,7 @@
             ],
             "support": {
                 "issues": "https://github.com/Nyholm/psr7/issues",
-                "source": "https://github.com/Nyholm/psr7/tree/1.8.2"
+                "source": "https://github.com/Nyholm/psr7/tree/1.8.3"
             },
             "funding": [
                 {
@@ -6822,7 +6822,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2024-09-09T07:06:30+00:00"
+            "time": "2026-11-26T08:19:16+00:00"
         },
         {
             "name": "onelogin/php-saml",
@@ -8471,16 +8471,16 @@
         },
         {
             "name": "simplesamlphp/assert",
-            "version": "v2.0.2",
+            "version": "v2.0.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/simplesamlphp/assert.git",
-                "reference": "9e08dc5525a2259d75e6f6d0ae6754a7b4c13470"
+                "reference": "97eeeac86be384ac55cf5eac3ea4ce5e0b3dadc3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/simplesamlphp/assert/zipball/9e08dc5525a2259d75e6f6d0ae6754a7b4c13470",
-                "reference": "9e08dc5525a2259d75e6f6d0ae6754a7b4c13470",
+                "url": "https://api.github.com/repos/simplesamlphp/assert/zipball/97eeeac86be384ac55cf5eac3ea4ce5e0b3dadc3",
+                "reference": "97eeeac86be384ac55cf5eac3ea4ce5e0b3dadc3",
                 "shasum": ""
             },
             "require": {
@@ -8488,7 +8488,7 @@
                 "ext-filter": "*",
                 "ext-pcre": "*",
                 "ext-spl": "*",
-                "guzzlehttp/psr7": "~2.8",
+                "guzzlehttp/psr7": "~2.8 || ^3.0",
                 "php": "^8.3",
                 "webmozart/assert": "~2.1"
             },
@@ -8499,7 +8499,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-master": "v1.10.x-dev"
+                    "dev-master": "v2.1.x-dev"
                 }
             },
             "autoload": {
@@ -8524,9 +8524,9 @@
             "description": "A wrapper around webmozart/assert to make it useful beyond checking method arguments",
             "support": {
                 "issues": "https://github.com/simplesamlphp/assert/issues",
-                "source": "https://github.com/simplesamlphp/assert/tree/v2.0.2"
+                "source": "https://github.com/simplesamlphp/assert/tree/v2.0.3"
             },
-            "time": "2026-03-06T18:04:32+00:00"
+            "time": "2026-11-22T09:52:34+00:00"
         },
         {
             "name": "simplesamlphp/composer-xmlprovider-installer",
@@ -8575,41 +8575,55 @@
         },
         {
             "name": "simplesamlphp/saml2",
-            "version": "v4.20.3",
+            "version": "v6.3.5",
             "source": {
                 "type": "git",
                 "url": "https://github.com/simplesamlphp/saml2.git",
-                "reference": "dfaa73a8293bf274be4c64c7fe8dcc048642e354"
+                "reference": "816b30399df44a7aaa20d56f6bee0d90a38d093f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/simplesamlphp/saml2/zipball/dfaa73a8293bf274be4c64c7fe8dcc048642e354",
-                "reference": "dfaa73a8293bf274be4c64c7fe8dcc048642e354",
+                "url": "https://api.github.com/repos/simplesamlphp/saml2/zipball/816b30399df44a7aaa20d56f6bee0d90a38d093f",
+                "reference": "816b30399df44a7aaa20d56f6bee0d90a38d093f",
                 "shasum": ""
             },
             "require": {
+                "ext-date": "*",
                 "ext-dom": "*",
+                "ext-filter": "*",
                 "ext-openssl": "*",
+                "ext-pcre": "*",
                 "ext-zlib": "*",
+                "nyholm/psr7": "~1.8",
                 "php": "^8.3",
-                "psr/log": "^2.0 || ^3.0",
-                "robrichards/xmlseclibs": "^3.1.5",
-                "simplesamlphp/xml-common": "^2.7",
-                "webmozart/assert": "^2.0"
+                "psr/clock": "~1.0",
+                "psr/http-message": "~2.0",
+                "psr/log": "~3.0",
+                "simplesamlphp/assert": "~2.0",
+                "simplesamlphp/xml-common": "~2.8",
+                "simplesamlphp/xml-security": "~2.3",
+                "simplesamlphp/xml-soap": "~2.3"
             },
             "require-dev": {
+                "beste/clock": "~3.0",
+                "ext-intl": "*",
+                "icanhazstring/composer-unused": "^0.9.6",
                 "mockery/mockery": "~1.6",
+                "simplesamlphp/simplesamlphp": "^2.5",
                 "simplesamlphp/simplesamlphp-test-framework": "~1.11"
             },
-            "type": "library",
+            "suggest": {
+                "ext-soap": "*"
+            },
+            "type": "simplesamlphp-xmlprovider",
             "extra": {
                 "branch-alias": {
-                    "dev-master": "v4.20.x-dev"
+                    "dev-master": "v6.3.x-dev"
                 }
             },
             "autoload": {
                 "psr-4": {
-                    "SAML2\\": "src/SAML2"
+                    "SimpleSAML\\SAML2\\": "src/"
                 }
             },
             "notification-url": "https://packagist.org/downloads/",
@@ -8620,27 +8634,35 @@
                 {
                     "name": "Andreas Åkre Solberg",
                     "email": "andreas.solberg@uninett.no"
+                },
+                {
+                    "name": "Jaime Pérez Crespo",
+                    "email": "jaime.perez@uninett.no"
+                },
+                {
+                    "name": "Tim van Dijen",
+                    "email": "tvdijen@gmail.com"
                 }
             ],
             "description": "SAML2 PHP library from SimpleSAMLphp",
             "support": {
                 "issues": "https://github.com/simplesamlphp/saml2/issues",
-                "source": "https://github.com/simplesamlphp/saml2/tree/v4.20.3"
+                "source": "https://github.com/simplesamlphp/saml2/tree/v6.3.5"
             },
-            "time": "2026-05-29T20:34:58+00:00"
+            "time": "2026-11-24T22:18:02+00:00"
         },
         {
             "name": "simplesamlphp/xml-common",
-            "version": "v2.8.1",
+            "version": "v2.8.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/simplesamlphp/xml-common.git",
-                "reference": "0308b8454ad25fe31d6ed4283b1df782e049eef4"
+                "reference": "0f255ae0004fec46db23c6161e8bac5a25b7b7e7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/simplesamlphp/xml-common/zipball/0308b8454ad25fe31d6ed4283b1df782e049eef4",
-                "reference": "0308b8454ad25fe31d6ed4283b1df782e049eef4",
+                "url": "https://api.github.com/repos/simplesamlphp/xml-common/zipball/0f255ae0004fec46db23c6161e8bac5a25b7b7e7",
+                "reference": "0f255ae0004fec46db23c6161e8bac5a25b7b7e7",
                 "shasum": ""
             },
             "require": {
@@ -8651,7 +8673,7 @@
                 "ext-libxml": "*",
                 "ext-pcre": "*",
                 "ext-spl": "*",
-                "guzzlehttp/psr7": "~2.8",
+                "guzzlehttp/psr7": "~2.8 || ^3.0",
                 "php": "^8.3",
                 "psr/clock": "~1.0",
                 "simplesamlphp/assert": "~2.0",
@@ -8699,7 +8721,129 @@
                 "issues": "https://github.com/simplesamlphp/xml-common/issues",
                 "source": "https://github.com/simplesamlphp/xml-common"
             },
-            "time": "2026-04-24T08:51:06+00:00"
+            "time": "2026-11-22T11:36:47+00:00"
+        },
+        {
+            "name": "simplesamlphp/xml-security",
+            "version": "v2.3.2",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/simplesamlphp/xml-security.git",
+                "reference": "f32d5868220393663366d755763f4b3fd1853006"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/simplesamlphp/xml-security/zipball/f32d5868220393663366d755763f4b3fd1853006",
+                "reference": "f32d5868220393663366d755763f4b3fd1853006",
+                "shasum": ""
+            },
+            "require": {
+                "ext-dom": "*",
+                "ext-hash": "*",
+                "ext-mbstring": "*",
+                "ext-openssl": "*",
+                "ext-pcre": "*",
+                "ext-spl": "*",
+                "php": "^8.3",
+                "simplesamlphp/assert": "~2.0",
+                "simplesamlphp/xml-common": "~2.8"
+            },
+            "require-dev": {
+                "simplesamlphp/simplesamlphp-test-framework": "~1.11"
+            },
+            "type": "simplesamlphp-xmlprovider",
+            "extra": {
+                "branch-alias": {
+                    "dev-master": "v2.4.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "SimpleSAML\\XMLSecurity\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "LGPL-2.1-or-later"
+            ],
+            "authors": [
+                {
+                    "name": "Jaime Perez Crespo",
+                    "email": "jaime.perez@uninett.no",
+                    "role": "Maintainer"
+                },
+                {
+                    "name": "Tim van Dijen",
+                    "email": "tvdijen@gmail.com",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "SimpleSAMLphp library for XML Security",
+            "homepage": "https://github.com/simplesamlphp/xml-security",
+            "keywords": [
+                "security",
+                "signature",
+                "xml",
+                "xmldsig"
+            ],
+            "support": {
+                "issues": "https://github.com/simplesamlphp/xml-security/issues",
+                "source": "https://github.com/simplesamlphp/xml-security/tree/v2.3.2"
+            },
+            "time": "2026-11-21T19:32:48+00:00"
+        },
+        {
+            "name": "simplesamlphp/xml-soap",
+            "version": "v2.3.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/simplesamlphp/xml-soap.git",
+                "reference": "014a0846d3b3a1a29f8d39c5bf75a827de216501"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/simplesamlphp/xml-soap/zipball/014a0846d3b3a1a29f8d39c5bf75a827de216501",
+                "reference": "014a0846d3b3a1a29f8d39c5bf75a827de216501",
+                "shasum": ""
+            },
+            "require": {
+                "ext-dom": "*",
+                "ext-pcre": "*",
+                "php": "^8.3",
+                "simplesamlphp/assert": "~2.0",
+                "simplesamlphp/xml-common": "~2.7"
+            },
+            "require-dev": {
+                "simplesamlphp/simplesamlphp-test-framework": "~1.11"
+            },
+            "type": "simplesamlphp-xmlprovider",
+            "extra": {
+                "branch-alias": {
+                    "dev-master": "v2.0.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "SimpleSAML\\SOAP11\\": "src/SOAP11/",
+                    "SimpleSAML\\SOAP12\\": "src/SOAP12/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "LGPL-2.1-or-later"
+            ],
+            "authors": [
+                {
+                    "name": "Tim van Dijen",
+                    "email": "tvdijen@gmail.com"
+                }
+            ],
+            "description": "SimpleSAMLphp library for XML SOAP",
+            "support": {
+                "issues": "https://github.com/simplesamlphp/xml-soap/issues",
+                "source": "https://github.com/simplesamlphp/xml-soap/tree/v2.3.0"
+            },
+            "time": "2026-02-17T20:22:50+00:00"
         },
         {
             "name": "simplesoftwareio/simple-qrcode",
