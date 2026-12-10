@@ -3,9 +3,13 @@
 namespace App\Models;
 
 use App\Events\Products\ProductMonitoredFieldsUpdated;
+
 use App\Events\Products\ProductSoldOut;
 use App\Events\Products\ProductUpdated;
+use App\Http\Requests\Api\Platform\Organizations\Products\BaseProductRequest;
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Enums\ProductDiscountDisplay;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Traits\HasBookmarks;
 use App\Scopes\Builders\ProductQuery;
 use App\Services\EventLogService\Models\EventLog;
@@ -45,6 +49,9 @@ use Illuminate\Support\Facades\Event;
  * @property bool $unlimited_stock
  * @property string $price_type
  * @property string|null $price_discount
+ * @property string|null $price_original
+ * @property bool $price_discounted
+ * @property ProductDiscountDisplay $price_discount_display
  * @property int $show_on_webshop
  * @property string|null $info_duration
  * @property string|null $info_when
@@ -106,6 +113,8 @@ use Illuminate\Support\Facades\Event;
  * @property-read int|null $product_reservations_pending_count
  * @property-read \Illuminate\Database\Eloquent\Collection|\App\Models\ReservationField[] $reservation_fields
  * @property-read int|null $reservation_fields_count
+ * @property-read \Illuminate\Database\Eloquent\Collection|VoucherTransaction[] $voucher_transactions_sold
+ * @property-read int|null $voucher_transactions_sold_count
  * @property-read \App\Models\Organization|null $sponsor_organization
  * @property-read \Illuminate\Database\Eloquent\Collection|\App\Services\TranslationService\Models\TranslationValue[] $translation_values
  * @property-read int|null $translation_values_count
@@ -243,6 +252,11 @@ class Product extends Model
         self::PRICE_TYPE_DISCOUNT_PERCENTAGE,
     ];
 
+    public const array EXTERNAL_RESERVATION_PRICE_TYPES = [
+        self::PRICE_TYPE_FREE,
+        self::PRICE_TYPE_REGULAR,
+    ];
+
     public const array PRICE_TYPES = [
         self::PRICE_TYPE_FREE,
         self::PRICE_TYPE_REGULAR,
@@ -262,6 +276,7 @@ class Product extends Model
      * @var array
      */
     protected $fillable = [
+        'price_original', 'price_discount_display', 'price_discounted',
         'name', 'description', 'description_text', 'organization_id', 'product_category_id',
         'price', 'total_amount', 'expire_at', 'sold_out',
         'unlimited_stock', 'price_type', 'price_discount', 'sponsor_organization_id', 'qr_enabled',
@@ -275,6 +290,9 @@ class Product extends Model
      * @var string[]
      */
     protected $casts = [
+        'price_original' => 'decimal:2',
+        'price_discounted' => 'boolean',
+        'price_discount_display' => ProductDiscountDisplay::class,
         'qr_enabled' => 'boolean',
         'unlimited_stock' => 'boolean',
         'reservation_enabled' => 'boolean',
@@ -334,6 +352,14 @@ class Product extends Model
     public function voucher_transactions(): HasMany
     {
         return $this->hasMany(VoucherTransaction::class);
+    }
+
+    /**
+     * @return HasMany
+     */
+    public function voucher_transactions_sold(): HasMany
+    {
+        return $this->voucher_transactions()->where('state', '!=', VoucherTransaction::STATE_CANCELED);
     }
 
     /**
@@ -611,6 +637,10 @@ class Product extends Model
      */
     public function countReservedCached(?Fund $fund = null): int
     {
+        if ($fund === null && isset($this->product_reservations_pending_count)) {
+            return (int) $this->product_reservations_pending_count;
+        }
+
         return $this->product_reservations_pending->filter(function (ProductReservation $reservation) use ($fund) {
             return !$fund || $reservation->voucher->fund_id === $fund->id;
         })->count();
@@ -624,9 +654,7 @@ class Product extends Model
      */
     public function countSold(?Fund $fund = null): int
     {
-        return $this->voucher_transactions()->where(function (Builder $builder) use ($fund) {
-            $builder->where('state', '!=', VoucherTransaction::STATE_CANCELED);
-
+        return $this->voucher_transactions_sold()->where(function (Builder $builder) use ($fund) {
             if ($fund) {
                 $builder->whereRelation('voucher', 'fund_id', $fund->id);
             }
@@ -634,20 +662,18 @@ class Product extends Model
     }
 
     /**
-     * Count actually sold products using the loaded relation.
+     * Count actually sold products using the loaded count or relation.
      *
      * @param Fund|null $fund
      * @return int
      */
     public function countSoldCached(?Fund $fund = null): int
     {
-        return $this->voucher_transactions->filter(function (VoucherTransaction $transaction) use ($fund) {
-            if ($transaction->state === VoucherTransaction::STATE_CANCELED) {
-                return false;
-            }
+        if ($fund === null) {
+            return $this->voucher_transactions_sold_count ?? $this->voucher_transactions_sold->count();
+        }
 
-            return !$fund || $transaction->voucher?->fund_id === $fund->id;
-        })->count();
+        return $this->voucher_transactions_sold->where('voucher.fund_id', $fund->id)->count();
     }
 
     /**
@@ -660,13 +686,16 @@ class Product extends Model
             return null;
         }
 
-        return $this->total_amount - ($this->countReservedCached() + $this->voucher_transactions->count());
+        return $this->total_amount - ($this->countReservedCached() + $this->countSoldCached());
     }
 
     /**
      * Update sold out state for the product.
+     *
+     * @param bool $notifySoldOut
+     * @return void
      */
-    public function updateSoldOutState(): void
+    public function updateSoldOutState(bool $notifySoldOut = true): void
     {
         if (!$this->unlimited_stock && !$this->isInformational()) {
             $totalProducts = $this->countReserved() + $this->countSold();
@@ -674,7 +703,7 @@ class Product extends Model
             $sold_out = $totalProducts >= $this->total_amount;
             $this->update(compact('sold_out'));
 
-            if ($sold_out) {
+            if ($sold_out && $notifySoldOut) {
                 broadcast(new ProductSoldOut($this));
             }
         }
@@ -720,6 +749,37 @@ class Product extends Model
     }
 
     /**
+     * @param Builder<Fund> $funds
+     * @return float
+     */
+    public function minimumPriceForFunds(Builder $funds): float
+    {
+        $maximumSubsidy = $this->fund_provider_products()
+            ->where('payment_type', FundProviderProduct::PAYMENT_TYPE_SUBSIDY)
+            ->whereHas('fund_provider.fund', static function (Builder $query) use ($funds) {
+                $query->whereIn('funds.id', (clone $funds)->select('funds.id'));
+            })
+            ->max('amount');
+
+        return max($this->price - ($maximumSubsidy ?? 0), 0);
+    }
+
+    /**
+     * @param string $minimumPrice
+     * @return string
+     */
+    public function minimumPriceLocale(string $minimumPrice): string
+    {
+        return match ($this->price_type) {
+            self::PRICE_TYPE_INFORMATIONAL => trans('prices.in_store_only'),
+            self::PRICE_TYPE_REGULAR => $minimumPrice === '0.00'
+                ? trans('prices.free')
+                : currency_format_locale($minimumPrice),
+            default => $this->priceLocale(),
+        };
+    }
+
+    /**
      * @return string
      * @noinspection PhpUnused
      */
@@ -743,12 +803,11 @@ class Product extends Model
      */
     public function getFundProviderProduct(Fund $fund): ?FundProviderProduct
     {
-        /** @var FundProviderProduct $query */
-        $query = $this->fund_provider_products()->whereRelation('fund_provider.fund', [
-            'id' => $fund->id,
-        ])->latest();
-
-        return $query->first();
+        return $this->fund_provider_products()
+            ->whereRelation('fund_provider', ['fund_id' => $fund->id, 'organization_id' => $this->organization_id])
+            ->latest()
+            ->latest('id')
+            ->first();
     }
 
     /**
@@ -785,10 +844,10 @@ class Product extends Model
 
     /**
      * @param Organization $organization
-     * @param BaseFormRequest $request
+     * @param BaseProductRequest $request
      * @return $this
      */
-    public static function storeFromRequest(Organization $organization, BaseFormRequest $request): self
+    public static function storeFromRequest(Organization $organization, BaseProductRequest $request): self
     {
         $price_type = $request->post('price_type');
         $total_amount = $request->post('total_amount');
@@ -799,21 +858,25 @@ class Product extends Model
 
         /** @var Product $product */
         $product = $organization->products()->create([
-            ...$request->only([
-                'name', 'description', 'price', 'product_category_id', 'expire_at', 'qr_enabled',
+            ...$request->safe()->only([
+                'name', 'description', 'price', 'price_original', 'product_category_id', 'expire_at', 'qr_enabled',
                 'reservation_enabled', 'reservation_policy', 'reservation_phone',
                 'reservation_address', 'reservation_birth_date', 'alternative_text',
-                'reservation_fields_enabled', 'reservation_fields_config', 'reservation_note', 'reservation_note_text',
+                'reservation_fields_enabled', 'reservation_note', 'reservation_note_text',
                 'sku', 'ean', 'info_duration', 'info_when', 'info_where', 'info_more_info', 'info_attention',
             ]),
-            ...$organization->canReceiveExtraPayments() ? $request->only([
+            ...$organization->canReceiveExtraPayments() ? $request->safe()->only([
                 'reservation_extra_payments',
             ]) : [],
             'price' => $price,
             'price_type' => $price_type,
+            'price_discounted' => $request->validated('price_discounted', false),
+            'price_discount_display' => $request->validated('price_discount_display', ProductDiscountDisplay::Amount->value),
             'total_amount' => $total_amount,
             'price_discount' => $price_discount,
             'unlimited_stock' => $price_type === self::PRICE_TYPE_INFORMATIONAL ? true : $unlimited_stock,
+            'reservation_fields_config' => $request->input('reservation_fields_config')
+                ?? self::CUSTOM_RESERVATION_FIELDS_GLOBAL,
         ]);
 
         if ($product->reservation_fields_config === static::CUSTOM_RESERVATION_FIELDS_YES) {
@@ -848,14 +911,15 @@ class Product extends Model
         }
 
         $this->update([
-            ...$request->only([
+            ...$request->safe()->only([
+                'price_original', 'price_discount_display', 'price_discounted',
                 'name', 'description', 'sold_amount', 'product_category_id', 'expire_at', 'qr_enabled',
                 'reservation_enabled', 'reservation_policy', 'reservation_phone',
                 'reservation_address', 'reservation_birth_date', 'alternative_text',
                 'reservation_fields_enabled', 'reservation_fields_config', 'reservation_note', 'reservation_note_text',
                 'sku', 'ean', 'info_duration', 'info_when', 'info_where', 'info_more_info', 'info_attention',
             ]),
-            ...$this->organization->canReceiveExtraPayments() ? $request->only([
+            ...$this->organization->canReceiveExtraPayments() ? $request->safe()->only([
                 'reservation_extra_payments',
             ]) : [],
             'price' => $price,
@@ -980,6 +1044,31 @@ class Product extends Model
         $providerProduct = $this->getFundProviderProduct($fund);
 
         return $providerProduct ? $providerProduct->user_price : $this->price;
+    }
+
+    /**
+     * @param Fund $fund
+     * @return bool
+     */
+    public function usesExternalPayment(Fund $fund): bool
+    {
+        return $this->getFundProviderProduct($fund)?->payment_source === ProductPaymentSource::External;
+    }
+
+    /**
+     * @return bool
+     */
+    public function supportsExternalReservation(): bool
+    {
+        return in_array($this->price_type, self::EXTERNAL_RESERVATION_PRICE_TYPES, true);
+    }
+
+    /**
+     * @return bool
+     */
+    public function hasDiscountPriceType(): bool
+    {
+        return in_array($this->price_type, self::PRICE_DISCOUNT_TYPES, true);
     }
 
     /**

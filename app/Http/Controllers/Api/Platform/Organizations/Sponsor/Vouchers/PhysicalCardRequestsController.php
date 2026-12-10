@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\Vouchers\PhysicalCardRequests\StorePhysicalCardRequestRequest;
 use App\Http\Resources\PhysicalCardRequestResource;
 use App\Models\Organization;
-use App\Models\VoucherToken;
+use App\Models\Voucher;
 
 class PhysicalCardRequestsController extends Controller
 {
@@ -15,23 +15,23 @@ class PhysicalCardRequestsController extends Controller
      *
      * @param StorePhysicalCardRequestRequest $request
      * @param Organization $organization
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @throws \Illuminate\Auth\Access\AuthorizationException
      * @return PhysicalCardRequestResource
      */
     public function store(
         StorePhysicalCardRequestRequest $request,
         Organization $organization,
-        VoucherToken $voucherToken
+        Voucher $voucher
     ): PhysicalCardRequestResource {
         $this->authorize('show', $organization);
-        $this->authorize('showSponsor', [$voucherToken->voucher, $organization]);
-        $this->authorize('requestPhysicalCardAsSponsor', [$voucherToken->voucher, $organization]);
+        $this->authorize('showSponsor', [$voucher, $organization]);
+        $this->authorize('requestPhysicalCardAsSponsor', [$voucher, $organization]);
 
-        $cardRequest = $voucherToken->voucher->makePhysicalCardRequest(array_merge($request->only([
+        $cardRequest = $voucher->makePhysicalCardRequest(array_merge($request->only([
             'address', 'house', 'house_addition', 'postcode', 'city', 'physical_card_type_id',
         ]), [
-            'physical_card_type_id' => $voucherToken->voucher->fund
+            'physical_card_type_id' => $voucher->fund
                 ->fund_physical_card_types()
                 ->findOrFail($request->post('fund_physical_card_type_id'))
                 ->physical_card_type_id,
@@ -46,13 +46,13 @@ class PhysicalCardRequestsController extends Controller
      *
      * @param StorePhysicalCardRequestRequest $request
      * @param Organization $organization
-     * @param VoucherToken $voucherToken
+     * @param Voucher $voucher
      * @noinspection PhpUnused
      */
     public function storeValidate(
         StorePhysicalCardRequestRequest $request,
         Organization $organization,
-        VoucherToken $voucherToken
+        Voucher $voucher
     ): void {
     }
 }

@@ -16,6 +16,8 @@ use App\Events\VoucherTransactions\VoucherTransactionCreated;
 use App\Exports\VoucherExport;
 use App\Helpers\Number;
 use App\Models\Data\VoucherExportData;
+use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\VoucherTransactionPaymentMethod;
 use App\Models\Traits\HasDbTokens;
 use App\Models\Traits\HasFormattedTimestamps;
 use App\Models\Traits\HasUniqueNumber;
@@ -27,10 +29,12 @@ use App\Services\BackofficeApiService\BackofficeApi;
 use App\Services\EventLogService\Models\EventLog;
 use App\Services\EventLogService\Traits\HasLogs;
 use App\Services\IdentityBsnService\IdentityBsnService;
+use Closure;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -43,6 +47,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Excel as ExcelModel;
 use Maatwebsite\Excel\Facades\Excel;
 use Throwable;
@@ -53,10 +58,12 @@ use ZipArchive;
  *
  * @property int $id
  * @property int|null $identity_id
- * @property string|null $number
+ * @property string $number
  * @property int $fund_id
  * @property int|null $fund_request_id
  * @property string $voucher_type
+ * @property string $address
+ * @property string $address_with_confirmation
  * @property string|null $identity_address
  * @property string $state
  * @property string $amount
@@ -73,7 +80,7 @@ use ZipArchive;
  * @property Carbon|null $updated_at
  * @property int|null $product_id
  * @property int|null $parent_id
- * @property Carbon|null $expire_at
+ * @property Carbon $expire_at
  * @property-read Collection|\App\Models\VoucherTransaction[] $all_transactions
  * @property-read int|null $all_transactions_count
  * @property-read \App\Models\FundBackofficeLog|null $backoffice_log_eligible
@@ -104,7 +111,7 @@ use ZipArchive;
  * @property-read bool $has_reservations
  * @property-read bool $has_transactions
  * @property-read bool $in_use
- * @property-read \Illuminate\Support\Carbon|null $last_active_day
+ * @property-read \Illuminate\Support\Carbon $last_active_day
  * @property-read bool $reimbursement_approval_time_expired
  * @property-read bool $reservation_approval_time_expired
  * @property-read string $source_locale
@@ -136,7 +143,6 @@ use ZipArchive;
  * @property-read int|null $reimbursements_count
  * @property-read Collection|\App\Models\Reimbursement[] $reimbursements_pending
  * @property-read int|null $reimbursements_pending_count
- * @property-read \App\Models\VoucherToken|null $token_with_confirmation
  * @property-read \App\Models\VoucherToken|null $token_without_confirmation
  * @property-read Collection|\App\Models\VoucherToken[] $tokens
  * @property-read int|null $tokens_count
@@ -229,6 +235,11 @@ class Voucher extends Model
         self::STATE_ACTIVE,
         self::STATE_PENDING,
         self::STATE_DEACTIVATED,
+    ];
+
+    protected $hidden = [
+        'address',
+        'address_with_confirmation',
     ];
 
     /**
@@ -728,6 +739,7 @@ class Voucher extends Model
     }
 
     /**
+     * @deprecated Read address and address_with_confirmation directly. Retained for legacy token writes.
      * @return \Illuminate\Database\Eloquent\Relations\HasMany
      * @noinspection PhpUnused
      */
@@ -737,6 +749,7 @@ class Voucher extends Model
     }
 
     /**
+     * @deprecated Read address directly. Retained for the 2018 voucher token migration rollback.
      * @return \Illuminate\Database\Eloquent\Relations\HasOne
      * @noinspection PhpUnused
      */
@@ -744,17 +757,6 @@ class Voucher extends Model
     {
         return $this->hasOne(VoucherToken::class)->where([
             'need_confirmation' => false,
-        ]);
-    }
-
-    /**
-     * @return \Illuminate\Database\Eloquent\Relations\HasOne
-     * @noinspection PhpUnused
-     */
-    public function token_with_confirmation(): HasOne
-    {
-        return $this->hasOne(VoucherToken::class)->where([
-            'need_confirmation' => true,
         ]);
     }
 
@@ -857,10 +859,10 @@ class Voucher extends Model
     }
 
     /**
-     * @return Carbon|null
+     * @return Carbon
      * @noinspection PhpUnused
      */
-    public function getLastActiveDayAttribute(): ?Carbon
+    public function getLastActiveDayAttribute(): Carbon
     {
         return $this->expire_at;
     }
@@ -879,15 +881,8 @@ class Voucher extends Model
      */
     public function shareVoucherEmail(string $message, bool $sendCopyToUser = false): void
     {
-        /** @var VoucherToken $voucherToken */
-        $voucherToken = $this->tokens()->where([
-            'need_confirmation' => false,
-        ])->first();
-
-        $voucher = $voucherToken->voucher;
-
-        if ($voucher->type === 'product') {
-            ProductVoucherShared::dispatch($voucher, $message, $sendCopyToUser);
+        if ($this->type === 'product') {
+            ProductVoucherShared::dispatch($this, $message, $sendCopyToUser);
         }
     }
 
@@ -966,6 +961,7 @@ class Voucher extends Model
     /**
      * @param Product $product
      * @param ProductReservation|null $productReservation
+     * @throws Throwable
      * @return Voucher
      */
     public function buyProductVoucher(
@@ -978,7 +974,7 @@ class Voucher extends Model
             $this->fund->end_date,
         ])));
 
-        $voucher = self::create([
+        $voucher = self::createWithAddresses([
             'number' => self::makeUniqueNumber(),
             'amount' => is_null($productReservation?->amount_voucher)
                 ? $productReservation->amount ?? $product->price
@@ -1055,6 +1051,7 @@ class Voucher extends Model
      * @param Employee|null $employee
      * @param array $extraData
      * @param bool|null $hasExtraPayment
+     * @param bool $allowExternalPayment
      * @throws Throwable
      * @return ProductReservation
      */
@@ -1063,6 +1060,7 @@ class Voucher extends Model
         ?Employee $employee = null,
         array $extraData = [],
         bool $hasExtraPayment = false,
+        bool $allowExternalPayment = false,
     ): ProductReservation {
         $fundProviderProduct = $product->getFundProviderProduct($this->fund);
 
@@ -1070,7 +1068,31 @@ class Voucher extends Model
             ? $fundProviderProduct->user_price
             : null;
 
-        if ($hasExtraPayment) {
+        if ($fundProviderProduct?->payment_source === ProductPaymentSource::External) {
+            if (!$allowExternalPayment) {
+                throw ValidationException::withMessages([
+                    'product_id' => trans('validation.product_reservation.external_payment_not_supported'),
+                ]);
+            }
+
+            if (!$product->supportsExternalReservation()) {
+                throw ValidationException::withMessages([
+                    'product_id' => trans('validation.product_reservation.external_payment_product_type'),
+                ]);
+            }
+
+            if (!$this->hasMinimumBalanceForExternalPayment()) {
+                throw ValidationException::withMessages([
+                    'voucher_id' => trans('validation.product_reservation.external_payment_min_balance'),
+                ]);
+            }
+
+            $payment = $fundProviderProduct->externalPaymentAmounts($product->price);
+            $amount = $payment->amountSponsor;
+            $user_price = '0.00';
+            $extra_amount = 0;
+            $state = ProductReservation::STATE_PENDING;
+        } elseif ($hasExtraPayment) {
             if ($fundProviderProduct?->isPaymentTypeSubsidy()) {
                 $amount = ($user_price > $this->amount_available) ?
                     ($product->price - ($user_price - $this->amount_available)) :
@@ -1099,6 +1121,8 @@ class Voucher extends Model
             'employee_id' => $employee?->id,
             'fund_provider_product_id' => $fundProviderProduct?->id,
             'amount_extra' => $extra_amount,
+            'payment_source' => $fundProviderProduct?->payment_source ?? ProductPaymentSource::Voucher,
+            'amount_external' => $payment->amountExternal ?? '0.00',
             ...Arr::only($extraData, [
                 'first_name', 'last_name', 'user_note', 'note', 'phone', 'birth_date',
                 'street', 'house_nr', 'house_nr_addition', 'city', 'postal_code',
@@ -1129,6 +1153,19 @@ class Voucher extends Model
         ProductReservationCreated::dispatch($reservation);
 
         return $reservation;
+    }
+
+    /**
+     * @param string|null $balance
+     * @return bool
+     */
+    public function hasMinimumBalanceForExternalPayment(?string $balance = null): bool
+    {
+        return bccomp(
+            $balance ?? $this->amount_available,
+            $this->fund->external_payment_min_voucher_balance,
+            2,
+        ) >= 0;
     }
 
     /**
@@ -1209,7 +1246,7 @@ class Voucher extends Model
 
             $dataItem = $data[] = [
                 'name' => $voucherData->getName(),
-                'value' => $voucher->token_without_confirmation->address,
+                'value' => $voucher->address,
                 'values' => $voucherData->toArray(),
                 'voucherData' => $voucherData,
             ];
@@ -1285,16 +1322,53 @@ class Voucher extends Model
     }
 
     /**
-     * @param string $address
-     * @return Voucher|null
+     * @param array $attributes
+     * @throws Throwable
+     * @return self
      */
-    public static function findByAddress(string $address): ?Voucher
+    public static function createWithAddresses(array $attributes): self
     {
-        return self::query()->where([
-            'voucher_type' => Voucher::VOUCHER_TYPE_VOUCHER,
-        ])->whereHas('tokens', static function (Builder $builder) use ($address) {
-            $builder->where('address', '=', $address);
-        })->firstOrFail();
+        return DB::transaction(static function () use ($attributes) {
+            $voucher = new self($attributes);
+            $voucher->address = self::generateScanAddress(false);
+            $voucher->address_with_confirmation = self::generateScanAddress(true);
+            $voucher->save();
+
+            $voucher->tokens()->createMany([
+                ['address' => $voucher->address, 'need_confirmation' => false],
+                ['address' => $voucher->address_with_confirmation, 'need_confirmation' => true],
+            ]);
+
+            return $voucher;
+        });
+    }
+
+    /**
+     * @param string $address
+     * @param bool $includeNumber
+     * @return Builder<Voucher>
+     */
+    public static function queryByAddress(string $address, bool $includeNumber = false): Builder
+    {
+        return self::query()->where(static function (Builder $query) use ($address, $includeNumber) {
+            $query
+                ->where('address', $address)
+                ->orWhere('address_with_confirmation', $address);
+
+            if ($includeNumber) {
+                $query->orWhere('number', $address);
+            }
+        });
+    }
+
+    /**
+     * @param string $address
+     * @throws ModelNotFoundException
+     * @return self
+     */
+    public static function findByAddress(string $address): self
+    {
+        return self::queryByAddress($address)->where('voucher_type', self::VOUCHER_TYPE_VOUCHER)->firstOrFail();
     }
 
     /**
@@ -1641,6 +1715,7 @@ class Voucher extends Model
             'address' => resolve('token_generator')->address(),
             'initiator' => VoucherTransaction::INITIATOR_PROVIDER,
             'voucher_id' => $this->id,
+            'payment_source' => ProductPaymentSource::Voucher,
         ], $attributes);
 
         return VoucherTransaction::create(array_merge($data, $reviewRequired ? [
@@ -1799,15 +1874,53 @@ class Voucher extends Model
     }
 
     /**
-     * @param PhysicalCardType $physicalCardType
-     * @return FundPhysicalCardType
+     * @param Closure(Voucher): VoucherTransaction $payment
+     * @throws Throwable
+     * @return VoucherTransaction
      */
-    public function findFundPhysicalCardTypeForType(PhysicalCardType $physicalCardType): FundPhysicalCardType
+    public function withProviderPaymentLock(Closure $payment): VoucherTransaction
     {
-        return $this->fund->fund_physical_card_types
-            ->where('fund_id', $this->fund_id)
-            ->where('physical_card_type_id', $physicalCardType->id)
-            ->first();
+        return DB::transaction(function () use ($payment) {
+            return $payment(self::query()->lockForUpdate()->findOrFail($this->id));
+        });
+    }
+
+    /**
+     * @param Organization $provider
+     * @param Employee|null $employee
+     * @param array{amount: string|int|float, amount_voucher?: string|float|null,
+     *     amount_extra_cash?: string|int|float|null, product_id?: int|null, fund_provider_product_id?: int|null,
+     *     state?: string, voucher_pass_id?: int, product_category_id?: int,
+     *     payment_source?: ProductPaymentSource, amount_external?: string|null,
+     *     amount_extra_payment_method?: VoucherTransactionPaymentMethod|null,
+     *     amount_external_payment_method?: VoucherTransactionPaymentMethod|null,
+     *     price_before_discount?: string|null, price_after_discount?: string|null} $payment
+     * @param string|null $note
+     * @return VoucherTransaction
+     */
+    public function makeProviderPayment(
+        Organization $provider,
+        ?Employee $employee,
+        array $payment,
+        ?string $note,
+    ): VoucherTransaction {
+        $transaction = $this->makeTransaction([
+            ...$payment,
+            'target' => VoucherTransaction::TARGET_PROVIDER,
+            'organization_id' => $provider->id,
+            'employee_id' => $employee?->id,
+            'branch_id' => $employee?->office?->branch_id,
+            'branch_number' => $employee?->office?->branch_number,
+            'branch_name' => $employee?->office?->branch_name,
+        ], $this->needsTransactionReview());
+
+        $note && $transaction->addNote('provider', $note);
+
+        VoucherTransactionCreated::dispatch($transaction, $note ? [
+            'voucher_transaction_note' => $note,
+        ] : []);
+
+        return $transaction;
     }
 
     /**
@@ -1839,5 +1952,19 @@ class Voucher extends Model
         }
 
         return null;
+    }
+
+    /**
+     * @param bool $withConfirmation
+     * @return string
+     */
+    private static function generateScanAddress(bool $withConfirmation): string
+    {
+        // Disjoint first hex digits keep concurrent inserts unique across both column indexes.
+        do {
+            $address = token_generator()->address();
+        } while ((hexdec($address[2]) >= 8) !== $withConfirmation || self::queryByAddress($address)->exists());
+
+        return $address;
     }
 }

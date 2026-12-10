@@ -3,26 +3,27 @@
 namespace App\Http\Requests\Api\Platform\Vouchers\Transactions;
 
 use App\Exceptions\AuthorizationJsonException;
-use App\Helpers\Locker;
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Models\Voucher;
-use App\Models\VoucherToken;
 use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\UnauthorizedException;
-use Psr\SimpleCache\InvalidArgumentException;
+use Illuminate\Validation\ValidationException;
 
 /**
- * @property VoucherToken $voucher_address_or_physical_code
+ * @property Voucher $voucher_address_or_physical_code
  */
 class StoreVoucherTransactionRequest extends BaseFormRequest
 {
+    protected const string EXTRA_AMOUNT_FIELD = 'amount_extra_cash';
+
     public function __construct()
     {
         parent::__construct();
@@ -34,26 +35,35 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
      * Determine if the user is authorized to make this request.
      *
      * @throws AuthorizationException
-     * @throws InvalidArgumentException|AuthorizationJsonException
+     * @throws ValidationException
+     * @throws AuthorizationJsonException
      * @return bool
      */
     public function authorize(): bool
     {
         $this->throttleWithKey('to_many_attempts', $this, 'make_transaction', null, 403);
 
-        $voucher = $this->voucher_address_or_physical_code->voucher;
-        $locker = new Locker("store_transactions.$voucher->id");
+        $voucher = $this->voucher_address_or_physical_code;
+        $productId = $this->input('product_id');
 
-        if (!$locker->waitForUnlockAndLock()) {
-            abort(429, 'To many requests, please try again later.');
+        if ($this->has('product_id') && ((!is_int($productId) && !is_string($productId)) ||
+            filter_var($productId, FILTER_VALIDATE_INT) === false)) {
+            throw ValidationException::withMessages([
+                'product_id' => trans('validation.integer', ['attribute' => 'product_id']),
+            ]);
+        }
+
+        if ($voucher->product_reservation?->usesExternalPayment() || ($productId !== null &&
+            Product::find($productId)?->usesExternalPayment($voucher->fund))) {
+            abort(422, trans('validation.product_reservation.external_payment_not_supported'));
         }
 
         if ($this->has('product_id') && $this->has('amount')) {
             abort(422, 'Je kan alleen `product_id` of `amount` indienen maar niet beide tegelijkertijd.');
         }
 
-        $authorized = $this->has('product_id') ?
-            Gate::allows('useAsProviderWithProducts', [$voucher, $this->input('product_id')]) :
+        $authorized = $productId !== null ?
+            Gate::allows('useAsProviderWithProducts', [$voucher, (int) $productId]) :
             Gate::allows('useAsProvider', $voucher);
 
         Gate::authorize('makeTransactionThrottle', $voucher);
@@ -68,7 +78,7 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $voucher = $this->voucher_address_or_physical_code->voucher;
+        $voucher = $this->voucher_address_or_physical_code;
         $commonRules = $this->commonRules();
 
         if ($voucher->isBudgetType()) {
@@ -83,6 +93,16 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
     }
 
     /**
+     * @param Voucher $voucher
+     * @throws ValidationException
+     * @return void
+     */
+    public function validateBudgetPayment(Voucher $voucher): void
+    {
+        Validator::make($this->validated(), $this->budgetVoucherRules($voucher), $this->messages())->validate();
+    }
+
+    /**
      * @return array
      */
     public function messages(): array
@@ -90,6 +110,14 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
         return [
             'amount.max' => trans('validation.voucher.not_enough_funds'),
         ];
+    }
+
+    /**
+     * @return string|int|float|null
+     */
+    public function extraAmount(): string|int|float|null
+    {
+        return $this->validated(static::EXTRA_AMOUNT_FIELD);
     }
 
     /**
@@ -119,7 +147,7 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
                 'min:.02',
                 'max:' . number_format($voucher->amount_available, 2, '.', ''),
             ],
-            'amount_extra_cash' => [
+            static::EXTRA_AMOUNT_FIELD => [
                 'nullable',
                 'numeric',
                 'min:.02',
@@ -144,8 +172,8 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
      */
     private function getValidProducts(Voucher $voucher): array
     {
-        return $this->has('organization_id') ? ProductQuery::whereAvailableForVoucher(
-            Product::query(),
+        return $this->filled('product_id') && $this->has('organization_id') ? ProductQuery::whereAvailableForVoucher(
+            Product::whereKey($this->input('product_id')),
             $voucher,
             Organization::whereId($this->input('organization_id'))->select('id'),
             false

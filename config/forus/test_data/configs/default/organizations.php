@@ -1,5 +1,41 @@
 <?php
 
+$gelrepasHowItWorks = <<<'MARKDOWN'
+    Op deze pagina zie je het tegoed en hoeveel budget er nog over is.
+
+    1. Klik op ***Bekijk het aanbod*** om te zien wat u met het tegoed kunt doen.
+    2. Betaal het aanbod met het tegoed:
+       1. Reserveer het aanbod via de website; of
+       2. Neem je QR-code mee naar de locatie van de aanbieder en laat het scannen door een medewerker.
+    3. De uitgaven staan op deze pagina in het blok ***Uitgaven***.
+
+    Tip: Download de Me-app zodat je jouw tegoeden snel kunt terugvinden.
+    MARKDOWN;
+
+$passTypeGelrepas = [
+    'background_color' => '#1600B8',
+    'text_color' => '#FFFFFF',
+    'label_background_color' => '#FF5A20',
+    'label_text_color' => '#000000',
+    'how_it_works' => $gelrepasHowItWorks,
+];
+
+$passTypeGelrepasKind = [
+    'background_color' => '#FCE4E2',
+    'text_color' => '#000000',
+    'label_background_color' => '#FFD23F',
+    'label_text_color' => '#000000',
+    'how_it_works' => $gelrepasHowItWorks,
+];
+
+$passTypeGelrepasBegeleider = [
+    'background_color' => '#C0E3D4',
+    'text_color' => '#000000',
+    'label_background_color' => '#00A387',
+    'label_text_color' => '#000000',
+    'how_it_works' => $gelrepasHowItWorks,
+];
+
 return [
     'Zuidhorn' => [
         'offices_count' => 0,
@@ -472,14 +508,24 @@ return [
         'offices_count' => 0,
         'voucher_pass_types' => [
             'Gelrepas' => [
-                'gelrepas-arnhem-adult-2027', 'gelrepas-arnhem-veterinary-2027', 'gelrepas-arnhem-id-cards-2027',
+                ...$passTypeGelrepas,
+                'fund_keys' => [
+                    'gelrepas-arnhem-adult-2027', 'gelrepas-arnhem-veterinary-2027', 'gelrepas-arnhem-id-cards-2027',
+                ],
             ],
             'Gelrepas Kind' => [
-                'gelrepas-arnhem-child-2027', 'gelrepas-arnhem-clothing-2027', 'gelrepas-arnhem-toddler-2027',
-                'gelrepas-arnhem-school-2027', 'gelrepas-arnhem-id-cards-2027',
+                ...$passTypeGelrepasKind,
+                'fund_keys' => [
+                    'gelrepas-arnhem-child-2027', 'gelrepas-arnhem-clothing-2027', 'gelrepas-arnhem-toddler-2027',
+                    'gelrepas-arnhem-school-2027', 'gelrepas-arnhem-id-cards-2027',
+                ],
             ],
-            'Gelrepas Begeleider' => ['gelrepas-arnhem-companion-2027'],
+            'Gelrepas Begeleider' => [
+                ...$passTypeGelrepasBegeleider,
+                'fund_keys' => ['gelrepas-arnhem-companion-2027'],
+            ],
         ],
+        'allocate_voucher_passes' => true,
         'organization' => [
             'allow_voucher_passes' => true,
             'business_type_id' => 585,
@@ -510,8 +556,14 @@ return [
     'Brummen' => [
         'offices_count' => 0,
         'voucher_pass_types' => [
-            'Gelrepas' => ['gelrepas-brummen-adult-2027'],
-            'Gelrepas Begeleider' => ['gelrepas-brummen-companion-2027'],
+            'Gelrepas' => [
+                ...$passTypeGelrepas,
+                'fund_keys' => ['gelrepas-brummen-adult-2027'],
+            ],
+            'Gelrepas Begeleider' => [
+                ...$passTypeGelrepasBegeleider,
+                'fund_keys' => ['gelrepas-brummen-companion-2027'],
+            ],
         ],
         'organization' => [
             'allow_voucher_passes' => true,
@@ -543,11 +595,20 @@ return [
     'Duiven' => [
         'offices_count' => 0,
         'voucher_pass_types' => [
-            'Gelrepas' => ['gelrepas-duiven-adult-2027'],
-            'Gelrepas Kind' => [
-                'gelrepas-duiven-child-2027', 'gelrepas-duiven-clothing-2027', 'gelrepas-duiven-school-2027',
+            'Gelrepas' => [
+                ...$passTypeGelrepas,
+                'fund_keys' => ['gelrepas-duiven-adult-2027'],
             ],
-            'Gelrepas Begeleider' => ['gelrepas-duiven-companion-2027'],
+            'Gelrepas Kind' => [
+                ...$passTypeGelrepasKind,
+                'fund_keys' => [
+                    'gelrepas-duiven-child-2027', 'gelrepas-duiven-clothing-2027', 'gelrepas-duiven-school-2027',
+                ],
+            ],
+            'Gelrepas Begeleider' => [
+                ...$passTypeGelrepasBegeleider,
+                'fund_keys' => ['gelrepas-duiven-companion-2027'],
+            ],
         ],
         'organization' => [
             'allow_voucher_passes' => true,
@@ -579,9 +640,18 @@ return [
     'Renkum' => [
         'offices_count' => 0,
         'voucher_pass_types' => [
-            'Gelrepas' => ['gelrepas-renkum-adult-2027'],
-            'Gelrepas Kind' => ['gelrepas-renkum-child-2027', 'gelrepas-renkum-clothing-school-2027'],
-            'Gelrepas Begeleider' => ['gelrepas-renkum-companion-2027'],
+            'Gelrepas' => [
+                ...$passTypeGelrepas,
+                'fund_keys' => ['gelrepas-renkum-adult-2027'],
+            ],
+            'Gelrepas Kind' => [
+                ...$passTypeGelrepasKind,
+                'fund_keys' => ['gelrepas-renkum-child-2027', 'gelrepas-renkum-clothing-school-2027'],
+            ],
+            'Gelrepas Begeleider' => [
+                ...$passTypeGelrepasBegeleider,
+                'fund_keys' => ['gelrepas-renkum-companion-2027'],
+            ],
         ],
         'organization' => [
             'allow_voucher_passes' => true,
@@ -613,11 +683,20 @@ return [
     'Rheden' => [
         'offices_count' => 0,
         'voucher_pass_types' => [
-            'Gelrepas' => ['gelrepas-rheden-adult-2027'],
-            'Gelrepas Kind' => [
-                'gelrepas-rheden-child-2027', 'gelrepas-rheden-clothing-2027', 'gelrepas-rheden-school-2027',
+            'Gelrepas' => [
+                ...$passTypeGelrepas,
+                'fund_keys' => ['gelrepas-rheden-adult-2027'],
             ],
-            'Gelrepas Begeleider' => ['gelrepas-rheden-companion-2027'],
+            'Gelrepas Kind' => [
+                ...$passTypeGelrepasKind,
+                'fund_keys' => [
+                    'gelrepas-rheden-child-2027', 'gelrepas-rheden-clothing-2027', 'gelrepas-rheden-school-2027',
+                ],
+            ],
+            'Gelrepas Begeleider' => [
+                ...$passTypeGelrepasBegeleider,
+                'fund_keys' => ['gelrepas-rheden-companion-2027'],
+            ],
         ],
         'organization' => [
             'allow_voucher_passes' => true,
@@ -649,11 +728,20 @@ return [
     'Rozendaal' => [
         'offices_count' => 0,
         'voucher_pass_types' => [
-            'Gelrepas' => ['gelrepas-rozendaal-adult-2027'],
-            'Gelrepas Kind' => [
-                'gelrepas-rozendaal-child-2027', 'gelrepas-rozendaal-clothing-2027', 'gelrepas-rozendaal-school-2027',
+            'Gelrepas' => [
+                ...$passTypeGelrepas,
+                'fund_keys' => ['gelrepas-rozendaal-adult-2027'],
             ],
-            'Gelrepas Begeleider' => ['gelrepas-rozendaal-companion-2027'],
+            'Gelrepas Kind' => [
+                ...$passTypeGelrepasKind,
+                'fund_keys' => [
+                    'gelrepas-rozendaal-child-2027', 'gelrepas-rozendaal-clothing-2027', 'gelrepas-rozendaal-school-2027',
+                ],
+            ],
+            'Gelrepas Begeleider' => [
+                ...$passTypeGelrepasBegeleider,
+                'fund_keys' => ['gelrepas-rozendaal-companion-2027'],
+            ],
         ],
         'organization' => [
             'allow_voucher_passes' => true,
@@ -685,12 +773,21 @@ return [
     'Westervoort' => [
         'offices_count' => 0,
         'voucher_pass_types' => [
-            'Gelrepas' => ['gelrepas-westervoort-adult-2027'],
-            'Gelrepas Kind' => [
-                'gelrepas-westervoort-child-2027', 'gelrepas-westervoort-clothing-2027',
-                'gelrepas-westervoort-school-2027',
+            'Gelrepas' => [
+                ...$passTypeGelrepas,
+                'fund_keys' => ['gelrepas-westervoort-adult-2027'],
             ],
-            'Gelrepas Begeleider' => ['gelrepas-westervoort-companion-2027'],
+            'Gelrepas Kind' => [
+                ...$passTypeGelrepasKind,
+                'fund_keys' => [
+                    'gelrepas-westervoort-child-2027', 'gelrepas-westervoort-clothing-2027',
+                    'gelrepas-westervoort-school-2027',
+                ],
+            ],
+            'Gelrepas Begeleider' => [
+                ...$passTypeGelrepasBegeleider,
+                'fund_keys' => ['gelrepas-westervoort-companion-2027'],
+            ],
         ],
         'organization' => [
             'allow_voucher_passes' => true,
@@ -722,9 +819,18 @@ return [
     'Zevenaar' => [
         'offices_count' => 0,
         'voucher_pass_types' => [
-            'Gelrepas' => ['gelrepas-zevenaar-adult-2027'],
-            'Gelrepas Kind' => ['gelrepas-zevenaar-child-2027'],
-            'Gelrepas Begeleider' => ['gelrepas-zevenaar-companion-2027'],
+            'Gelrepas' => [
+                ...$passTypeGelrepas,
+                'fund_keys' => ['gelrepas-zevenaar-adult-2027'],
+            ],
+            'Gelrepas Kind' => [
+                ...$passTypeGelrepasKind,
+                'fund_keys' => ['gelrepas-zevenaar-child-2027'],
+            ],
+            'Gelrepas Begeleider' => [
+                ...$passTypeGelrepasBegeleider,
+                'fund_keys' => ['gelrepas-zevenaar-companion-2027'],
+            ],
         ],
         'organization' => [
             'allow_voucher_passes' => true,

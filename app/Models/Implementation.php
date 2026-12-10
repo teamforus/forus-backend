@@ -6,6 +6,7 @@ use App\Http\Requests\BaseFormRequest;
 use App\Http\Resources\AnnouncementResource;
 use App\Http\Resources\ImplementationPageResource;
 use App\Http\Resources\MediaResource;
+use App\Models\Enums\WebshopWalletMode;
 use App\Models\Traits\ValidatesValues;
 use App\Modules\DCP\Models\DCPConnection;
 use App\Scopes\Builders\FundQuery;
@@ -86,6 +87,7 @@ use Throwable;
  * @property bool $show_providers_map
  * @property bool $show_provider_map
  * @property bool $show_office_map
+ * @property WebshopWalletMode $webshop_wallet_mode
  * @property bool $show_voucher_map
  * @property bool $show_product_map
  * @property bool $show_fund_image_list
@@ -277,6 +279,10 @@ class Implementation extends Model
     public const string ME_APP_IOS = 'me_app-ios';
     public const string ME_APP_ANDROID = 'me_app-android';
     public const string ME_APP_DEPRECATED = 'app-me_app';
+    public const string ME_APP_REQUESTER_ANDROID = 'me_app.requester.android';
+    public const string ME_APP_REQUESTER_IOS = 'me_app.requester.ios';
+    public const string ME_APP_PROVIDER_ANDROID = 'me_app.provider.android';
+    public const string ME_APP_PROVIDER_IOS = 'me_app.provider.ios';
 
     public const array FRONTEND_KEYS = [
         self::FRONTEND_WEBSHOP,
@@ -342,6 +348,7 @@ class Implementation extends Model
         'show_office_map' => 'boolean',
         'digid_saml_context' => 'json',
         'show_voucher_map' => 'boolean',
+        'webshop_wallet_mode' => WebshopWalletMode::class,
         'show_product_map' => 'boolean',
         'show_fund_image_list' => 'boolean',
         'show_fund_partners_page' => 'boolean',
@@ -939,6 +946,7 @@ class Implementation extends Model
             'entra_dashboard_login_available' => $configKey === 'dashboard' &&
                 resolve(IdentityProviderAccessService::class)->isLoginConfigured(),
             ...($configKey === self::FRONTEND_WEBSHOP ? [
+                'webshop_wallet_mode' => $implementation->webshop_wallet_mode?->value ?? WebshopWalletMode::VouchersOnly->value,
                 'auth_page' => $implementation->authPageConfig(),
             ] : []),
             'digid' => $digidAvailable,

@@ -46,6 +46,7 @@ class SponsorProductReservationResource extends BaseProductReservationResource
             'identity_email' => $voucher->identity?->email,
             ...$this->getProductPrice($reservation),
             ...$this->extraPaymentData($reservation),
+            ...$this->externalPaymentData($reservation),
             ...$this->makeTimestamps($reservation->only([
                 'created_at', 'accepted_at', 'rejected_at', 'canceled_at', 'expire_at', 'birth_date',
             ]), true),

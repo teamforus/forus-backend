@@ -2,6 +2,7 @@
 
 namespace App\Scopes\Builders;
 
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Permission;
 use App\Models\ProductReservation;
 use App\Models\Reimbursement;
@@ -60,6 +61,7 @@ class VoucherQuery
             $builder->whereDoesntHave('transactions');
             $builder->whereDoesntHave('product_reservation', function (Builder $builder) {
                 $builder->where('state', '!=', ProductReservation::STATE_PENDING);
+                $builder->orWhere('payment_source', ProductPaymentSource::External);
                 $builder->orWhereDate('expire_at', '<', now());
             });
         });

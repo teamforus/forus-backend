@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Throwable;
 
@@ -237,7 +238,6 @@ class ReservationExtraPayment extends Model
 
         $reservation = $this->product_reservation;
         $payment = $this->getMollieConnection()->getMollieService()->getPayment($this->payment_id);
-        $becomePaid = !$this->isPaid() && $payment->isPaid();
         $becomeFailed = !$this->isFailed() && $payment->isFailed();
         $becomeExpired = !$this->isExpired() && $payment->isExpired();
         $becomeCanceled = !$this->isCanceled() && $payment->isCanceled();
@@ -245,17 +245,9 @@ class ReservationExtraPayment extends Model
 
         $this->fetchMollieRefunds();
 
-        $this->update([
-            'state' => $payment->status,
-            'paid_at' => $payment->paid_at,
-            'canceled_at' => $payment->canceled_at,
-            'amount' => $payment->amount,
-            'amount_captured' => $payment->amount_captured,
-            'amount_refunded' => $payment->amount_refunded,
-            'amount_remaining' => $payment->amount_remaining,
-        ]);
-
-        Event::dispatch(new ReservationExtraPaymentUpdated($this, $employee));
+        if (!$this->recordMolliePayment($payment, $employee)) {
+            return $this->refresh();
+        }
 
         if ($becomeRefunded) {
             Event::dispatch(new ReservationExtraPaymentRefunded($this, $employee));
@@ -266,14 +258,8 @@ class ReservationExtraPayment extends Model
             Event::dispatch(new ReservationExtraPaymentFailed($this, $employee));
         }
 
-        if ($becomePaid) {
-            $reservation->setPending();
-
-            if ($reservation->product->autoAcceptsReservations()) {
-                $reservation->acceptProvider();
-            }
-
-            Event::dispatch(new ReservationExtraPaymentPaid($this, $employee));
+        if ($this->isPaid() && $reservation->isWaiting()) {
+            $this->setRelation('product_reservation', $reservation->updateStateAfterExtraPaymentReceived());
         }
 
         if ($becomeCanceled) {
@@ -407,7 +393,7 @@ class ReservationExtraPayment extends Model
      */
     public function isFullyRefunded(): bool
     {
-        return $this->isPaid() && $this->refunds_completed->sum('amount') >= $this->amount;
+        return $this->isPaid() && currency_format($this->refunds_completed->sum('amount')) >= $this->amount;
     }
 
     /**
@@ -456,6 +442,41 @@ class ReservationExtraPayment extends Model
     protected function getMollieConnection(): ?MollieConnection
     {
         return $this->product_reservation->product?->organization?->mollie_connection;
+    }
+
+    /**
+     * @param Payment $payment
+     * @param Employee|null $employee
+     * @throws Throwable
+     * @return bool
+     */
+    private function recordMolliePayment(Payment $payment, ?Employee $employee): bool
+    {
+        return DB::transaction(function () use ($payment, $employee): bool {
+            $previousState = self::whereKey($this->id)->lockForUpdate()->value('state');
+
+            if ($previousState === self::STATE_PAID && $payment->status !== self::STATE_PAID) {
+                return false;
+            }
+
+            $this->update([
+                'state' => $payment->status,
+                'paid_at' => $payment->paid_at,
+                'canceled_at' => $payment->canceled_at,
+                'amount' => $payment->amount,
+                'amount_captured' => $payment->amount_captured,
+                'amount_refunded' => $payment->amount_refunded,
+                'amount_remaining' => $payment->amount_remaining,
+            ]);
+
+            Event::dispatch(new ReservationExtraPaymentUpdated($this, $employee));
+
+            if ($previousState !== self::STATE_PAID && $this->isPaid()) {
+                Event::dispatch(new ReservationExtraPaymentPaid($this, $employee));
+            }
+
+            return true;
+        });
     }
 
     /**

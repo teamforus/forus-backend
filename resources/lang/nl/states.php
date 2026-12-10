@@ -51,6 +51,10 @@ return [
         'pending' => 'Inactief',
         'deactivated' => 'Gedeactiveerd',
     ],
+    'voucher_passes' => [
+        'active' => 'Actief',
+        'deactivated' => 'Gedeactiveerd',
+    ],
     'voucher_transactions' => [
         'pending' => 'In afwachting',
         'success' => 'Voltooid',

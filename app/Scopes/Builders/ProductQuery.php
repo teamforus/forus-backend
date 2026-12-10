@@ -9,13 +9,12 @@ use App\Models\FundProviderProductExclusion;
 use App\Models\Implementation;
 use App\Models\Organization;
 use App\Models\Product;
-use App\Models\ProductReservation;
 use App\Models\Voucher;
-use App\Models\VoucherTransaction;
 use App\Services\EventLogService\Models\EventLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Lang;
 
 class ProductQuery
@@ -267,6 +266,16 @@ class ProductQuery
      * @param Builder|Relation|Product $query
      * @return Builder|Relation|Product
      */
+    public static function whereExpired(
+        Builder|Relation|Product $query,
+    ): Builder|Relation|Product {
+        return $query->where('products.expire_at', '<', today());
+    }
+
+    /**
+     * @param Builder|Relation|Product $query
+     * @return Builder|Relation|Product
+     */
     public static function whereNotExpired(
         Builder|Relation|Product $query,
     ): Builder|Relation|Product {
@@ -292,7 +301,7 @@ class ProductQuery
      * @param Builder|Relation|Product $query
      * @return Builder|Relation|Product
      */
-    public static function whereCanBeReservedFilter(
+    public static function whereNotInformational(
         Builder|Relation|Product $query,
     ): Builder|Relation|Product {
         return $query->where('price_type', '!=', Product::PRICE_TYPE_INFORMATIONAL);
@@ -346,6 +355,8 @@ class ProductQuery
      * @param int|array|Builder|null $organization_id
      * @param bool $checkReservationFlags
      * @param bool $validateLimits
+     * @param bool $allowExtraCash
+     * @param array $externalPriceTypes
      * @return Builder
      */
     public static function whereAvailableForVoucher(
@@ -354,20 +365,41 @@ class ProductQuery
         null|int|array|Builder $organization_id = null,
         bool $checkReservationFlags = true,
         bool $validateLimits = true,
+        bool $allowExtraCash = false,
+        array $externalPriceTypes = [],
     ): Builder {
-        $builder->where(function (Builder $builder) use ($voucher, $validateLimits, $organization_id) {
-            $builder->where(function (Builder|Product $builder) use ($voucher) {
+        $builder->where(function (Builder $builder) use (
+            $voucher,
+            $validateLimits,
+            $allowExtraCash,
+            $externalPriceTypes,
+        ) {
+            $builder->where(function (Builder|Product $builder) use ($voucher, $allowExtraCash) {
                 $builder->whereDoesntHave('fund_provider_products', function (Builder $builder) use ($voucher) {
                     $builder->whereRelation('fund_provider', 'fund_id', $voucher->fund_id);
                 });
 
-                $builder->where('price', '<=', $voucher->amount_available);
+                self::wherePriceWithinPaymentLimit(
+                    $builder,
+                    'products.price',
+                    $voucher->amount_available,
+                    $allowExtraCash,
+                );
             });
 
-            $builder->orWhereHas('fund_provider_products', function (
-                Builder|Product $builder,
-            ) use ($voucher, $validateLimits, $organization_id) {
-                FundProviderProductQuery::whereAvailableForVoucher($builder, $voucher, $organization_id, $validateLimits);
+            $builder->orWhereHas('fund_provider_products', static function (Builder $builder) use (
+                $voucher,
+                $validateLimits,
+                $allowExtraCash,
+                $externalPriceTypes,
+            ) {
+                FundProviderProductQuery::whereAvailableForVoucher(
+                    $builder,
+                    $voucher,
+                    $validateLimits,
+                    $allowExtraCash,
+                    $externalPriceTypes,
+                );
             });
         });
 
@@ -389,7 +421,7 @@ class ProductQuery
 
         if ($checkReservationFlags) {
             self::whereReservationEnabled($builder);
-            self::whereCanBeReservedFilter($builder);
+            self::whereNotInformational($builder);
 
             if (!$voucher->fund->fund_config->allow_reservations) {
                 $builder->whereIn('id', []);
@@ -424,23 +456,14 @@ class ProductQuery
     public static function stockAmountSubQuery(
         Builder|Relation|Product $query,
     ): Builder|Relation|Product {
-        $query->addSelect([
-            'reservations_count' => ProductReservation::query()
-                ->whereIn('state', [
-                    ProductReservation::STATE_WAITING,
-                    ProductReservation::STATE_PENDING,
-                ])
-                ->whereColumn('product_id', 'products.id')
-                ->selectRaw('COUNT(*)'),
-            'transactions_count' => VoucherTransaction::query()
-                ->whereColumn('product_id', 'products.id')
-                ->selectRaw('COUNT(*)'),
-        ]);
+        $query->withCount(['product_reservations_pending', 'voucher_transactions_sold']);
 
         return Product::query()
             ->withoutGlobalScope(SoftDeletingScope::class)
             ->fromSub($query, 'products')
-            ->selectRaw('*, IF(`unlimited_stock`, NULL, `total_amount` - (`reservations_count` + `transactions_count`)) as `stock_amount`');
+            ->select('products.*')
+            ->selectRaw('IF(unlimited_stock, NULL,
+                total_amount - (product_reservations_pending_count + voucher_transactions_sold_count)) AS stock_amount');
     }
 
     /**
@@ -464,5 +487,32 @@ class ProductQuery
         return $query->addSelect([
             'last_monitored_change_at' => $subQuery,
         ]);
+    }
+
+    /**
+     * @param Builder $query
+     * @param string $priceExpression
+     * @param string $balance
+     * @param bool $allowExtraCash
+     * @return void
+     */
+    public static function wherePriceWithinPaymentLimit(
+        Builder $query,
+        string $priceExpression,
+        string $balance,
+        bool $allowExtraCash,
+    ): void {
+        $query->where(function (Builder $query) use ($priceExpression, $balance, $allowExtraCash) {
+            $query->whereRaw("$priceExpression <= ?", [$balance]);
+
+            if ($allowExtraCash && bccomp($balance, '0.02', 2) >= 0) {
+                $extraCashLimit = currency_format(Config::get('forus.transactions.max_amount_extra_cash'));
+
+                $query->orWhereRaw("$priceExpression BETWEEN ? AND ?", [
+                    bcadd($balance, '0.02', 2),
+                    bcadd($balance, $extraCashLimit, 2),
+                ]);
+            }
+        });
     }
 }

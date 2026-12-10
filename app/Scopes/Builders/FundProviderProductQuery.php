@@ -2,10 +2,12 @@
 
 namespace App\Scopes\Builders;
 
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\FundProviderProduct;
 use App\Models\Voucher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Query\Expression;
 
 class FundProviderProductQuery
 {
@@ -22,45 +24,80 @@ class FundProviderProductQuery
     /**
      * @param Builder|Relation|FundProviderProduct $query
      * @param Voucher $voucher
-     * @param null|int|array|Builder $organizationId
      * @param bool $validateLimits
+     * @param bool $allowExtraCash
+     * @param array $externalPriceTypes
      * @return Builder|Relation|FundProviderProduct
      */
     public static function whereAvailableForVoucher(
         Builder|Relation|FundProviderProduct $query,
         Voucher $voucher,
-        null|int|array|Builder $organizationId = null,
         bool $validateLimits = true,
+        bool $allowExtraCash = false,
+        array $externalPriceTypes = [],
     ): Builder|Relation|FundProviderProduct {
-        $query->where(function (Builder $builder) use ($voucher, $organizationId, $validateLimits) {
-            $builder->whereHas('fund_provider', function (Builder $builder) use ($voucher, $organizationId) {
-                $builder->where('fund_id', $voucher->fund_id);
+        $query->where('fund_provider_products.id', self::latestApprovalIdForFund($voucher->fund_id))
+            ->where(function (Builder $builder) use ($voucher, $allowExtraCash, $externalPriceTypes) {
+                $builder->where(function (Builder $builder) use ($voucher, $allowExtraCash) {
+                    $builder->where('payment_source', ProductPaymentSource::Voucher);
 
-                if ($organizationId) {
-                    if (is_numeric($organizationId) || is_array($organizationId)) {
-                        $builder->whereIn('organization_id', (array) $organizationId);
-                    }
+                    $builder->where(function (Builder $builder) use ($voucher, $allowExtraCash) {
+                        $builder->where(function (Builder $builder) use ($voucher, $allowExtraCash) {
+                            $builder->where('payment_type', FundProviderProduct::PAYMENT_TYPE_BUDGET);
+                            $builder->whereHas('product', function (Builder $query) use ($voucher, $allowExtraCash) {
+                                ProductQuery::wherePriceWithinPaymentLimit(
+                                    $query,
+                                    'products.price',
+                                    $voucher->amount_available,
+                                    $allowExtraCash,
+                                );
+                            });
+                        });
 
-                    if ($organizationId instanceof Builder) {
-                        $builder->whereIn('organization_id', $organizationId);
-                    }
+                        $builder->orWhere(function (Builder $builder) use ($voucher, $allowExtraCash) {
+                            $builder->where('payment_type', FundProviderProduct::PAYMENT_TYPE_SUBSIDY);
+                            $builder->whereHas('product', function (Builder $query) use ($voucher, $allowExtraCash) {
+                                ProductQuery::wherePriceWithinPaymentLimit(
+                                    $query,
+                                    'GREATEST(0, products.price - COALESCE(fund_provider_products.amount, 0))',
+                                    $voucher->amount_available,
+                                    $allowExtraCash,
+                                );
+                            });
+                        });
+                    });
+                });
+
+                if ($externalPriceTypes && $voucher->hasMinimumBalanceForExternalPayment()) {
+                    $builder->orWhere(function (Builder $builder) use ($externalPriceTypes) {
+                        $builder->where('payment_source', ProductPaymentSource::External);
+
+                        $builder->whereHas('product', function (Builder $builder) use ($externalPriceTypes) {
+                            $builder->whereIn('price_type', $externalPriceTypes);
+                        });
+                    });
                 }
             });
 
-            $builder->where(function (Builder $builder) use ($voucher) {
-                $builder->where(function (Builder $builder) use ($voucher) {
-                    $builder->where('payment_type', FundProviderProduct::PAYMENT_TYPE_BUDGET);
-                    $builder->whereRelation('product', 'price', '<=', $voucher->amount_available);
-                });
-
-                $builder->orWhere(function (Builder $builder) use ($voucher) {
-                    $builder->where('payment_type', FundProviderProduct::PAYMENT_TYPE_SUBSIDY);
-                    $builder->where('price', '<=', $voucher->amount_available);
-                });
-            });
-        });
-
         return $validateLimits ? self::whereInLimitsFilter($query, $voucher) : $query;
+    }
+
+    /**
+     * @param int|Expression $fundId
+     * @return Builder
+     */
+    public static function latestApprovalIdForFund(int|Expression $fundId): Builder
+    {
+        return FundProviderProduct::query()
+            ->select('id')
+            ->whereColumn('fund_provider_products.product_id', 'products.id')
+            ->whereHas('fund_provider', function (Builder $query) use ($fundId) {
+                $query->where('fund_id', $fundId);
+                $query->whereColumn('fund_providers.organization_id', 'products.organization_id');
+            })
+            ->latest()
+            ->latest('id')
+            ->limit(1);
     }
 
     /**

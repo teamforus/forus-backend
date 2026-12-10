@@ -13,6 +13,7 @@ class VoucherTransactionsSponsorExport extends BaseVoucherTransactionsExport
         'id',
         'amount',
         'amount_extra_cash',
+        'amount_external',
         'date_transaction',
         'date_payment',
         'fund_name',

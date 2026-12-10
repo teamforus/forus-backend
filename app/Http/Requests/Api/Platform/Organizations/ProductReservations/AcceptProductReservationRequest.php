@@ -3,14 +3,12 @@
 namespace App\Http\Requests\Api\Platform\Organizations\ProductReservations;
 
 use App\Exceptions\AuthorizationJsonException;
-use App\Helpers\Locker;
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Organization;
 use App\Models\ProductReservation;
 use App\Rules\ProviderMessageRecipientEmailRule;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;
-use Psr\SimpleCache\InvalidArgumentException;
 
 /**
  * @property Organization $organization
@@ -29,7 +27,6 @@ class AcceptProductReservationRequest extends BaseFormRequest
      * Determine if the user is authorized to make this request.
      *
      * @throws AuthorizationJsonException
-     * @throws InvalidArgumentException
      * @return bool
      */
     public function authorize(): bool
@@ -38,12 +35,9 @@ class AcceptProductReservationRequest extends BaseFormRequest
 
         $this->throttleWithKey('to_many_attempts', $this, 'accept_reservation', $key, 403);
 
-        if (!Locker::make("accept_reservation.$key")->waitForUnlockAndLock()) {
-            abort(429, 'To many requests, please try again later.');
-        }
-
         return
             $this->isAuthenticated() &&
+            (!$this->product_reservation->usesExternalPayment() || $this->isDashboard()) &&
             Gate::allows('show', $this->organization) &&
             Gate::allows('acceptProvider', [$this->product_reservation, $this->organization]);
     }

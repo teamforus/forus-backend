@@ -154,7 +154,7 @@ class ProductPolicy
         }
 
         $builder = Product::query();
-        $builder = ProductQuery::whereCanBeReservedFilter($builder);
+        $builder = ProductQuery::whereNotInformational($builder);
         $builder = ProductQuery::approvedForFundsAndActiveFilter($builder, $voucher->fund_id);
 
         // check validity
@@ -188,7 +188,9 @@ class ProductPolicy
         Identity $identity,
         Organization $sponsor,
     ): bool {
-        return $sponsor->identityCan($identity, Permission::MANAGE_PROVIDERS);
+        return $sponsor->identityCan($identity, [
+            Permission::MANAGE_PROVIDERS, Permission::MANAGE_FUNDS, Permission::MANAGE_VOUCHERS,
+        ], false);
     }
 
     /**

@@ -157,6 +157,10 @@ return [
         'attribute-name' => [
             'rule-name' => 'custom-message',
         ],
+        'comment' => [
+            'string' => 'De opmerking moet tekst zijn.',
+            'max' => 'Uw opmerking mag maximaal :max tekens bevatten.',
+        ],
     ],
 
     'rules' => [
@@ -203,6 +207,8 @@ return [
         'product_voucher_used' => 'Het tegoed voor dit aanbod is al gebruikt!',
         'provider_not_applied' => 'U mag dit tegoed niet scannen! Uw organisatie is nog niet aangemeld bij het fonds van dit tegoed.',
         'provider_pending' => 'U mag dit tegoed niet scannen! Status voor aanmelding van het fonds van dit tegoed is wachtend.',
+        'provider_unsubscribed' => 'Uw organisatie heeft zich afgemeld voor dit fonds.',
+        'no_available_actions' => 'U kunt met dit tegoed niets afrekenen bij uw organisatie.',
         'provider_declined' => 'Dit tegoed kan niet gescand worden. Uw organisatie heeft niet de juiste rechten. Neem contact op met de partij die het tegoed uitgeeft of via support@forus.io.',
         'fund_not_active' => 'U mag dit tegoed nog niet scannen! Het fonds is niet actief.',
         'not_enough_funds' => 'Onvoldoende tegoed.',
@@ -219,6 +225,9 @@ return [
         'reservation_product_removed' => 'Het aanbod is verwijderd van deze reservering.',
     ],
     'product_reservation' => [
+        'external_payment_not_supported' => 'Deze app ondersteunt betalen buiten het platform nog niet.',
+        'external_payment_product_type' => 'Bij dit aanbod kunt u niet kiezen voor betaling buiten het platform als u reserveert.',
+        'external_payment_min_balance' => 'Het saldo van dit tegoed is te laag om rechtstreeks aan de aanbieder te betalen.',
         'product_not_found' => 'Aanbod niet gevonden.',
         'product_is_informational' => 'Aanbod niet gevonden.',
         'product_sold_out' => 'Niet genoeg voorraad voor het aanbod. Het aanbod kan verhoogd worden in de beheeromgeving.',

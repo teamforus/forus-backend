@@ -11,6 +11,12 @@ class ValidateProductReservationAddressRequest extends StoreProductReservationRe
      */
     public function rules(): array
     {
-        return $this->addressRules($this->getProduct());
+        return [
+            'product_id' => [
+                'sometimes',
+                ...$this->idRules('product_id'),
+            ],
+            ...$this->addressRules($this->getProduct()),
+        ];
     }
 }

@@ -401,6 +401,20 @@ class VoucherPolicy
     /**
      * @param Identity $identity
      * @param Voucher $voucher
+     * @return Response|bool
+     */
+    public function availableForProviderReservation(Identity $identity, Voucher $voucher): Response|bool
+    {
+        if (!$voucher->isBudgetType()) {
+            return Response::deny('Dit tegoed heeft geen budget.');
+        }
+
+        return $this->checkBaseVoucherProviderAvailability($voucher);
+    }
+
+    /**
+     * @param Identity $identity
+     * @param Voucher $voucher
      * @param int $product_id
      * @return Response|bool
      * @noinspection PhpUnused
@@ -466,13 +480,19 @@ class VoucherPolicy
     /**
      * @param Identity $identity
      * @param Voucher $voucher
+     * @param bool $dashboardReservation
      * @return bool|Response
      * @noinspection PhpUnused
      */
     public function viewRegularVoucherAvailableProductsAsProvider(
         Identity $identity,
-        Voucher $voucher
+        Voucher $voucher,
+        bool $dashboardReservation = false,
     ): Response|bool {
+        if ($dashboardReservation && !$voucher->isBudgetType()) {
+            return $this->deny('no_available_products');
+        }
+
         // Check basic voucher availability by state and relations
         if (($voucherAvailable = $this->checkBaseVoucherProviderAvailability($voucher)) !== true) {
             return $voucherAvailable;
@@ -483,7 +503,13 @@ class VoucherPolicy
             OrganizationQuery::whereHasPermissions($builder, $identity->address, Permission::SCAN_VOUCHERS);
         });
 
-        if (ProductQuery::whereAvailableForVoucher($products, $voucher, null, false)->doesntExist()) {
+        if (ProductQuery::whereAvailableForVoucher(
+            $products,
+            $voucher,
+            null,
+            false,
+            externalPriceTypes: $dashboardReservation ? Product::EXTERNAL_RESERVATION_PRICE_TYPES : [],
+        )->doesntExist()) {
             return $this->deny('no_available_products');
         }
 
@@ -516,6 +542,12 @@ class VoucherPolicy
         Voucher $voucher,
         int $product_id = null
     ): Response|bool {
+        if ($voucher->product_reservation?->usesExternalPayment()) {
+            return $this->deny([
+                'message' => trans('validation.product_reservation.external_payment_not_supported'),
+            ]);
+        }
+
         // Check basic voucher availability by state and relations
         if (($voucherAvailable = $this->checkBaseVoucherProviderAvailability($voucher)) !== true) {
             return $voucherAvailable;

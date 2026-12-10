@@ -33,6 +33,7 @@ class VoucherTransactionResource extends BaseJsonResource
     public function toArray(Request $request): array
     {
         $transaction = $this->resource;
+        $amount = $transaction->amount_voucher ?? $transaction->amount;
 
         return [
             ...$transaction->only([
@@ -41,8 +42,8 @@ class VoucherTransactionResource extends BaseJsonResource
             ]),
             'cancelable' => $transaction->isCancelable(),
             'transfer_in' => $transaction->daysBeforeTransaction(),
-            'amount' => currency_format($transaction->amount),
-            'amount_locale' => currency_format_locale($transaction->amount),
+            'amount' => currency_format($amount),
+            'amount_locale' => currency_format_locale($amount),
             'amount_extra_cash' => currency_format($transaction->amount_extra_cash),
             'amount_extra_cash_locale' => currency_format_locale($transaction->amount_extra_cash),
             'timestamp' => $transaction->created_at->timestamp,

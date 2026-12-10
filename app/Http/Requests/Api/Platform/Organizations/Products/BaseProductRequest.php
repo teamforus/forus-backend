@@ -3,11 +3,13 @@
 namespace App\Http\Requests\Api\Platform\Organizations\Products;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Enums\ProductDiscountDisplay;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Models\ReservationField;
 use App\Rules\EanCodeRule;
 use App\Rules\MediaUidRule;
+use App\Rules\ProductOriginalPriceRule;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Validation\Rule;
 
@@ -61,6 +63,19 @@ abstract class BaseProductRequest extends BaseFormRequest
             'description' => ['required', ...$this->markdownRules(5, 2500)],
             'alternative_text' => 'nullable|between:2,500',
             'price' => 'required_if:price_type,regular|numeric|min:.2',
+            'price_discounted' => [
+                'sometimes', 'required', 'boolean',
+                ...$priceType !== Product::PRICE_TYPE_REGULAR ? [Rule::in([false, 0, '0'])] : [],
+            ],
+            'price_original' => [
+                'nullable',
+                'numeric',
+                'decimal:0,2',
+                'min:0',
+                'max:99999999.99',
+                new ProductOriginalPriceRule($updatedProduct),
+            ],
+            'price_discount_display' => ['sometimes', 'required', Rule::enum(ProductDiscountDisplay::class)],
             'media_uids' => 'nullable|array|max:5',
             'media_uids.*' => ['nullable', new MediaUidRule('product_photo', $updatedProduct)],
             'price_type' => ['required', Rule::in($updatedProduct ? [$updatedProduct->price_type] : Product::PRICE_TYPES)],

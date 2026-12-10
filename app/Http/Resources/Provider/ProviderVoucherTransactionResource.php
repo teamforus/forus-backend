@@ -4,7 +4,7 @@ namespace App\Http\Resources\Provider;
 
 use App\Http\Resources\BaseJsonResource;
 use App\Http\Resources\ProductReservationResource;
-use App\Http\Resources\ProductResource;
+use App\Http\Resources\Small\ProductSmallResource;
 use App\Http\Resources\Tiny\FundTinyResource;
 use App\Http\Resources\Tiny\OrganizationTinyResource;
 use App\Http\Resources\VoucherTransactionNoteResource;
@@ -24,7 +24,7 @@ class ProviderVoucherTransactionResource extends BaseJsonResource
     public const array LOAD_NESTED = [
         'provider' => OrganizationTinyResource::class,
         'voucher.fund' => FundTinyResource::class,
-        'product' => ProductResource::class,
+        'product' => ProductSmallResource::class,
         'product_reservation' => ProductReservationResource::class,
         'notes_provider' => VoucherTransactionNoteResource::class,
     ];
@@ -48,12 +48,16 @@ class ProviderVoucherTransactionResource extends BaseJsonResource
             'amount_locale' => currency_format_locale($transaction->amount),
             'amount_extra_cash' => currency_format($transaction->amount_extra_cash),
             'amount_extra_cash_locale' => currency_format_locale($transaction->amount_extra_cash),
+            'amount_external' => $transaction->amount_external,
+            'amount_external_locale' => $transaction->amount_external === null
+                ? null
+                : currency_format_locale($transaction->amount_external),
             'timestamp' => $transaction->created_at->timestamp,
             'cancelable' => $transaction->isCancelable(),
             'transfer_in' => $transaction->daysBeforeTransaction(),
             'fund' => new FundTinyResource($transaction->voucher->fund),
             'notes' => VoucherTransactionNoteResource::collection($transaction->notes_provider),
-            'product' => new ProductResource($transaction->product),
+            'product' => new ProductSmallResource($transaction->product),
             'reservation' => new ProductReservationResource($transaction->product_reservation),
             'organization' => new OrganizationTinyResource($transaction->provider),
         ], $this->timestamps($transaction, 'created_at', 'updated_at'));

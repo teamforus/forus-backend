@@ -472,9 +472,10 @@ class FundProvider extends Model
             $productData['limit_per_identity_unlimited'] = 1;
         }
 
-        return [
+        $data = [
             ...Arr::only($productData, [
-                'id', 'expire_at', 'payment_type', 'limit_total_unlimited', 'limit_per_identity_unlimited',
+                'id', 'expire_at', 'payment_type', 'payment_source',
+                'limit_total_unlimited', 'limit_per_identity_unlimited',
             ]),
             'amount' => !isset($productData['amount']) ? null : currency_format($productData['amount']),
             'limit_total' => is_numeric($productData['limit_total'] ?? null) ? intval($productData['limit_total']) : null,
@@ -484,6 +485,17 @@ class FundProvider extends Model
             'allow_scanning' => !isset($productData['allow_scanning']) || $productData['allow_scanning'],
             'price' => Product::findOrFail($productData['id'])->price,
         ];
+
+        foreach ([
+            'expire_at', 'allow_scanning', 'limit_total', 'limit_total_unlimited',
+            'limit_per_identity', 'limit_per_identity_unlimited',
+        ] as $key) {
+            if (!array_key_exists($key, $productData)) {
+                unset($data[$key]);
+            }
+        }
+
+        return $data;
     }
 
     /**
@@ -516,25 +528,31 @@ class FundProvider extends Model
     {
         $fundProviderProduct = $this->findFundProviderProductByIdOrCreate($data, true);
 
+        if ($fundProviderProduct->wasRecentlyCreated) {
+            $fundProviderProduct->refresh();
+        }
+
+        $data = [
+            ...$fundProviderProduct->only([
+                'payment_type', 'allow_scanning', 'limit_total', 'limit_total_unlimited',
+                'limit_per_identity', 'limit_per_identity_unlimited',
+            ]),
+            'payment_source' => $fundProviderProduct->payment_source->value,
+            'expire_at' => $fundProviderProduct->expire_at?->format('Y-m-d'),
+            ...$data,
+        ];
+
         if ($fundProviderProduct->trashed()) {
             $fundProviderProduct->restore();
         }
-
-        $hasConfigs =
-            !is_null(Arr::get($data, 'price')) ||
-            !is_null(Arr::get($data, 'amount')) ||
-            !is_null(Arr::get($data, 'expire_at')) ||
-            !is_null(Arr::get($data, 'limit_total')) ||
-            !is_null(Arr::get($data, 'allow_scanning')) ||
-            !is_null(Arr::get($data, 'limit_total_unlimited')) ||
-            !is_null(Arr::get($data, 'limit_per_identity')) ||
-            !is_null(Arr::get($data, 'limit_per_identity_unlimited'));
 
         $hasChanged =
             (Arr::get($data, 'price') != $fundProviderProduct->price) ||
             (Arr::get($data, 'amount') != $fundProviderProduct->amount) ||
             (Arr::get($data, 'expire_at') !== $fundProviderProduct->expire_at?->format('Y-m-d')) ||
             (Arr::get($data, 'limit_total') != $fundProviderProduct->limit_total) ||
+            (Arr::get($data, 'payment_type') !== $fundProviderProduct->payment_type) ||
+            (Arr::get($data, 'payment_source') !== $fundProviderProduct->payment_source->value) ||
             (Arr::get($data, 'allow_scanning') != $fundProviderProduct->allow_scanning) ||
             (((bool) Arr::get($data, 'limit_total_unlimited')) != $fundProviderProduct->limit_total_unlimited) ||
             (Arr::get($data, 'limit_per_identity') != $fundProviderProduct->limit_per_identity) ||
@@ -545,6 +563,6 @@ class FundProvider extends Model
             $fundProviderProduct = $this->findFundProviderProductByIdOrCreate($data);
         }
 
-        return tap($fundProviderProduct)->update(array_merge($hasConfigs ? $data : []));
+        return tap($fundProviderProduct)->update($data);
     }
 }

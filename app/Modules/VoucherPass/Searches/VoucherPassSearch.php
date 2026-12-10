@@ -55,6 +55,20 @@ class VoucherPassSearch extends BaseSearch
             $builder->where('print_requested', $this->getFilter('print_requested'));
         }
 
-        return $builder->latest('id');
+        return $this->order($builder);
+    }
+
+    /**
+     * @param Builder|Relation|VoucherPass $builder
+     * @return Builder|Relation|VoucherPass
+     */
+    protected function order(Builder|Relation|VoucherPass $builder): Builder|Relation|VoucherPass
+    {
+        $orderBy = $this->getFilter('order_by') ?? 'id';
+        $orderDir = $this->getFilter('order_dir') ?? 'desc';
+
+        $builder->orderBy($orderBy, $orderDir);
+
+        return $orderBy === 'id' ? $builder : $builder->latest('id');
     }
 }

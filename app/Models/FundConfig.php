@@ -38,6 +38,7 @@ use League\CommonMark\Exception\CommonMarkException;
  * @property bool $show_qr_limits
  * @property bool $show_qr_code
  * @property bool $show_requester_limits
+ * @property bool $show_payment_source
  * @property bool $allow_physical_cards
  * @property bool $allow_fund_requests
  * @property bool $allow_fund_request_prefill
@@ -325,6 +326,7 @@ class FundConfig extends Model
         'show_qr_limits' => 'boolean',
         'show_qr_code' => 'boolean',
         'show_requester_limits' => 'boolean',
+        'show_payment_source' => 'boolean',
         'backoffice_check_partner' => 'boolean',
         'record_validity_start_date' => 'date',
         'employee_can_see_product_vouchers' => 'boolean',

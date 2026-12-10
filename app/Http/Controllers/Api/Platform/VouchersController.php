@@ -8,10 +8,11 @@ use App\Http\Requests\Api\Platform\Vouchers\IndexVouchersRequest;
 use App\Http\Requests\Api\Platform\Vouchers\ShareProductVoucherRequest;
 use App\Http\Resources\VoucherCollectionResource;
 use App\Http\Resources\VoucherResource;
-use App\Models\FundConfig;
 use App\Models\Voucher;
+use App\Scopes\Builders\FundQuery;
 use App\Searches\VouchersSearch;
 use Exception;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Throwable;
@@ -31,17 +32,15 @@ class VouchersController extends Controller
             ->where('identity_id', $request->auth_id())
             ->whereDoesntHave('product_reservation');
 
-        $search = new VouchersSearch($request->only([
+        if ($request->isMeApp()) {
+            $query->whereHas('fund', static fn (Builder $fund) => FundQuery::whereUsesInternalVouchers($fund));
+        }
+
+        $search = new VouchersSearch($request->safe()->only([
             'type', 'state', 'archived', 'allow_reimbursements',
-            'implementation_id', 'implementation_key', 'product_id',
+            'implementation_id', 'implementation_key', 'product_id', 'fund_ids',
             'order_by', 'order_dir',
         ]), $query);
-
-        if ($request->isMeApp()) {
-            $query->whereRelation('fund.fund_config', [
-                'vouchers_type' => FundConfig::VOUCHERS_TYPE_INTERNAL,
-            ]);
-        }
 
         // todo: remove fallback pagination 1000, when apps are ready
         return VoucherCollectionResource::queryCollection(

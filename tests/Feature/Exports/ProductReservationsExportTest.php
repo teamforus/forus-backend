@@ -3,12 +3,14 @@
 namespace Tests\Feature\Exports;
 
 use App\Exports\ProductReservationsExport;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\ProductReservation;
 use App\Models\ProductReservationFieldValue;
 use App\Models\ReservationField;
 use App\Services\FileService\Models\File;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 use Tests\Traits\BaseExport;
@@ -96,7 +98,15 @@ class ProductReservationsExportTest extends TestCase
         );
 
         $fields = $this->getExportFields($reservation);
+
+        $this->assertContains(ProductReservationsExport::trans('payment_source'), $fields);
+        $this->assertContains(ProductReservationsExport::trans('amount_external'), $fields);
         $this->assertExportedData($response, $reservation, $fields);
+
+        $reservation->update([
+            'payment_source' => ProductPaymentSource::External,
+            'amount_external' => '12.50',
+        ]);
 
         // Assert with passed all fields
         $url = sprintf($this->apiExportUrl, $provider->id) . '?' . http_build_query([
@@ -479,9 +489,9 @@ class ProductReservationsExportTest extends TestCase
 
     /**
      * @param ProductReservation $reservation
-     * @return array
+     * @return Collection|array
      */
-    protected function getExportFields(ProductReservation $reservation): array
+    protected function getExportFields(ProductReservation $reservation): Collection|array
     {
         $fields = Arr::pluck(ProductReservationsExport::getExportFields($reservation->product->organization), 'name');
 
@@ -516,5 +526,16 @@ class ProductReservationsExportTest extends TestCase
 
         $this->assertExportHeaders($rows, $fields);
         $this->assertExportCell($rows, $reservation->code, 0);
+
+        foreach ([
+            'payment_source' => $reservation->payment_source->value,
+            'amount_external' => (float) $reservation->amount_external,
+        ] as $key => $value) {
+            $column = array_search(ProductReservationsExport::trans($key), $fields, true);
+
+            if ($column !== false) {
+                $this->assertExportCell($rows, $value, $column);
+            }
+        }
     }
 }

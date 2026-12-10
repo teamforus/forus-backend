@@ -2324,7 +2324,7 @@ class ProductFundLimitsTest extends TestCase
             $fund = Arr::first(Arr::where($productFunds, fn ($item) => $assert['fund_id'] === $item['id']));
 
             $this->assertNotNull($fund, 'Fund not found');
-            $this->assertSame($assert['limit_available'], $fund['limit_available'], 'Limits not equals');
+            $this->assertSame($assert['limit_available'], $fund['limit'], 'Unexpected product fund limit.');
 
             $vouchers = array_filter($this->vouchers, fn (Voucher $item, int $index) => (
                 $assert['fund_id'] === $item->fund_id &&
@@ -2416,7 +2416,7 @@ class ProductFundLimitsTest extends TestCase
         $proxy = $this->makeIdentityProxy($providerOrganization->identity);
         $headers = $this->makeApiHeaders($proxy);
 
-        $voucherToken = $voucher->token_without_confirmation->address;
+        $voucherToken = $voucher->address;
         $url = "/api/v1/platform/provider/vouchers/$voucherToken/products?organization_id=$providerOrganization->id";
 
         return $this->getJson($url, $headers);
@@ -2436,7 +2436,7 @@ class ProductFundLimitsTest extends TestCase
         $proxy = $this->makeIdentityProxy($provider->identity);
         $headers = $this->makeApiHeaders($proxy);
 
-        $voucherToken = $voucher->token_without_confirmation->address;
+        $voucherToken = $voucher->address;
         $response = $this->getJson("/api/v1/platform/provider/vouchers/$voucherToken", $headers);
         $response->assertSuccessful();
 
