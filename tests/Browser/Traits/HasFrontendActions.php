@@ -400,8 +400,11 @@ trait HasFrontendActions
     ): void {
         $browser->within($selector, function (Browser $browser) use ($count, $operator, $selector, $rowSelector) {
             if ($count === 0 && $operator === '=') {
-                $browser->waitUntilMissing('@paginatorTotal');
-                $browser->waitUntilMissing($rowSelector);
+                $browser->waitUsing(null, 100, function () use ($browser, $rowSelector) {
+                    return count($browser->elements('.card-loading')) === 0
+                        && count($browser->elements('@paginatorTotal')) === 0
+                        && count($browser->elements($rowSelector)) === 0;
+                }, "Timed out waiting for loaded table without rows (selector \"$selector\").");
             } else {
                 $this->waitForNumber(
                     $browser,

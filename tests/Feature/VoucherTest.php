@@ -373,7 +373,7 @@ class VoucherTest extends TestCase
      */
     protected function makeVoucherForFundFormulaProduct(Fund $fund, Identity $identity): void
     {
-        $startDate = now();
+        $startDate = Carbon::now();
         $headers = $this->makeApiHeaders($this->makeIdentityProxy($fund->organization->identity));
 
         $amount = random_int(1, $fund->getMaxAmountPerVoucher());
@@ -435,7 +435,7 @@ class VoucherTest extends TestCase
     protected function storeVoucher(Fund $fund, array $assert, array $products): void
     {
         $assert['vouchers_count'] = 1;
-        $startDate = now();
+        $startDate = Carbon::now();
         $headers = $this->makeApiHeaders($this->makeIdentityProxy($fund->organization->identity));
 
         $data = [
@@ -516,7 +516,7 @@ class VoucherTest extends TestCase
         $voucher->refresh();
 
         if (!$voucher->identity) {
-            $startDate = now();
+            $startDate = Carbon::now();
             $params = [];
             $identity = null;
             $assign_by = $assert['sponsor_assign_by'] ?? 'bsn';
@@ -766,17 +766,28 @@ class VoucherTest extends TestCase
      */
     protected function assertAbilityCreateTopUp(Voucher $voucher): void
     {
-        $voucher->fund->fund_config()->update(['allow_voucher_top_ups' => false]);
-        $this->makeTopUp($voucher, false);
+        $fundConfig = $voucher->fund->fund_config;
+        $totalAmountLimit = $fundConfig->limit_voucher_total_amount;
 
-        $voucher->fund->fund_config()->update(['allow_voucher_top_ups' => true]);
-        $this->makeTopUp($voucher);
+        $fundConfig->forceFill([
+            'limit_voucher_total_amount' => max($totalAmountLimit, $voucher->amount_total + 100),
+        ])->save();
 
-        $voucher->fund->fund_config()->update(['vouchers_type' => FundConfig::VOUCHERS_TYPE_EXTERNAL]);
-        $this->makeTopUp($voucher);
+        try {
+            $voucher->fund->fund_config()->update(['allow_voucher_top_ups' => false]);
+            $this->makeTopUp($voucher, false);
 
-        $voucher->fund->fund_config()->update(['vouchers_type' => FundConfig::VOUCHERS_TYPE_INTERNAL]);
-        $this->makeTopUp($voucher);
+            $voucher->fund->fund_config()->update(['allow_voucher_top_ups' => true]);
+            $this->makeTopUp($voucher);
+
+            $voucher->fund->fund_config()->update(['vouchers_type' => FundConfig::VOUCHERS_TYPE_EXTERNAL]);
+            $this->makeTopUp($voucher);
+
+            $voucher->fund->fund_config()->update(['vouchers_type' => FundConfig::VOUCHERS_TYPE_INTERNAL]);
+            $this->makeTopUp($voucher);
+        } finally {
+            $fundConfig->forceFill(['limit_voucher_total_amount' => $totalAmountLimit])->save();
+        }
     }
 
     /**
@@ -1032,7 +1043,7 @@ class VoucherTest extends TestCase
         $voucher->refresh();
 
         if ($voucher->identity->email && $voucher->isProductType()) {
-            $startDate = now();
+            $startDate = Carbon::now();
             $headers = $this->makeApiHeaders($this->makeIdentityProxy($voucher->identity));
             $url = $this->getIdentityApiUrl($voucher, '/share');
 
@@ -1059,7 +1070,7 @@ class VoucherTest extends TestCase
         $voucher->refresh();
 
         if ($voucher->identity->email) {
-            $startDate = now();
+            $startDate = Carbon::now();
             $headers = $this->makeApiHeaders($this->makeIdentityProxy($voucher->identity));
             $url = $this->getIdentityApiUrl($voucher, '/send-email');
 

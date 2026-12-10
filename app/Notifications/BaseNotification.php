@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Mail\ImplementationMail;
 use App\Models\Identity;
 use App\Models\Implementation;
+use App\Models\Notification as NotificationModel;
 use App\Models\SystemNotification;
 use App\Services\EventLogService\Models\EventLog;
 use App\Services\Forus\Notification\NotificationService;
@@ -16,6 +17,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 abstract class BaseNotification extends Notification implements ShouldQueue
@@ -286,6 +288,16 @@ abstract class BaseNotification extends Notification implements ShouldQueue
     }
 
     /**
+     * @param NotificationModel $notification
+     * @param EventLog $event
+     * @return array{name: string, params: array, query: array}|null
+     */
+    public static function getDashboardRoute(NotificationModel $notification, EventLog $event): ?array
+    {
+        return null;
+    }
+
+    /**
      * @return array
      */
     public function getChannels(): array
@@ -412,9 +424,60 @@ abstract class BaseNotification extends Notification implements ShouldQueue
      * Generate and send notifications for EventLog instance.
      *
      * @param EventLog $event
-     * @return bool
+     * @return bool Whether dispatch succeeded or was deferred until commit.
      */
     public static function send(EventLog $event): bool
+    {
+        if (DB::transactionLevel() > 0) {
+            DB::afterCommit(fn () => static::dispatchNotification($event));
+
+            return true;
+        }
+
+        return static::dispatchNotification($event);
+    }
+
+    /**
+     * Get additional data to store in notification.
+     *
+     * @param Model $loggable
+     * @throws Exception
+     * @return array
+     */
+    abstract public static function getMeta(mixed $loggable): array;
+
+    /**
+     * Get identities which are eligible for the notification.
+     *
+     * @param Model $loggable
+     * @param EventLog $eventLog
+     * @throws Exception
+     * @return Collection
+     */
+    abstract public static function eligibleIdentities(mixed $loggable, EventLog $eventLog): Collection;
+
+    /**
+     * @param string $name
+     * @param array $params
+     * @param array $query
+     * @return array{name: string, params: array, query: array}|null
+     */
+    protected static function makeDashboardRoute(string $name, array $params, array $query = []): ?array
+    {
+        foreach (array_merge($params, $query) as $value) {
+            if (empty($value)) {
+                return null;
+            }
+        }
+
+        return compact('name', 'params', 'query');
+    }
+
+    /**
+     * @param EventLog $event
+     * @return bool
+     */
+    private static function dispatchNotification(EventLog $event): bool
     {
         try {
             $implementation = Implementation::byKey($event->data['implementation_key']);
@@ -437,23 +500,4 @@ abstract class BaseNotification extends Notification implements ShouldQueue
 
         return true;
     }
-
-    /**
-     * Get additional data to store in notification.
-     *
-     * @param Model $loggable
-     * @throws Exception
-     * @return array
-     */
-    abstract public static function getMeta(mixed $loggable): array;
-
-    /**
-     * Get identities which are eligible for the notification.
-     *
-     * @param Model $loggable
-     * @param EventLog $eventLog
-     * @throws Exception
-     * @return Collection
-     */
-    abstract public static function eligibleIdentities(mixed $loggable, EventLog $eventLog): Collection;
 }

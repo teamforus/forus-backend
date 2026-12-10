@@ -4,15 +4,16 @@ namespace App\Models;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Traits\HasNotes;
-use App\Scopes\Builders\IdentityQuery;
 use App\Services\Forus\Auth2FAService\Auth2FAService;
 use App\Services\Forus\Auth2FAService\Data\Auth2FASecret;
 use App\Services\Forus\Auth2FAService\Models\Auth2FAProvider;
 use App\Services\Forus\Notification\Models\NotificationToken;
 use App\Services\Forus\Session\Models\Session;
+use App\Services\IdentityBsnService\IdentityBsnService;
 use App\Services\IdentityProviderService\Models\IdentityProviderMembership;
 use App\Services\IdentityProviderService\Queries\IdentityProviderMembershipQuery;
 use App\Services\IdentityProviderService\Services\IdentityProviderSessionService;
+use Closure;
 use Exception;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,6 +30,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Exceptions\IncompatibleWithGoogleAuthenticatorException;
 use PragmaRX\Google2FA\Exceptions\InvalidCharactersException;
@@ -155,6 +157,8 @@ class Identity extends Model implements Authenticatable
         // 1 month
         'confirmation_code' => 60 * 60 * 24 * 30,
     ];
+
+    private const int PIN_ALLOCATION_ATTEMPTS = 32;
 
     /**
      * The attributes that are mass assignable.
@@ -434,6 +438,19 @@ class Identity extends Model implements Authenticatable
     }
 
     /**
+     * @template T
+     * @param Closure(Identity): T $callback
+     * @throws Throwable
+     * @return T
+     */
+    public function transactionWithFundAwardLock(Closure $callback): mixed
+    {
+        return DB::transaction(function () use ($callback) {
+            return $callback(static::query()->lockForUpdate()->findOrFail($this->id));
+        });
+    }
+
+    /**
      * Get the entity's notifications.
      *
      * @return \Illuminate\Database\Eloquent\Relations\MorphMany
@@ -562,7 +579,7 @@ class Identity extends Model implements Authenticatable
             return null;
         }
 
-        return IdentityQuery::whereBsn(Identity::query(), $bsn)->first();
+        return resolve(IdentityBsnService::class)->findIdentityByBsn($bsn);
     }
 
     /**
@@ -634,6 +651,7 @@ class Identity extends Model implements Authenticatable
      * @param string|null $type
      * @param int|null $organizationId
      * @param int|null $employeeId
+     * @throws Throwable
      * @return Identity
      */
     public static function build(
@@ -684,20 +702,30 @@ class Identity extends Model implements Authenticatable
 
     /**
      * @param array|string[] $records
+     * @throws Throwable
      * @return Collection|Record[]
      */
     public function addRecords(array $records = []): Collection|array
     {
+        $bsnRecord = isset($records['bsn']) ? $this->setBsnRecord($records['bsn']) : null;
+        unset($records['bsn']);
+
         $recordTypes = RecordType::pluck('id', 'key')->toArray();
 
-        return $this->records()->createMany(array_map(fn ($key) => [
+        $created = $this->records()->createMany(array_map(fn ($key) => [
             'record_type_id' => $recordTypes[$key],
             'value' => $records[$key],
         ], array_keys($records)));
+
+        if ($bsnRecord) {
+            $created->push($bsnRecord);
+        }
+
+        return $created;
     }
 
     /**
-     * Add new record category to identity.
+     * Add a new record category to identity.
      * @param string $name
      * @param int $order
      * @return RecordCategory|Model
@@ -763,6 +791,10 @@ class Identity extends Model implements Authenticatable
         ?Identity $identity = null,
         string $state = 'pending',
     ): IdentityProxy {
+        if ($type === 'pin_code') {
+            return static::createPinProxy($identity, $state);
+        }
+
         try {
             $exchangeToken = static::uniqExchangeToken($type);
         } catch (Throwable $e) {
@@ -924,26 +956,12 @@ class Identity extends Model implements Authenticatable
 
     /**
      * @param string $bsnValue
+     * @throws Throwable
      * @return Record|Model
      */
     public function setBsnRecord(string $bsnValue): Record|Model
     {
-        $recordType = RecordType::findByKey('bsn');
-
-        if ($this->bsn && $this->bsn !== $bsnValue) {
-            abort(403, 'record.exceptions.bsn_record_cant_be_changed');
-        }
-
-        $record = $this->records()->create([
-            'order' => 0,
-            'value' => $bsnValue,
-            'record_type_id' => $recordType->id,
-            'record_category_id' => null,
-        ]);
-
-        $this->load('record_bsn');
-
-        return $record;
+        return resolve(IdentityBsnService::class)->assignBsn($this, $bsnValue);
     }
 
     /**
@@ -1185,14 +1203,76 @@ class Identity extends Model implements Authenticatable
         do {
             $token = match ($type) {
                 'qr_code' => static::makeToken(64),
-                'pin_code' => (string) random_int(111111, 999999),
                 'email_code' => static::makeToken(128),
                 'short_token', 'confirmation_code' => static::makeToken(200),
                 default => throw new Exception(trans('identity-proxy.unknown_token_type')),
             };
-        } while (IdentityProxy::whereAccessToken($token)->exists());
+        } while (IdentityProxy::where('exchange_token', $token)->where('type', $type)->exists());
 
         return $token;
+    }
+
+    /**
+     * @param Identity|null $identity
+     * @param string $state
+     * @throws Throwable
+     * @return IdentityProxy
+     */
+    private static function createPinProxy(?Identity $identity, string $state): IdentityProxy
+    {
+        return DB::transaction(function () use ($identity, $state) {
+            DB::table('identity_pin_locks')->where('id', 1)->lockForUpdate()->firstOrFail();
+
+            for ($attempt = 0; $attempt < self::PIN_ALLOCATION_ATTEMPTS; $attempt++) {
+                $pin = token_generator()->generatePin();
+
+                if (static::unexpiredPinProxies($pin, withTrashed: true)->first()) {
+                    continue;
+                }
+
+                return static::createProxy($pin, 'pin_code', static::EXPIRATION_TIMES['pin_code'], $identity, $state);
+            }
+
+            abort(503);
+        }, 3);
+    }
+
+    /**
+     * @param string $pin
+     * @param bool $withTrashed
+     * @return LazyCollection<int, IdentityProxy>
+     */
+    private static function unexpiredPinProxies(string $pin, bool $withTrashed = false): LazyCollection
+    {
+        return IdentityProxy::where('type', 'pin_code')
+            ->where('exchange_token', $pin)
+            ->withTrashed($withTrashed)
+            ->lockForUpdate()
+            ->cursor()
+            ->reject(fn (IdentityProxy $proxy) => $proxy->exchange_time_expired);
+    }
+
+    /**
+     * @param string $exchangeToken
+     * @param string $type
+     * @return IdentityProxy|null
+     */
+    private static function lockProxyForExchange(string $exchangeToken, string $type): ?IdentityProxy
+    {
+        if ($type !== 'pin_code') {
+            $proxy = IdentityProxy::findByExchangeToken($exchangeToken, $type);
+
+            return $proxy ? IdentityProxy::lockForUpdate()->find($proxy->id) : null;
+        }
+
+        /** @var SupportCollection<int, IdentityProxy> $matches */
+        $matches = static::unexpiredPinProxies($exchangeToken)->take(2)->collect();
+
+        if ($matches->isEmpty() && IdentityProxy::findByExchangeToken($exchangeToken, $type)) {
+            abort(403, trans('identity-proxy.code.expired'));
+        }
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     /**
@@ -1240,8 +1320,7 @@ class Identity extends Model implements Authenticatable
         ?IdentityProxy $sourceProxy = null,
     ): IdentityProxy {
         return DB::transaction(function () use ($type, $exchangeToken, $identity, $ip, $inherit2FA, $sourceProxy) {
-            $proxy = IdentityProxy::findByExchangeToken($exchangeToken, $type);
-            $proxy = $proxy ? IdentityProxy::lockForUpdate()->find($proxy->id) : null;
+            $proxy = static::lockProxyForExchange($exchangeToken, $type);
 
             if (empty($proxy)) {
                 abort(404, trans('identity-proxy.code.not-found'));

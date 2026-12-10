@@ -151,6 +151,28 @@ class VouchersSearchTest extends SearchTestCase
     /**
      * @return void
      */
+    public function testFiltersByQueryId(): void
+    {
+        $organization = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($organization);
+
+        $voucher1 = $this->makeTestVoucher($fund, $this->makeIdentity());
+        $voucher2 = $this->makeTestVoucher($fund, $this->makeIdentity());
+
+        // make sure the voucher numbers don't contain the ids, so the vouchers can only match by id
+        foreach ([$voucher1, $voucher2] as $voucher) {
+            while (Str::contains($voucher->number, [(string) $voucher1->id, (string) $voucher2->id])) {
+                $voucher->update(['number' => Voucher::makeUniqueNumber()]);
+            }
+        }
+
+        $this->assertSearchIds(['q' => $voucher1->id], [$voucher1->id], $organization);
+        $this->assertSearchIds(['q' => $voucher2->id], [$voucher2->id], $organization);
+    }
+
+    /**
+     * @return void
+     */
     public function testFiltersByIdentity()
     {
         $email1 = $this->makeUniqueEmail();
@@ -190,6 +212,32 @@ class VouchersSearchTest extends SearchTestCase
         // assert search by identity_id
         $this->assertSearchIds(['identity_id' => $identity1->id], [$voucher1->id], $organization);
         $this->assertSearchIds(['identity_id' => $identity2->id], [$voucher2->id], $organization);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testBsnFilterMatchesCanonicalIdentityAndUnassignedRelation(): void
+    {
+        $organization = $this->makeTestOrganization($this->makeIdentity(), ['bsn_enabled' => true]);
+        $foreignOrganization = $this->makeTestOrganization($this->makeIdentity(), ['bsn_enabled' => true]);
+        $fund = $this->makeTestFund($organization);
+        $foreignFund = $this->makeTestFund($foreignOrganization);
+        $bsn = $this->makeUniqueBsn(leadingZero: true);
+        $identity = $this->makeIdentity($this->makeUniqueEmail(), $bsn);
+        $assigned = $this->makeTestVoucher($fund, $identity);
+        $unassigned = $this->makeTestVoucher($fund);
+        $unrelated = $this->makeTestVoucher($fund);
+        $foreign = $this->makeTestVoucher($foreignFund);
+
+        $unassigned->setBsnRelation($bsn, VoucherRelation::REPORT_TYPE_USER);
+        $unrelated->setBsnRelation($this->makeUniqueBsn(), VoucherRelation::REPORT_TYPE_USER);
+        $foreign->setBsnRelation($bsn, VoucherRelation::REPORT_TYPE_USER);
+        $this->makeTestVoucher($foreignFund, $identity);
+
+        $this->assertSearchIds(['bsn' => $bsn], [$assigned->id, $unassigned->id], $organization);
+        $this->assertSearchIds(['bsn' => substr($bsn, 1)], [$assigned->id, $unassigned->id], $organization);
     }
 
     /**

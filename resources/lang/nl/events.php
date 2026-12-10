@@ -1,6 +1,21 @@
 <?php
 
 return [
+    'dcp_order' => [
+        'dashboard' => [
+            'created' => 'Printopdracht aangemaakt.',
+            'updated' => 'Afdrukgegevens van het concept bijgewerkt.',
+            'sending' => 'Verzending van printopdracht naar DCP gestart.',
+            'accepted' => 'Printopdracht geaccepteerd door DCP.',
+            'rejected' => 'Printopdracht geweigerd door DCP.',
+            'unknown' => 'Uitkomst van verzending van printopdracht naar DCP onbekend.',
+            'blocked' => 'Printopdracht geblokkeerd vóór verzending naar DCP.',
+            'status_changed' => 'DCP-status van printopdracht bijgewerkt.',
+        ],
+    ],
+    'dcp_order_bulk' => [
+        'dashboard' => ['approved' => 'Printbulk goedgekeurd.'],
+    ],
     'bank_connection' => [
         'webshop' => [],
         'dashboard' => [
