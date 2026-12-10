@@ -690,6 +690,41 @@ class ProductReservation extends Model
     }
 
     /**
+     * @return Product
+     */
+    public function requesterPriceSnapshot(): Product
+    {
+        $price = $this->price;
+
+        if ($this->usesExternalPayment() || $this->fund_provider_product_with_trashed?->isPaymentTypeSubsidy()) {
+            $price = $this->amount_voucher ?? ($this->amount ?: $this->price);
+        }
+
+        return new Product([
+            ...$this->only([
+                'price_type', 'price_discount',
+            ]),
+            'price' => $price,
+        ]);
+    }
+
+    /**
+     * @return string|null
+     */
+    public function externalPriceLocale(): ?string
+    {
+        if (!$this->usesExternalPayment() || $this->price_type === Product::PRICE_TYPE_FREE) {
+            return null;
+        }
+
+        if (in_array($this->price_type, Product::PRICE_DISCOUNT_TYPES, true) && $this->accepted_at === null) {
+            return null;
+        }
+
+        return currency_format_locale($this->amount_external);
+    }
+
+    /**
      * @return bool
      */
     public function requiresCheckoutPrice(): bool

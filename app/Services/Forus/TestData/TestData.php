@@ -1462,6 +1462,10 @@ class TestData
      */
     public function makeVoucherPasses(array $sponsors, Identity $baseIdentity): void
     {
+        $sponsors = array_filter($sponsors, function (Organization $sponsor) {
+            return $this->config("organizations.$sponsor->name.allocate_voucher_passes", false) === true;
+        });
+
         $types = VoucherPassType::query()
             ->whereIntegerInRaw('organization_id', Arr::pluck($sponsors, 'id'))
             ->with('funds')

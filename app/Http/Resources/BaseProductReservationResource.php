@@ -24,18 +24,7 @@ class BaseProductReservationResource extends BaseJsonResource
      */
     protected function getProductPrice(ProductReservation $reservation): array
     {
-        $productSnapshot = new Product([
-            ...$reservation->only([
-                'price_type', 'price_discount',
-            ]),
-            ...($reservation->usesExternalPayment() || $reservation->fund_provider_product_with_trashed?->isPaymentTypeSubsidy()) ? [
-                'price' => is_null($reservation->amount_voucher)
-                    ? ($reservation->amount ?: $reservation->price)
-                    : $reservation->amount_voucher,
-            ] : [
-                'price' => $reservation->price,
-            ],
-        ]);
+        $productSnapshot = $reservation->requesterPriceSnapshot();
 
         $productSnapshotProvider = new Product($reservation->only([
             'price_type', 'price_discount', 'price',

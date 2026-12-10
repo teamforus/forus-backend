@@ -27,6 +27,7 @@ use Random\RandomException;
  * @property string $code
  * @property string $print_label
  * @property string $state
+ * @property bool $deactivated_by_owner
  * @property-read string $state_locale
  * @property bool $print_requested
  * @property int|null $employee_id
@@ -57,6 +58,7 @@ class VoucherPass extends Model implements DCPOrderable
     ];
 
     protected $casts = [
+        'deactivated_by_owner' => 'boolean',
         'print_requested' => 'boolean',
     ];
 
@@ -122,6 +124,26 @@ class VoucherPass extends Model implements DCPOrderable
     }
 
     /**
+     * @return list<int>
+     */
+    public function effectiveFundIds(): array
+    {
+        $funds = $this->explicit_funds;
+
+        if ($funds->isEmpty() && $this->type?->organization_id === $this->organization_id) {
+            $funds = $this->type->funds;
+        }
+
+        return $funds
+            ->where('organization_id', $this->organization_id)
+            ->pluck('id')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
      * @return MorphMany
      */
     public function dcp_orders(): MorphMany
@@ -151,6 +173,14 @@ class VoucherPass extends Model implements DCPOrderable
     public function dcpPrintCode(): string
     {
         return $this->code;
+    }
+
+    /**
+     * @return string
+     */
+    public function effectiveState(): string
+    {
+        return $this->deactivated_by_owner ? self::STATE_DEACTIVATED : $this->state;
     }
 
     /**

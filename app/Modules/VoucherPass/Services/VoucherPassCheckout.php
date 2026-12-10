@@ -32,7 +32,7 @@ readonly class VoucherPassCheckout
         private VoucherPass $pass,
         private Organization $provider,
     ) {
-        abort_unless($pass->state === VoucherPass::STATE_ACTIVE, 403);
+        abort_unless($pass->effectiveState() === VoucherPass::STATE_ACTIVE, 403);
 
         $this->providerCheckout = new ProviderCheckoutService($identity, $provider);
     }

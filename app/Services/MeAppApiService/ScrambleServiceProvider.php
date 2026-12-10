@@ -10,6 +10,7 @@ use App\Services\MeAppApiService\Documentation\Inference\BaseJsonResourceInferen
 use App\Services\MeAppApiService\Documentation\Inference\BooleanExpressionInference;
 use App\Services\MeAppApiService\Documentation\Inference\ContainerResolveInference;
 use App\Services\MeAppApiService\Documentation\Inference\EmptyObjectCastInference;
+use App\Services\MeAppApiService\Documentation\Inference\ModelScalarListInference;
 use App\Services\MeAppApiService\Documentation\Inference\ResourcePropertyInference;
 use App\Services\MeAppApiService\Documentation\Inference\TranslatedAttributeInference;
 use App\Services\MeAppApiService\Documentation\Inference\TranslatedColumnsInference;
@@ -54,6 +55,7 @@ class ScrambleServiceProvider extends ServiceProvider
         Scramble::registerExtension(BooleanExpressionInference::class);
         Scramble::registerExtension(ContainerResolveInference::class);
         Scramble::registerExtension(EmptyObjectCastInference::class);
+        Scramble::registerExtension(ModelScalarListInference::class);
         Scramble::registerExtension(ResourcePropertyInference::class);
         Scramble::registerExtension(TranslatedAttributeInference::class);
         Scramble::registerExtension(TranslatedColumnsInference::class);

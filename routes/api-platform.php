@@ -333,7 +333,14 @@ $router->group(['middleware' => 'api.auth'], static function () use ($router) {
     $router->get('voucher-passes/{voucherPass}', [RequesterVoucherPassesController::class, 'show'])
         ->whereNumber('voucherPass');
 
+    $router->patch('voucher-passes/{voucherPass}/owner-deactivation', [
+        RequesterVoucherPassesController::class, 'updateOwnerDeactivation',
+    ])->whereNumber('voucherPass');
+
     $router->get('voucher-passes/{voucherPass}/vouchers', [RequesterVoucherPassesController::class, 'vouchers'])
+        ->whereNumber('voucherPass');
+
+    $router->get('voucher-passes/{voucherPass}/reservations', [RequesterVoucherPassesController::class, 'reservations'])
         ->whereNumber('voucherPass');
 
     $router->get('voucher-passes/{voucherPass}/transactions', [

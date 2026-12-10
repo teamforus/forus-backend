@@ -100,6 +100,17 @@ $paginationResponse = static fn (array $fields = []): array => [
     ],
 ];
 
+$inactivePassResponse = [
+    403 => ['description' => 'Access is denied if the owner or sponsor has deactivated the pass. Other possible causes include {causes}.'],
+];
+
+$ownerDeactivationRequest = [
+    'description' => 'Set whether a pass is deactivated by its owner.',
+    'fields' => [
+        'deactivated_by_owner' => 'Send true to deactivate the pass or false to reactivate it.',
+    ],
+];
+
 $creationFields = [
     'created_at' => 'Creation date and time in `YYYY-MM-DD HH:mm:ss` format, or `null` if unavailable.',
     'created_at_locale' => 'Creation date and time formatted for display, or `null` if unavailable.',
@@ -469,12 +480,23 @@ return [
                 'description' => 'Get details of a pass you own or that someone has shared with you.',
                 'parameters' => ['path' => ['voucherPass' => 'Pass ID, not its printed code.']],
             ],
+            'v1.voucher-passes.owner-deactivation' => [
+                'description' => implode(' ', [
+                    'Deactivate a pass you own or reactivate it when you find it.',
+                    'This affects both the printed card and the digital QR code.',
+                ]),
+                'parameters' => ['path' => ['voucherPass' => 'Pass ID.']],
+                'request' => $ownerDeactivationRequest,
+                'responses' => [
+                    403 => ['description' => 'Only the owner can change a pass while its sponsor state is active.'],
+                ],
+            ],
             'v1.voucher-passes.vouchers' => [
                 'description' => implode(' ', [
                     'List the owner’s vouchers available through this pass. Requires an active pass.',
                     'Use the pass QR code for scanning.',
                 ]),
-                'responses' => $paginationResponse(),
+                'responses' => $paginationResponse() + $inactivePassResponse,
                 'parameters' => [
                     'query' => [
                         'archived' => 'Use 0 for active, unexpired vouchers or 1 for archived vouchers. Defaults to 0.',
@@ -488,9 +510,30 @@ return [
                     ],
                 ],
             ],
+            'v1.voucher-passes.reservations' => [
+                'description' => implode(' ', [
+                    'List reservations made with vouchers currently covered by this active pass.',
+                    'By default, all states are included and the newest reservations appear first.',
+                    'For expired reservations, oldest first, use `?state=expired&order_by=created_at&order_dir=asc`.',
+                ]),
+                'responses' => $paginationResponse() + $inactivePassResponse,
+                'parameters' => [
+                    'path' => ['voucherPass' => 'Pass ID.'],
+                    'query' => [
+                        'page' => 'Page number, starting at 1.',
+                        'per_page' => 'Page size, up to 100. Defaults to 15.',
+                        'state' => implode(' ', [
+                            'Use pending for valid pending reservations, expired for expired pending reservations,',
+                            'or accepted for accepted reservations. Omit for all states.',
+                        ]),
+                        'order_by' => 'Sort by creation time (created_at). Ties are ordered by reservation ID.',
+                        'order_dir' => 'Use asc for oldest first or desc for newest first (default).',
+                    ],
+                ],
+            ],
             'v1.voucher-passes.transactions' => [
                 'description' => 'List transactions for vouchers linked to this pass. Requires an active pass.',
-                'responses' => $paginationResponse(),
+                'responses' => $paginationResponse() + $inactivePassResponse,
                 'parameters' => [
                     'query' => [
                         'order_by' => implode(' ', [
@@ -648,6 +691,7 @@ return [
             ],
         ],
         'schemas' => [
+            'UpdateOwnerDeactivationRequest' => $ownerDeactivationRequest,
             'ProductPriceType' => [
                 'description' => implode(' ', [
                     'How the offer is priced: free, a regular price, a fixed discount or a percentage discount.',
@@ -902,10 +946,13 @@ return [
                 'description' => 'A pass owned by or shared with the signed-in requester.',
                 'fields' => [
                     'id' => 'Pass ID used in pass API paths.',
-                    'state' => 'Pass state: active or deactivated.',
+                    'state' => 'The pass is deactivated if the owner or sponsor has deactivated it.',
                     'state_locale' => 'Pass state formatted for display.',
+                    'can_deactivate' => 'Whether the signed-in requester can deactivate this active pass.',
+                    'can_reactivate' => 'Whether the signed-in requester can reactivate this deactivated pass.',
                     'label' => 'Pass label for display, or null when unavailable.',
                     'how_it_works_html' => 'Instructions for using this pass, rendered as HTML, or `null` when unavailable.',
+                    'fund_ids' => 'IDs of the issuing sponsor’s funds covered by this pass. Explicit fund selections override the pass type’s funds. An empty list means the pass covers no funds.',
                     'style' => 'Colors for the pass card and its label, in `#RRGGBB` format.',
                     'style.background_color' => 'Pass card background color.',
                     'style.text_color' => 'Pass card text color.',
@@ -961,6 +1008,32 @@ return [
                         'Use `expired` to check whether the voucher has expired.',
                     ]),
                     'expire_at_locale' => 'Voucher expiry date and time formatted for display.',
+                ],
+            ],
+            'VoucherPassReservationResource' => [
+                'description' => 'A reservation made with a voucher covered by this pass.',
+                'fields' => [
+                    'id' => 'Reservation ID.',
+                    'state' => 'Stored reservation state.',
+                    'price_voucher_locale' => 'Reserved offer terms, formatted as a price, discount or free offer.',
+                    'external_price_locale' => 'Known amount payable to the provider for a priced external offer, or null.',
+                    'amount_extra_locale' => 'Formatted extra payment for this reservation, or null when none is required.',
+                    'state_locale' => 'Translated label for the stored state.',
+                    'expired' => 'Whether a pending reservation has passed its expiry date.',
+                    'can_view_detail' => 'Whether the requester can open the full reservation detail.',
+                    'code' => 'Reservation number.',
+                    'product' => 'The reserved offer.',
+                    'product.id' => 'Offer ID.',
+                    'product.name' => 'Translated offer name.',
+                    'product.photo' => 'First offer photo, or null when unavailable.',
+                    'product.organization' => 'Provider of the reserved offer.',
+                    'product.organization.id' => 'Provider ID.',
+                    'product.organization.name' => 'Provider name.',
+                    'fund' => 'The fund that issued the voucher used for this reservation.',
+                    'fund.id' => 'Fund ID.',
+                    'fund.name' => 'Translated fund name.',
+                    'created_at' => 'When the reservation was created.',
+                    'created_at_locale' => 'Reservation creation date and time formatted for display.',
                 ],
             ],
             'VoucherPassTransactionResource' => [
@@ -1157,19 +1230,20 @@ return [
             ],
             'v1.voucher-passes.budget-vouchers.index' => [
                 'description' => 'Choose a budget voucher for a manual charge. Its balance may be hidden.',
-                'responses' => $paginationResponse(),
+                'responses' => $paginationResponse() + $inactivePassResponse,
             ],
             'v1.voucher-passes.reservations.quote' => [
+                'responses' => $inactivePassResponse,
                 'description' => $reservationQuoteDescription,
                 'parameters' => ['query' => ['checkout_price' => 'Price before discount, in euros.']],
             ],
             'v1.voucher-passes.reservations.index' => [
                 'description' => 'Select a reservation to redeem at this provider. Use its reservation ID at checkout.',
-                'responses' => $paginationResponse(),
+                'responses' => $paginationResponse() + $inactivePassResponse,
             ],
             'v1.voucher-passes.products.index' => [
                 'description' => 'Choose a provider offer. Each product appears once across eligible vouchers.',
-                'responses' => $paginationResponse(),
+                'responses' => $paginationResponse() + $inactivePassResponse,
             ],
             'v1.voucher-passes.products.vouchers.index' => [
                 'description' => 'Choose a voucher and check how much the customer pays separately.',
@@ -1177,12 +1251,14 @@ return [
                     'checkout_price' => 'Till price before discount, with up to two decimal places. Required for '
                         . 'discount_fixed and discount_percentage offers. Omit for other offers.',
                 ]],
-                'responses' => $paginationResponse(),
+                'responses' => $paginationResponse() + $inactivePassResponse,
             ],
             'v1.voucher-passes.show' => [
                 'description' => 'Check the available actions. Counts include all eligible results before pagination.',
+                'responses' => $inactivePassResponse,
             ],
             'v1.voucher-passes.transactions.store' => [
+                'responses' => $inactivePassResponse,
                 'description' => implode(' ', [
                     'For a manual charge, send voucher_id, amount and product_category_id.',
                     'Choose a top-level category from GET `/api/mobile/provider/v1/product-categories`.',

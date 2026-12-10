@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Requests\BaseFormRequest;
 use App\Models\Identity;
 use App\Models\Permission;
 use App\Models\ProductReservation;
@@ -70,6 +71,10 @@ class ProductReservationResource extends BaseProductReservationResource
             ...$this->identityData($reservation, $voucher),
             ...$this->extraPaymentData($reservation),
             ...$this->externalPaymentData($reservation),
+            ...BaseFormRequest::createFrom($request)->isWebshop() ? [
+                'external_price_locale' => $reservation->externalPriceLocale(),
+                'checkout_price_required' => $reservation->requiresCheckoutPrice(),
+            ] : [],
             ...$this->makeTimestamps($reservation->only([
                 'created_at', 'accepted_at', 'rejected_at', 'canceled_at', 'expire_at', 'birth_date',
             ]), true),

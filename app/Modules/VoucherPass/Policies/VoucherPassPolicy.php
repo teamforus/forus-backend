@@ -33,6 +33,16 @@ class VoucherPassPolicy
      * @param VoucherPass $pass
      * @return bool
      */
+    public function updateOwnerDeactivation(Identity $identity, VoucherPass $pass): bool
+    {
+        return $pass->owner_identity_id === $identity->id && $pass->state === VoucherPass::STATE_ACTIVE;
+    }
+
+    /**
+     * @param Identity $identity
+     * @param VoucherPass $pass
+     * @return bool
+     */
     public function viewVouchersRequester(Identity $identity, VoucherPass $pass): bool
     {
         return $this->viewContentRequester($identity, $pass);
@@ -55,7 +65,7 @@ class VoucherPassPolicy
      */
     public function viewContentRequester(Identity $identity, VoucherPass $pass): bool
     {
-        return $this->isOwnerOrRecipient($identity, $pass) && $pass->state === VoucherPass::STATE_ACTIVE;
+        return $this->isOwnerOrRecipient($identity, $pass) && $pass->effectiveState() === VoucherPass::STATE_ACTIVE;
     }
 
     /**

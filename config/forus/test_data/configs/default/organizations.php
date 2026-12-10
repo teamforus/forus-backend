@@ -525,6 +525,7 @@ return [
                 'fund_keys' => ['gelrepas-arnhem-companion-2027'],
             ],
         ],
+        'allocate_voucher_passes' => true,
         'organization' => [
             'allow_voucher_passes' => true,
             'business_type_id' => 585,

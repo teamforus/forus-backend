@@ -3,6 +3,7 @@
 namespace App\Modules\VoucherPass\Queries;
 
 use App\Models\Fund;
+use App\Models\ProductReservation;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
 use App\Modules\VoucherPass\Models\VoucherPass;
@@ -23,6 +24,23 @@ class VoucherPassQuery
     }
 
     /**
+     * @param Builder<VoucherPass> $query
+     * @param string $state
+     * @return Builder<VoucherPass>
+     */
+    public static function whereEffectiveState(Builder $query, string $state): Builder
+    {
+        if ($state === VoucherPass::STATE_DEACTIVATED) {
+            return $query->where(function (Builder $query) {
+                $query->where('state', VoucherPass::STATE_DEACTIVATED);
+                $query->orWhere('deactivated_by_owner', true);
+            });
+        }
+
+        return $query->where('state', $state)->where('deactivated_by_owner', false);
+    }
+
+    /**
      * @param VoucherPass $pass
      * @param bool $includeReservations
      * @return Builder<Voucher>
@@ -39,6 +57,15 @@ class VoucherPassQuery
         }
 
         return $query;
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @return Builder<ProductReservation>
+     */
+    public static function reservations(VoucherPass $pass): Builder
+    {
+        return ProductReservation::query()->whereIn('voucher_id', self::vouchers($pass)->select('vouchers.id'));
     }
 
     /**

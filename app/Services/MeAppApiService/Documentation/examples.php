@@ -503,9 +503,12 @@ $inlineResponse = static fn (array $examples, int $status = 200): array => [
 
 $pass = [
     'id' => 12,
+    'fund_ids' => [7, 9],
     'state' => 'active',
     'state_locale' => 'Active',
     'label' => 'Family pass',
+    'can_deactivate' => true,
+    'can_reactivate' => false,
     'how_it_works_html' => '<p>Show your pass to the provider at checkout.</p>',
     'style' => [
         'background_color' => '#1600B8',
@@ -531,8 +534,16 @@ $pass = [
 
 $passExamples = [
     'Your pass' => $pass,
-    'Pass shared with you' => [...$pass, 'access_type' => 'shared'],
-    'Deactivated pass' => [...$pass, 'state' => 'deactivated', 'state_locale' => 'Deactivated', 'code' => null],
+    'Pass without covered funds' => [...$pass, 'fund_ids' => []],
+    'Pass shared with you' => [...$pass, 'access_type' => 'shared', 'can_deactivate' => false],
+    'Pass deactivated by you' => [
+        ...$pass,
+        'state' => 'deactivated',
+        'state_locale' => 'Deactivated',
+        'code' => null,
+        'can_deactivate' => false,
+        'can_reactivate' => true,
+    ],
 ];
 
 $passVoucherExamples = [
@@ -568,6 +579,39 @@ $passTransaction = [
 
 $voucherTransactionExamples = [
     'Payment to a provider' => [...$passTransaction, 'reimbursement' => null],
+];
+
+$passReservation = [
+    'id' => 42,
+    'code' => '78421226',
+    'price_voucher_locale' => '€ 29,00',
+    'external_price_locale' => null,
+    'amount_extra_locale' => null,
+    'state' => 'pending',
+    'state_locale' => 'In afwachting',
+    'expired' => false,
+    'can_view_detail' => true,
+    'product' => [
+        'id' => 9,
+        'name' => 'Fietsslot',
+        'photo' => null,
+        'organization' => ['id' => 3, 'name' => 'Fietsmaatjes'],
+    ],
+    'fund' => ['id' => 7, 'name' => 'Gelrepas'],
+    ...$creationTime,
+];
+
+$passReservationExamples = [
+    'Owned pass' => $passReservation,
+    'Shared pass' => [...$passReservation, 'can_view_detail' => false],
+    'Expired pending reservation' => [...$passReservation, 'expired' => true],
+    'Paid directly to the provider' => [...$passReservation, 'external_price_locale' => '€ 29,00'],
+    'Voucher with extra payment' => [...$passReservation, 'amount_extra_locale' => '€ 5,00'],
+];
+
+$ownerDeactivationExamples = [
+    'Deactivate your pass' => ['deactivated_by_owner' => true],
+    'Reactivate your pass' => ['deactivated_by_owner' => false],
 ];
 
 $passTransactionExamples = [
@@ -761,11 +805,21 @@ return [
             'v1.voucher-passes.show' => [
                 'responses' => $detailResponse($passExamples),
             ],
+            'v1.voucher-passes.owner-deactivation' => [
+                'request' => ['application/json' => $ownerDeactivationExamples],
+                'responses' => $detailResponse([
+                    'Deactivated' => $passExamples['Pass deactivated by you'],
+                    'Reactivated' => $pass,
+                ]),
+            ],
             'v1.voucher-passes.vouchers' => [
                 'responses' => $pageResponse($passVoucherExamples, emptyExample: 'No vouchers'),
             ],
             'v1.voucher-passes.transactions' => [
                 'responses' => $pageResponse($passTransactionExamples, perPage: 10, emptyExample: 'No transactions'),
+            ],
+            'v1.voucher-passes.reservations' => [
+                'responses' => $pageResponse($passReservationExamples, emptyExample: 'No reservations'),
             ],
             'v1.vouchers.transactions' => [
                 'responses' => $pageResponse($voucherTransactionExamples, emptyExample: 'No transactions'),
@@ -775,6 +829,7 @@ return [
             ],
         ],
         'schemas' => [
+            'UpdateOwnerDeactivationRequest' => ['examples' => $ownerDeactivationExamples],
             'IdentityAuthorizationEmailRedirectRequest' => [
                 'examples' => ['Open a requester sign-in link' => [
                     'client_type' => Config::get('me-app-api.requester.client_types.0'),
@@ -957,6 +1012,9 @@ return [
             ],
             'VoucherPassTransactionResource' => [
                 'examples' => $passTransactionExamples,
+            ],
+            'VoucherPassReservationResource' => [
+                'examples' => $passReservationExamples,
             ],
             'VoucherResource' => [
                 'examples' => $voucherExamples,

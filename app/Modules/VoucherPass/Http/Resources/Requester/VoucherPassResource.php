@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @property-read VoucherPass $resource
@@ -20,7 +21,8 @@ use Illuminate\Http\Request;
 class VoucherPassResource extends MobileBaseJsonResource
 {
     public const array LOAD = [
-        'type',
+        'explicit_funds:id,organization_id',
+        'type.funds:id,organization_id',
     ];
 
     public const array LOAD_NESTED = [
@@ -56,13 +58,17 @@ class VoucherPassResource extends MobileBaseJsonResource
         $pass = $this->resource;
         $identityId = BaseFormRequest::createFrom($request)->auth_id();
 
-        $active = $pass->state === VoucherPass::STATE_ACTIVE;
+        $state = $pass->effectiveState();
+        $canUpdate = Gate::allows('updateOwnerDeactivation', $pass);
         $type = $pass->type?->organization_id === $pass->organization_id ? $pass->type : null;
 
         return [
-            ...$pass->only([
-                'id', 'state', 'state_locale',
-            ]),
+            'id' => $pass->id,
+            'fund_ids' => $pass->effectiveFundIds(),
+            'state' => $state,
+            'state_locale' => trans('states.voucher_passes.' . $state),
+            'can_deactivate' => $canUpdate && !$pass->deactivated_by_owner,
+            'can_reactivate' => $canUpdate && $pass->deactivated_by_owner,
             'label' => filled($pass->print_label) ? $pass->print_label : $type?->name,
             'how_it_works_html' => $type?->how_it_works_html,
             'style' => [
@@ -71,7 +77,7 @@ class VoucherPassResource extends MobileBaseJsonResource
                 'label_background_color' => $type?->label_background_color ?? '#FF5A20',
                 'label_text_color' => $type?->label_text_color ?? '#000000',
             ],
-            'code' => $active ? $pass->code : null,
+            'code' => $state === VoucherPass::STATE_ACTIVE ? $pass->code : null,
             'access_type' => $pass->owner_identity_id === $identityId ?
                 VoucherPassAccessType::Owned : VoucherPassAccessType::Shared,
             ...$this->ownerProfileFields($pass->owner_identity, $pass->organization_id),

@@ -112,7 +112,7 @@ class VouchersSearch extends BaseSearch
         return $builder->orderBy(
             $this->getFilter('order_by', 'created_at'),
             $this->getFilter('order_dir', 'asc')
-        );
+        )->latest('id');
     }
 
     /**

@@ -13,8 +13,14 @@ Route::middleware('api.auth')->prefix('voucher-passes')->name('voucher-passes.')
     Route::get('/', [VoucherPassesController::class, 'index'])->name('index');
     Route::get('{voucherPass}', [VoucherPassesController::class, 'show'])->whereNumber('voucherPass')->name('show');
 
+    Route::patch('{voucherPass}/owner-deactivation', [VoucherPassesController::class, 'updateOwnerDeactivation'])
+        ->whereNumber('voucherPass')->name('owner-deactivation');
+
     Route::get('{voucherPass}/vouchers', [VoucherPassesController::class, 'vouchers'])
         ->whereNumber('voucherPass')->name('vouchers');
+
+    Route::get('{voucherPass}/reservations', [VoucherPassesController::class, 'reservations'])
+        ->whereNumber('voucherPass')->name('reservations');
 
     Route::get('{voucherPass}/transactions', [VoucherPassesController::class, 'transactions'])
         ->whereNumber('voucherPass')->name('transactions');
