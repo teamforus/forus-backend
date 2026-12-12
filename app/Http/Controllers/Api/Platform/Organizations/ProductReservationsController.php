@@ -104,6 +104,7 @@ class ProductReservationsController extends Controller
                 'note',
             ]),
             allowExternalPayment: $request->isDashboard(),
+            forImmediateAcceptance: true,
         );
 
         $reservation->acceptProvider($employee);
@@ -152,6 +153,7 @@ class ProductReservationsController extends Controller
                         'note',
                     ]),
                     allowExternalPayment: $request->isDashboard(),
+                    forImmediateAcceptance: true,
                 );
 
                 $createdItems[] = $reservation->acceptProvider($employee)->id;

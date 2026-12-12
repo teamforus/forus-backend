@@ -1052,6 +1052,7 @@ class Voucher extends Model
      * @param array $extraData
      * @param bool|null $hasExtraPayment
      * @param bool $allowExternalPayment
+     * @param bool $forImmediateAcceptance
      * @throws Throwable
      * @return ProductReservation
      */
@@ -1061,6 +1062,7 @@ class Voucher extends Model
         array $extraData = [],
         bool $hasExtraPayment = false,
         bool $allowExternalPayment = false,
+        bool $forImmediateAcceptance = false,
     ): ProductReservation {
         $fundProviderProduct = $product->getFundProviderProduct($this->fund);
 
@@ -1094,6 +1096,13 @@ class Voucher extends Model
             }
 
             $payment = $fundProviderProduct->externalPaymentAmounts($product->price);
+
+            if ($forImmediateAcceptance && $payment->requiresCollection()) {
+                throw ValidationException::withMessages([
+                    'product_id' => __('validation.product_reservation.external_payment_not_supported'),
+                ]);
+            }
+
             $amount = $payment->amountSponsor;
             $user_price = '0.00';
             $extra_amount = 0;

@@ -2,6 +2,7 @@
 
 namespace App\Rules\ProductReservations;
 
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\ReservationExtraPayment;
@@ -24,12 +25,14 @@ class ProductIdToReservationRule extends BaseRule
      * @param bool $throttle
      * @param bool $allowExtraPayment
      * @param bool $allowExternalPayment
+     * @param bool $forImmediateAcceptance
      */
     public function __construct(
         private readonly ?int $voucherId,
         private readonly bool $throttle = false,
         private readonly bool $allowExtraPayment = false,
         private readonly bool $allowExternalPayment = false,
+        private readonly bool $forImmediateAcceptance = false,
     ) {
         $this->throttleTotalPendingCount = Config::get('forus.reservations.throttle_total_pending', 100);
         $this->throttleRecentlyCanceledCount = Config::get('forus.reservations.throttle_recently_canceled', 10);
@@ -76,7 +79,9 @@ class ProductIdToReservationRule extends BaseRule
             return $this->reject(__('validation.product_reservation.reservation_not_allowed_by_fund'));
         }
 
-        if ($product->usesExternalPayment($voucher->fund)) {
+        $approval = $product->getFundProviderProduct($voucher->fund);
+
+        if ($approval?->payment_source === ProductPaymentSource::External) {
             if (!$this->allowExternalPayment) {
                 return $this->reject(trans('validation.product_reservation.external_payment_not_supported'));
             }
@@ -87,6 +92,13 @@ class ProductIdToReservationRule extends BaseRule
 
             if (!$product->supportsExternalReservation()) {
                 return $this->reject(trans('validation.product_reservation.external_payment_product_type'));
+            }
+
+            if (
+                $this->forImmediateAcceptance &&
+                $approval->externalPaymentAmounts($product->price)->requiresCollection()
+            ) {
+                return $this->reject(__('validation.product_reservation.external_payment_not_supported'));
             }
 
             if (!$voucher->hasMinimumBalanceForExternalPayment()) {

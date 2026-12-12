@@ -13,4 +13,12 @@ readonly class ProductExternalPayment
         public string $amountExternal,
     ) {
     }
+
+    /**
+     * @return bool
+     */
+    public function requiresCollection(): bool
+    {
+        return bccomp($this->amountExternal, '0', 2) > 0;
+    }
 }

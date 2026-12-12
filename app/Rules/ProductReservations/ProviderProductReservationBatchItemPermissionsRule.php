@@ -3,6 +3,7 @@
 namespace App\Rules\ProductReservations;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Models\Voucher;
@@ -96,7 +97,9 @@ class ProviderProductReservationBatchItemPermissionsRule extends BaseRule
      */
     protected function validateProductAccess(Voucher $voucher, Product $product): bool|string
     {
-        if ($product->usesExternalPayment($voucher->fund)) {
+        $approval = $product->getFundProviderProduct($voucher->fund);
+
+        if ($approval?->payment_source === ProductPaymentSource::External) {
             if (!$this->request->isDashboard()) {
                 return trans('validation.product_reservation.external_payment_not_supported');
             }
@@ -107,6 +110,10 @@ class ProviderProductReservationBatchItemPermissionsRule extends BaseRule
 
             if (!$product->supportsExternalReservation()) {
                 return trans('validation.product_reservation.external_payment_product_type');
+            }
+
+            if ($approval->externalPaymentAmounts($product->price)->requiresCollection()) {
+                return __('validation.product_reservation.external_payment_not_supported');
             }
         }
 

@@ -983,10 +983,21 @@ class ProductReservation extends Model
     /**
      * @return bool
      */
+    public function requiresAppCheckout(): bool
+    {
+        return
+            $this->requiresCheckoutPrice() ||
+            ($this->usesExternalPayment() && bccomp($this->amount_external, '0', 2) > 0);
+    }
+
+    /**
+     * @return bool
+     */
     public function isAcceptable(): bool
     {
         return
             $this->isPending() &&
+            !$this->requiresAppCheckout() &&
             !$this->isExpired() &&
             !$this->product->trashed() &&
             (!$this->extra_payment || $this->extra_payment->isPaid()) &&

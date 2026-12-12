@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Mail\ProductReservations\ProductReservationAcceptedMail;
 use App\Mail\ProductReservations\ProductReservationCanceledMail;
 use App\Mail\ProductReservations\ProductReservationRejectedMail;
+use App\Models\FundProviderProduct;
+use App\Models\Implementation;
+use App\Models\Organization;
 use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\ProviderMessage;
@@ -17,6 +20,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 use Tests\Traits\MakesProductReservations;
+use Tests\Traits\MakesProviderCheckout;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestVouchers;
 use Tests\Traits\TestsReservations;
@@ -26,6 +30,7 @@ class ProductReservationTest extends TestCase
 {
     use MakesTestFunds;
     use MakesTestVouchers;
+    use MakesProviderCheckout;
     use TestsReservations;
     use AssertsSentEmails;
     use DatabaseTransactions;
@@ -80,6 +85,87 @@ class ProductReservationTest extends TestCase
         $product = $this->findProductForReservation($voucher);
 
         $this->checkAcceptAndRejectByProvider($voucher, $product);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDashboardRejectsManualReservationWithExternalPayment(): void
+    {
+        [$provider, $voucher, $product] = $this->makeDashboardExternalOffer();
+        $provider->forceFill(['allow_provider_reservations_single' => true])->save();
+
+        $card = $voucher->addPhysicalCard((string) random_int(1000000000000000, 9999999999999999));
+        $balance = $voucher->amount_available;
+
+        $response = $this->postJson("/api/v1/platform/organizations/$provider->id/product-reservations", [
+            'number' => $card->code,
+            'product_id' => $product->id,
+        ], $this->makeApiHeaders($provider->identity));
+
+        $response
+            ->assertUnprocessable()
+            ->assertOnlyJsonValidationErrors([
+                'product_id' => __('validation.product_reservation.external_payment_not_supported'),
+            ]);
+
+        $this->assertFalse($voucher->product_reservations()->exists());
+        $this->assertFalse($voucher->transactions()->exists());
+        $this->assertSame($balance, $voucher->refresh()->amount_available);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDashboardCannotAcceptReservationWithExternalPayment(): void
+    {
+        [$provider, $voucher, $product, $approval] = $this->makeDashboardExternalOffer();
+        $reservation = $voucher->reserveProduct($product, allowExternalPayment: true);
+
+        $approval->update(['payment_source' => 'voucher']);
+
+        $this->assertSame('25.00', $reservation->amount_external);
+        $this->assertDashboardAcceptanceBlocked($reservation, $provider);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDashboardCannotAcceptReservationRequiringCheckoutPrice(): void
+    {
+        [$provider, $voucher, , $approval] = $this->makeDashboardExternalOffer();
+        $reservation = $this->makeUnpricedReservation($voucher, $approval, 'discount_percentage', '20');
+
+        $this->assertSame('0.00', $reservation->refresh()->amount_external);
+        $this->assertDashboardAcceptanceBlocked($reservation, $provider);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDashboardCanAcceptFullySubsidizedExternalReservation(): void
+    {
+        [$provider, $voucher, $product, $approval] = $this->makeDashboardExternalOffer();
+        $approval->update(['payment_type' => 'subsidy', 'amount' => $product->price]);
+        $reservation = $voucher->reserveProduct($product, allowExternalPayment: true);
+
+        $this
+            ->apiGetProductReservationByProviderRequest($reservation, $provider->identity)
+            ->assertOk()
+            ->assertJsonPath('data.acceptable', true);
+
+        $this->apiAcceptProductReservationByProviderRequest($reservation, $provider->identity)->assertSuccessful();
+
+        $transaction = $reservation->refresh()->voucher_transaction;
+
+        $this->assertSame('25.00', $transaction->amount);
+        $this->assertSame('0.00', $transaction->amount_voucher);
+        $this->assertSame('0.00', $transaction->amount_external);
+        $this->assertNull($transaction->amount_external_payment_method);
     }
 
     /**
@@ -487,6 +573,47 @@ class ProductReservationTest extends TestCase
         $exists
             ? $this->assertStringContainsString($note, $email->content)
             : $this->assertStringNotContainsString($note, $email->content);
+    }
+
+    /**
+     * @throws Throwable
+     * @return array{Organization, Voucher, Product, FundProviderProduct}
+     */
+    private function makeDashboardExternalOffer(): array
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_physical_cards' => true]);
+
+        [
+            'provider' => $provider,
+            'fundProvider' => $fundProvider,
+            'voucher' => $voucher,
+        ] = $this->makeCheckoutModels($fund, $this->makeIdentity());
+
+        $product = $this->makeTestProduct($provider, price: 25);
+        $approval = $this->approveCheckoutOffer($fundProvider, $product, ['payment_source' => 'external']);
+
+        $this->withHeader('Client-Type', Implementation::FRONTEND_PROVIDER_DASHBOARD);
+
+        return [$provider, $voucher, $product, $approval];
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param Organization $provider
+     * @return void
+     */
+    private function assertDashboardAcceptanceBlocked(ProductReservation $reservation, Organization $provider): void
+    {
+        $this
+            ->apiGetProductReservationByProviderRequest($reservation, $provider->identity)
+            ->assertOk()
+            ->assertJsonPath('data.acceptable', false);
+
+        $this->apiAcceptProductReservationByProviderRequest($reservation, $provider->identity)->assertForbidden();
+
+        $this->assertTrue($reservation->refresh()->isPending());
+        $this->assertNull($reservation->voucher_transaction_id);
     }
 
     /**

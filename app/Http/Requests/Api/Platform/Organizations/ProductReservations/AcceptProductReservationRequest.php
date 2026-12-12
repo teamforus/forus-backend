@@ -38,6 +38,7 @@ class AcceptProductReservationRequest extends BaseFormRequest
         return
             $this->isAuthenticated() &&
             (!$this->product_reservation->usesExternalPayment() || $this->isDashboard()) &&
+            !$this->product_reservation->requiresAppCheckout() &&
             Gate::allows('show', $this->organization) &&
             Gate::allows('acceptProvider', [$this->product_reservation, $this->organization]);
     }

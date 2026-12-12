@@ -57,7 +57,11 @@ class StoreProductReservationRequest extends BaseFormRequest
                 'bail', 'required', 'integer',
                 Rule::exists('products', 'id')->where('organization_id', $this->organization->id),
                 ...$canReserve ? [
-                    new ProductIdToReservationRule($voucher->id, allowExternalPayment: $this->isDashboard()),
+                    new ProductIdToReservationRule(
+                        $voucher->id,
+                        allowExternalPayment: $this->isDashboard(),
+                        forImmediateAcceptance: true,
+                    ),
                 ] : [],
             ],
             'note' => 'nullable|string|max:2000',
