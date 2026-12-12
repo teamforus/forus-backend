@@ -108,7 +108,7 @@ class ProductReservationPolicy
     public function createProvider(Identity $identity, Organization $organization): bool
     {
         return
-            $organization->allow_batch_reservations &&
+            $organization->allow_provider_reservations_single &&
             $organization->identityCan($identity, Permission::SCAN_VOUCHERS);
     }
 
@@ -120,7 +120,9 @@ class ProductReservationPolicy
      */
     public function createProviderBatch(Identity $identity, Organization $organization): bool
     {
-        return $this->createProvider($identity, $organization);
+        return
+            $organization->allow_provider_reservations_batch &&
+            $organization->identityCan($identity, Permission::SCAN_VOUCHERS);
     }
 
     /**

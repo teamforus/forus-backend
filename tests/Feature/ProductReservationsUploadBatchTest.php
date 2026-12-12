@@ -28,7 +28,10 @@ class ProductReservationsUploadBatchTest extends TestCase
         $sponsor = $this->makeTestOrganization($this->makeIdentity());
         $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_physical_cards' => true]);
 
-        $provider = $this->makeTestProviderOrganization($this->makeIdentity(), ['allow_batch_reservations' => true]);
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity(), [
+            'allow_provider_reservations_batch' => true,
+        ]);
+
         $product = $this->makeTestProducts($provider)[0];
         $this->addProductToFund($fund, $product, false);
 
@@ -57,7 +60,10 @@ class ProductReservationsUploadBatchTest extends TestCase
         $sponsor = $this->makeTestOrganization($this->makeIdentity());
         $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_physical_cards' => true]);
 
-        $provider = $this->makeTestProviderOrganization($this->makeIdentity(), ['allow_batch_reservations' => true]);
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity(), [
+            'allow_provider_reservations_batch' => true,
+        ]);
+
         [$approved, $unapproved] = $this->makeTestProducts($provider, count: 2);
 
         $this->addProductToFund($fund, $approved, approveGlobal: false);
