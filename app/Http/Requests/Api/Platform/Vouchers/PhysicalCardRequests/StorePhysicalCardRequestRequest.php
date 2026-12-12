@@ -36,6 +36,7 @@ class StorePhysicalCardRequestRequest extends BaseFormRequest
         return [
             'address' => 'required|street_name',
             'house' => 'required|house_number',
+            'house_letter' => 'nullable|house_letter',
             'house_addition' => 'nullable|house_addition',
             'postcode' => 'required|postcode',
             'city' => 'required|city_name',

@@ -51,7 +51,7 @@ class HouseholdsController extends Controller
         return HouseholdResource::create(Household::create([
             ...Arr::only($request->validated(), [
                 'living_arrangement', 'uid', 'count_people', 'count_minors', 'count_adults',
-                'city', 'street', 'house_nr', 'house_nr_addition', 'postal_code', 'neighborhood_name', 'municipality_name',
+                'city', 'street', 'house_nr', 'house_letter', 'house_nr_addition', 'postal_code', 'neighborhood_name', 'municipality_name',
             ]),
             'organization_id' => $organization->id,
         ]));
@@ -88,7 +88,7 @@ class HouseholdsController extends Controller
 
         $household->update(Arr::only($request->validated(), [
             'living_arrangement', 'uid', 'count_people', 'count_minors', 'count_adults',
-            'city', 'street', 'house_nr', 'house_nr_addition', 'postal_code', 'neighborhood_name', 'municipality_name',
+            'city', 'street', 'house_nr', 'house_letter', 'house_nr_addition', 'postal_code', 'neighborhood_name', 'municipality_name',
         ]));
 
         return HouseholdResource::create($household);

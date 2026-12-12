@@ -101,6 +101,9 @@ return [
         'person_bsn_api_field' => 'verblijfplaats.huisnummer',
         'record_type_key' => 'house_number',
     ], [
+        'person_bsn_api_field' => 'verblijfplaats.huisletter',
+        'record_type_key' => 'house_letter',
+    ], [
         'person_bsn_api_field' => 'verblijfplaats.huisnummertoevoeging',
         'record_type_key' => 'house_number_addition',
     ], [

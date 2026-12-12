@@ -59,7 +59,7 @@ class PhysicalCardRequestsController extends Controller
 
         $cardRequest = $voucher->makePhysicalCardRequest([
             ...$request->only([
-                'address', 'house', 'house_addition', 'postcode', 'city', 'physical_card_type_id',
+                'address', 'house', 'house_letter', 'house_addition', 'postcode', 'city', 'physical_card_type_id',
             ]),
             'physical_card_type_id' => $fundPhysicalCardType->physical_card_type_id,
         ], true);

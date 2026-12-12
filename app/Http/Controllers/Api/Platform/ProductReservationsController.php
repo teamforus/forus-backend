@@ -82,7 +82,7 @@ class ProductReservationsController extends Controller
                 ...($product->reservation_fields_enabled ? $request->only(['custom_fields']) : []),
                 ...($product->isReservationAddressFieldRequested() ? [
                     ...$request->only([
-                        'street', 'house_nr', 'house_nr_addition', 'city',
+                        'street', 'house_nr', 'house_letter', 'house_nr_addition', 'city',
                     ]),
                     ...Arr::whereNotNull([
                         'postal_code' => strtoupper(preg_replace("/\s+/", '', $postCode)),

@@ -241,6 +241,15 @@ class AppServiceProvider extends ServiceProvider
             return $validator->validateRegex($attribute, $value, ['/^[1-9][0-9]{3} ?[a-zA-Z]{2}$/']);
         });
 
+        Validator::extend('house_letter', function (
+            string $attribute,
+            mixed $value,
+            array $parameters,
+            ValidationValidator $validator,
+        ): bool {
+            return $validator->validateRegex($attribute, $value, ['/^[a-zA-Z]$/']);
+        });
+
         Validator::extend('house_addition', function (
             string $attribute,
             mixed $value,

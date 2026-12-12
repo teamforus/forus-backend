@@ -47,7 +47,8 @@ class ProfileController extends Controller
         $profile = $organization->findOrMakeProfile($identity);
 
         $profile->updateRecords($request->safe()->only([
-            'telephone', 'mobile', 'city', 'street', 'house_number', 'house_number_addition', 'postal_code',
+            'telephone', 'mobile', 'city', 'street', 'house_number', 'house_letter', 'house_number_addition',
+            'postal_code',
         ]));
 
         return ProfileResource::create($request->identity(), $organization->allow_profiles ? [

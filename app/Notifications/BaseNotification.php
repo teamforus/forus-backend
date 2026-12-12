@@ -196,8 +196,10 @@ abstract class BaseNotification extends Notification implements ShouldQueue
             'fund_name',
         ],
         'notifications_identities.voucher_physical_card_requested' => [
-            'address', 'city', 'fund_name', 'house', 'house_addition',
-            'postcode', 'sponsor_email', 'sponsor_phone',
+            'address', 'physical_card_request_address', 'physical_card_request_house',
+            'physical_card_request_house_letter', 'physical_card_request_house_addition',
+            'physical_card_request_postcode', 'physical_card_request_city',
+            'fund_name', 'sponsor_email', 'sponsor_phone',
         ],
         'notifications_identities.voucher_shared_by_email' => [
             'fund_name',

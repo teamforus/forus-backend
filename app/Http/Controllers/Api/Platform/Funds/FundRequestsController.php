@@ -69,6 +69,7 @@ class FundRequestsController extends Controller
                 $fundRequest->makePhysicalCardRequest([
                     'address' => $request->input('physical_card_request_address.street'),
                     'house' => $request->input('physical_card_request_address.house_nr'),
+                    'house_letter' => $request->input('physical_card_request_address.house_letter'),
                     'house_addition' => $request->input('physical_card_request_address.house_nr_addition'),
                     'postcode' => $request->input('physical_card_request_address.postal_code'),
                     'city' => $request->input('physical_card_request_address.city'),

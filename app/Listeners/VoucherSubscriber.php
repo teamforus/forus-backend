@@ -341,7 +341,7 @@ class VoucherSubscriber
         $physicalCardRequest = $event->getCardRequest();
 
         $address = $physicalCardRequest->address . ' ' . implode(', ', array_filter([
-            $physicalCardRequest->house,
+            $physicalCardRequest->house . $physicalCardRequest->house_letter,
             $physicalCardRequest->house_addition,
             $physicalCardRequest->postcode,
             $physicalCardRequest->city,

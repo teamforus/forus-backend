@@ -54,6 +54,7 @@ class StoreHouseholdRequest extends BaseFormRequest
             'city' => ['nullable', 'string'],
             'street' => ['nullable', 'string'],
             'house_nr' => ['nullable', 'string'],
+            'house_letter' => ['nullable', 'house_letter'],
             'house_nr_addition' => ['nullable', 'string'],
             'postal_code' => ['nullable', 'string'],
             'neighborhood_name' => ['nullable', 'string'],
