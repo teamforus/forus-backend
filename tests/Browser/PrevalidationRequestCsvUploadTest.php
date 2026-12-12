@@ -11,6 +11,8 @@ use App\Models\PrevalidationRequest;
 use App\Models\PrevalidationRequestRecord;
 use App\Models\RecordType;
 use App\Services\IConnectApiService\IConnectPrefill;
+use Facebook\WebDriver\Exception\ElementClickInterceptedException;
+use Facebook\WebDriver\Exception\NoSuchElementException;
 use Facebook\WebDriver\Exception\TimeoutException;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Support\Facades\Config;
@@ -224,7 +226,7 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
                 ]], assertSuccess: false);
 
                 $this->assertValidationError($browser, 'BSN');
-                $this->closeUploadModal($browser);
+                $this->closeUploadPage($browser);
 
                 // assert missed criteria
                 $this->uploadPrevalidationRequestsBatch($browser, [[
@@ -233,7 +235,7 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
                 ]], assertSuccess: false);
 
                 $this->assertValidationError($browser, $defaultData['manualKey']);
-                $this->closeUploadModal($browser);
+                $this->closeUploadPage($browser);
 
                 // assert wrong criteria value
                 $this->uploadPrevalidationRequestsBatch($browser, [[
@@ -243,8 +245,8 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
                 ]], assertSuccess: false);
 
                 $this->submitUploadForm($browser);
-                $this->assertDuplicateModalAndClose($browser);
-                $this->closeUploadModal($browser);
+                $this->assertServerValidationErrors($browser);
+                $this->closeUploadPage($browser);
 
                 // Logout
                 $this->logout($browser);
@@ -327,8 +329,8 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
 
                 $this->uploadPrevalidationRequestsBatch($browser, [$requestData], assertSuccess: false);
                 $this->submitUploadForm($browser);
-                $this->assertDuplicateModalAndClose($browser);
-                $this->closeUploadModal($browser);
+                $this->assertServerValidationErrors($browser);
+                $this->closeUploadPage($browser);
 
                 // Logout
                 $this->logout($browser);
@@ -570,8 +572,8 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
 
                 $this->uploadPrevalidationRequestsBatch($browser, [$requestData], assertSuccess: false);
                 $this->submitUploadForm($browser);
-                $this->assertDuplicateModalAndClose($browser);
-                $this->closeUploadModal($browser);
+                $this->assertServerValidationErrors($browser);
+                $this->closeUploadPage($browser);
 
                 // Logout
                 $this->logout($browser);
@@ -646,7 +648,6 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
 
                 $this->goToPrevalidationRequestsPage($browser, $fund);
                 $this->uploadPrevalidationRequestsBatch($browser, [$requestDataPrefillFailNotFound]);
-                $this->assertAndCloseSuccessNotification($browser);
 
                 // assert if IConnect gives connection error - request got failed and right reason was stored in logs
                 $request = $this->assertPrevalidationRequestCreated($fund, $requestDataPrefillFailNotFound);
@@ -744,7 +745,6 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
 
                 $this->goToPrevalidationRequestsPage($browser, $fund);
                 $this->uploadPrevalidationRequestsBatch($browser, [$requestDataPrefillFailNotFound]);
-                $this->assertAndCloseSuccessNotification($browser);
 
                 // assert if IConnect gives connection error - request got failed and right reason was stored in logs
                 $request = $this->assertPrevalidationRequestCreated($fund, $requestDataPrefillFailNotFound);
@@ -1082,9 +1082,9 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
      */
     protected function assertValidationError(Browser $browser, string $error): void
     {
-        $browser->waitFor('.csv-file-error');
-        $browser->assertSeeIn('.csv-file-error', $error);
-        $browser->assertDisabled('@uploadFileButton');
+        $browser->waitFor('@prevalidationRequestUploadErrors');
+        $browser->assertSeeIn('@prevalidationRequestUploadErrors', $error);
+        $browser->assertMissing('@validateFileButton');
     }
 
     /**
@@ -1094,10 +1094,16 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
      * @throws \Facebook\WebDriver\Exception\NoSuchElementException
      * @return void
      */
-    protected function closeUploadModal(Browser $browser): void
+    protected function closeUploadPage(Browser $browser): void
     {
-        $browser->click('@closeModalButton');
-        $browser->waitUntilMissing('@modalPrevalidationRequestUpload');
+        if ($browser->element('@backToSelectButton')) {
+            $browser->click('@backToSelectButton');
+        }
+
+        $browser->waitFor('@backToOverviewButton');
+        $browser->click('@backToOverviewButton');
+        $browser->waitUntilMissing('@prevalidationRequestsUploadPage');
+        $browser->waitFor('@tablePrevalidationRequestContent');
     }
 
     /**
@@ -1181,6 +1187,8 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
      * @param array $prevalidationsData
      * @param bool $assertSuccess
      * @throws TimeoutException
+     * @throws ElementClickInterceptedException
+     * @throws NoSuchElementException
      * @return void
      */
     protected function uploadPrevalidationRequestsBatch(
@@ -1191,23 +1199,20 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
         $browser->waitFor('@uploadPrevalidationRequestsBatchButton');
         $browser->element('@uploadPrevalidationRequestsBatchButton')->click();
 
-        $browser->waitFor('@modalFundSelectSubmit');
-        $browser->element('@modalFundSelectSubmit')->click();
-
-        $browser->waitFor('@modalPrevalidationRequestUpload');
-
+        $browser->waitFor('@prevalidationRequestsUploadPage');
         $browser->waitFor('@selectFileButton');
-        $browser->element('@selectFileButton')->click();
 
         $this->createFile($prevalidationsData);
         $browser->attach('@inputUpload', Storage::path($this->csvPath));
 
         if ($assertSuccess) {
             $this->submitUploadForm($browser);
-            $browser->waitFor('@successUploadIcon');
 
-            $browser->element('@closeModalButton')->click();
-            $browser->waitUntilMissing('@modalPrevalidationUpload');
+            $browser->waitFor('@uploadFileButton');
+            $browser->element('@uploadFileButton')->click();
+
+            $browser->waitFor('@prevalidationRequestUploadResults');
+            $this->closeUploadPage($browser);
         }
 
         Storage::delete($this->csvPath);
@@ -1220,8 +1225,9 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
      */
     protected function submitUploadForm(Browser $browser): void
     {
-        $browser->waitFor('@uploadFileButton');
-        $browser->element('@uploadFileButton')->click();
+        $browser->waitFor('@validateFileButton');
+        $browser->waitUntilEnabled('@validateFileButton');
+        $browser->element('@validateFileButton')->click();
     }
 
     /**
@@ -1229,14 +1235,10 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
      * @throws TimeoutException
      * @return void
      */
-    protected function assertDuplicateModalAndClose(Browser $browser): void
+    protected function assertServerValidationErrors(Browser $browser): void
     {
-        $browser->waitFor('@modalDuplicatesPicker');
-
-        $browser->waitFor('@modalDuplicatesPickerConfirm');
-        $browser->element('@modalDuplicatesPickerConfirm')->click();
-
-        $browser->waitUntilMissing('@modalDuplicatesPicker');
+        $browser->waitFor('@prevalidationRequestUploadErrors');
+        $browser->assertMissing('@uploadFileButton');
     }
 
     /**
