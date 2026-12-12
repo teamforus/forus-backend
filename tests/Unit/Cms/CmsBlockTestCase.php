@@ -5,6 +5,7 @@ namespace Tests\Unit\Cms;
 use App\Models\ImplementationPage;
 use App\Services\CmsService\ImplementationBlocks\Configs\BannerCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\CalloutCmsBlockConfig;
+use App\Services\CmsService\ImplementationBlocks\Configs\CardsCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\CmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\FaqCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\InfoCmsBlockConfig;
@@ -284,6 +285,42 @@ abstract class CmsBlockTestCase extends TestCase
                     'button_text' => null,
                     'button_link' => null,
                     'button_target_blank' => null,
+                ],
+            ]],
+        ]];
+    }
+
+    /**
+     * @param string|null $mediaUid
+     * @return array
+     */
+    protected function makeValidCmsCardsBlocksPayload(?string $mediaUid = null): array
+    {
+        return [[
+            'block_type_key' => CardsCmsBlockConfig::KEY,
+            'values' => [
+                'section_title' => 'In welke gemeente woon je?',
+                'section_description' => 'Kies je gemeente.',
+                'content_alignment' => CardsCmsBlockConfig::CONTENT_ALIGNMENT_CENTER,
+                'section_background_color' => '#ffffff',
+                'section_spacing' => CmsBlockConfig::SECTION_SPACING_DEFAULT,
+                'columns' => CardsCmsBlockConfig::COLUMNS_THREE,
+            ],
+            'items' => [[
+                'item_type_key' => CardsCmsBlockConfig::ITEM_TYPE_CARD,
+                'values' => [
+                    'image' => $mediaUid,
+                    'title' => 'Gemeente Nijmegen',
+                    'link' => 'https://example.com/nijmegen',
+                    'button_target_blank' => true,
+                ],
+            ], [
+                'item_type_key' => CardsCmsBlockConfig::ITEM_TYPE_CARD,
+                'values' => [
+                    'image' => null,
+                    'title' => 'Gemeente Wijchen',
+                    'link' => 'https://example.com/wijchen',
+                    'button_target_blank' => false,
                 ],
             ]],
         ]];
