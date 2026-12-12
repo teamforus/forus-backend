@@ -375,6 +375,44 @@ class ProviderVoucherProductPaymentTest extends TestCase
      * @throws Throwable
      * @return void
      */
+    public function testDisablingExternalPaymentsRejectsAnEarlierQuoteWithoutChargingTheVoucher(): void
+    {
+        [
+            'fundProvider' => $fundProvider,
+            'voucher' => $voucher,
+            'employee' => $employee,
+        ] = $this->makeVoucherCheckout();
+
+        $headers = $this->makeProviderAppHeaders($employee->identity);
+        $params = ['organization_id' => $employee->organization_id];
+        $product = $this->makeTestProduct($employee->organization, 25);
+        $this->approveCheckoutOffer($fundProvider, $product, ['payment_source' => 'external']);
+
+        $this
+            ->apiGetProviderVoucherProductQuote($voucher->address, $headers, $params, $product)
+            ->assertOk()
+            ->assertJsonPath('data.amount_external', '25.00');
+
+        $voucher->fund->fund_config->forceFill(['show_payment_source' => false])->save();
+
+        $this->assertListIds($this->apiGetProviderVoucherProducts($voucher->address, $headers, $params), []);
+        $this->assertProductUnavailable($voucher, $product, $headers, $params);
+
+        $this
+            ->rejectedPayment($voucher, $headers, [
+                ...$params,
+                'product_id' => $product->id,
+                'amount_external' => '25.00',
+                'amount_external_payment_method' => 'card',
+            ])
+            ->assertNotFound()
+            ->assertJsonPath('error', 'product_unavailable');
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testProductBecomingUnavailableReturnsTheProductErrorForQuoteAndPayment(): void
     {
         [

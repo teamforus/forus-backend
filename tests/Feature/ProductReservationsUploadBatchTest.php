@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Implementation;
 use App\Models\ProductReservation;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Foundation\Testing\WithFaker;
@@ -49,6 +50,39 @@ class ProductReservationsUploadBatchTest extends TestCase
         $log = $this->assertLogCreated($employee, $employee::EVENT_UPLOADED_RESERVATIONS, 1);
 
         $this->assertLoggedUploadedFileContent($log, [$data]);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDisabledExternalApprovalRejectsTheBatchBeforeRedeemingOtherRows(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_physical_cards' => true]);
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity(), [
+            'allow_provider_reservations_batch' => true,
+        ]);
+
+        [$regular, $external] = $this->makeTestProducts($provider, count: 2);
+        $this->addProductToFund($fund, $regular, false);
+        $this->addProductToFund($fund, $external, false);
+        $external->getFundProviderProduct($fund)->update(['payment_source' => 'external']);
+
+        $voucher = $fund->makeVoucher($this->makeIdentity(), amount: 100);
+        $card = $voucher->addPhysicalCard((string) random_int(1000000000000000, 9999999999999999));
+        $this->withHeader('Client-Type', Implementation::FRONTEND_PROVIDER_DASHBOARD);
+
+        $response = $this->apiMakeReservationRequestBatchRequest($provider, [
+            ['number' => $card->code, 'product_id' => $regular->id],
+            ['number' => $card->code, 'product_id' => $external->id],
+        ]);
+
+        $response
+            ->assertUnprocessable()
+            ->assertOnlyJsonValidationErrors(['reservations.1' => __('validation.external_payment_disabled')]);
+
+        $this->assertFalse($voucher->product_reservations()->exists());
     }
 
     /**

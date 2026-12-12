@@ -101,6 +101,10 @@ class ProviderProductReservationBatchItemPermissionsRule extends BaseRule
                 return trans('validation.product_reservation.external_payment_not_supported');
             }
 
+            if (!$voucher->fund->allowsExternalPayments()) {
+                return __('validation.external_payment_disabled');
+            }
+
             if (!$product->supportsExternalReservation()) {
                 return trans('validation.product_reservation.external_payment_product_type');
             }

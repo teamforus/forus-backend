@@ -124,6 +124,7 @@ class VoucherResource extends BaseJsonResource
 
         if ($product->usesExternalPayment($voucher->fund)) {
             $has_amount = BaseFormRequest::createFrom(request())->isWebshop() &&
+                $voucher->fund->allowsExternalPayments() &&
                 $product->supportsExternalReservation() &&
                 $voucher->hasMinimumBalanceForExternalPayment();
             $extra_payment_possible = false;

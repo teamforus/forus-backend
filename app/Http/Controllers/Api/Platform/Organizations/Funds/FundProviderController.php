@@ -89,7 +89,10 @@ class FundProviderController extends Controller
         $this->authorize('show', [$fund, $organization]);
         $this->authorize('updateSponsor', [$fundProvider, $organization, $fund]);
 
-        DB::transaction(function () use ($organization, $fundProvider, $request, $fund) {
+        DB::transaction(function () use ($organization, $fundProvider, $request) {
+            $products = $request->post('enable_products') ?? [];
+            $fundProvider->validateProductPaymentSources($products);
+
             $fundProvider->update($request->only([
                 'allow_products', 'allow_budget', 'excluded', 'allow_provider_messages',
                 ...($organization->allow_provider_extra_payments ? [
@@ -101,8 +104,8 @@ class FundProviderController extends Controller
                 $fundProvider->setState($request->post('state'));
             }
 
-            if ($request->post('enable_products')) {
-                $fundProvider->approveProducts($request->input('enable_products'));
+            if ($products) {
+                $fundProvider->approveProducts($products);
             }
 
             if ($request->post('disable_products')) {

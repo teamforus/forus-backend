@@ -18,7 +18,7 @@ class RequesterProductTest extends TestCase
     {
         $sponsor = $this->makeTestOrganization($this->makeIdentity());
         $voucherFund = $this->makeTestFund($sponsor);
-        $externalFund = $this->makeTestFund($sponsor);
+        $externalFund = $this->makeTestFund($sponsor, fundConfigsData: ['show_payment_source' => true]);
         $provider = $this->makeTestProviderOrganization($this->makeIdentity());
         $product = $this->makeTestProduct($provider, 100);
 
@@ -45,9 +45,21 @@ class RequesterProductTest extends TestCase
             $this->assertSame('voucher', $funds[$voucherFund->id]['payment_source']);
             $this->assertSame(currency_format_locale(70), $funds[$externalFund->id]['user_price']['value']);
             $this->assertSame('external', $funds[$externalFund->id]['payment_source']);
+            $this->assertTrue($funds[$externalFund->id]['external_payment_required']);
             $this->assertArrayNotHasKey('amount_sponsor', $funds[$externalFund->id]);
             $this->assertArrayNotHasKey('amount_sponsor_locale', $funds[$externalFund->id]);
         }
+
+        $externalFund->fund_config->forceFill(['show_payment_source' => false])->save();
+
+        $details = $this->apiGetRequesterAppProduct($product, $headers)->assertOk();
+        $funds = $details->collect('data.funds')->keyBy('id');
+
+        $this->assertTrue($funds[$voucherFund->id]['feature_reservations_enabled']);
+        $this->assertSame('external', $funds[$externalFund->id]['payment_source']);
+        $this->assertFalse($funds[$externalFund->id]['external_payment_required']);
+        $this->assertFalse($funds[$externalFund->id]['feature_scanning_enabled']);
+        $this->assertFalse($funds[$externalFund->id]['feature_reservations_enabled']);
     }
 
     /**

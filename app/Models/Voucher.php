@@ -1075,6 +1075,12 @@ class Voucher extends Model
                 ]);
             }
 
+            if (!$this->fund->allowsExternalPayments()) {
+                throw ValidationException::withMessages([
+                    'product_id' => __('validation.external_payment_disabled'),
+                ]);
+            }
+
             if (!$product->supportsExternalReservation()) {
                 throw ValidationException::withMessages([
                     'product_id' => trans('validation.product_reservation.external_payment_product_type'),

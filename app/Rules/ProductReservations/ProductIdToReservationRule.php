@@ -81,6 +81,10 @@ class ProductIdToReservationRule extends BaseRule
                 return $this->reject(trans('validation.product_reservation.external_payment_not_supported'));
             }
 
+            if (!$voucher->fund->allowsExternalPayments()) {
+                return $this->reject(__('validation.external_payment_disabled'));
+            }
+
             if (!$product->supportsExternalReservation()) {
                 return $this->reject(trans('validation.product_reservation.external_payment_product_type'));
             }

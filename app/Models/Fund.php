@@ -811,6 +811,14 @@ class Fund extends Model
     }
 
     /**
+     * @return bool
+     */
+    public function allowsExternalPayments(): bool
+    {
+        return $this->fund_config->show_payment_source ?? false;
+    }
+
+    /**
      * @return float
      * @noinspection PhpUnused
      */

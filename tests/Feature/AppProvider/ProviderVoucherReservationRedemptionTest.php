@@ -173,6 +173,8 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
         $product = $this->makeTestProduct($employee->organization, 25, attributes: ['total_amount' => 1]);
         $this->approveCheckoutOffer($fundProvider, $product, ['payment_source' => 'external']);
         $reservation = $voucher->reserveProduct($product, allowExternalPayment: true);
+
+        $voucher->fund->fund_config->forceFill(['show_payment_source' => false])->save();
         $product->update(['price' => 30]);
 
         $before = $this->paymentState($voucher);

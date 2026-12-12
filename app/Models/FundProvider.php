@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Events\FundProviders\FundProviderStateUpdated;
 use App\Events\Products\ProductApproved;
 use App\Events\Products\ProductRevoked;
+use App\Models\Enums\ProductPaymentSource;
 use App\Scopes\Builders\FundProviderQuery;
 use App\Scopes\Builders\FundQuery;
 use App\Scopes\Builders\ImplementationQuery;
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 
 /**
  * App\Models\FundProvider.
@@ -109,6 +111,7 @@ class FundProvider extends Model
         'allow_extra_payments', 'allow_extra_payments_full',
         'allow_products', 'allow_budget', 'allow_some_products', 'excluded',
         'allow_provider_messages',
+        'product_id',
     ];
 
     /**
@@ -354,6 +357,36 @@ class FundProvider extends Model
 
     /**
      * @param array $products
+     * @throws ValidationException
+     * @return void
+     */
+    public function validateProductPaymentSources(array $products): void
+    {
+        if (!$products || $this->fund->allowsExternalPayments()) {
+            return;
+        }
+
+        $approvals = $this->latestProductApprovals(withTrashed: true)
+            ->whereIn('product_id', Arr::pluck($products, 'id'))
+            ->get(['product_id', 'payment_source'])
+            ->unique('product_id')
+            ->keyBy('product_id');
+
+        foreach ($products as $index => $product) {
+            /** @var FundProviderProduct $approval */
+            $approval = $approvals->get((int) $product['id']);
+            $source = $product['payment_source'] ?? $approval?->payment_source->value;
+
+            if ($source === ProductPaymentSource::External->value) {
+                throw ValidationException::withMessages([
+                    "enable_products.$index.payment_source" => __('validation.external_payment_disabled'),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * @param array $products
      * @return $this
      */
     public function approveProducts(array $products): self
@@ -499,25 +532,29 @@ class FundProvider extends Model
     }
 
     /**
+     * @param bool $withTrashed
+     * @return HasMany<FundProviderProduct, FundProvider>
+     */
+    protected function latestProductApprovals(bool $withTrashed = false): HasMany
+    {
+        $approvals = $withTrashed ? $this->fund_provider_products_with_trashed() : $this->fund_provider_products();
+
+        return $approvals->latest()->latest('id');
+    }
+
+    /**
      * @param array $data
      * @param bool $withTrashed
      * @return FundProviderProduct
      */
-    protected function findFundProviderProductByIdOrCreate(
-        array $data,
-        bool $withTrashed = false,
-    ): FundProviderProduct {
-        $query = $this->fund_provider_products()
-            ->latest()
-            ->latest('id');
-
-        if ($withTrashed) {
-            $query->withTrashed();
-        }
-
-        return $query->firstOrCreate([
+    protected function findOrCreateProductApproval(array $data, bool $withTrashed = false): FundProviderProduct
+    {
+        /** @var Model|FundProviderProduct $approval */
+        $approval = $this->latestProductApprovals($withTrashed)->firstOrCreate([
             'product_id' => $data['id'],
         ], $data);
+
+        return $approval;
     }
 
     /**
@@ -526,7 +563,7 @@ class FundProvider extends Model
      */
     protected function approveProduct(array $data): FundProviderProduct
     {
-        $fundProviderProduct = $this->findFundProviderProductByIdOrCreate($data, true);
+        $fundProviderProduct = $this->findOrCreateProductApproval($data, withTrashed: true);
 
         if ($fundProviderProduct->wasRecentlyCreated) {
             $fundProviderProduct->refresh();
@@ -560,7 +597,7 @@ class FundProvider extends Model
 
         if ($hasChanged) {
             $fundProviderProduct->delete();
-            $fundProviderProduct = $this->findFundProviderProductByIdOrCreate($data);
+            $fundProviderProduct = $this->findOrCreateProductApproval($data);
         }
 
         return tap($fundProviderProduct)->update($data);

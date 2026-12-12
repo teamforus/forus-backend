@@ -224,6 +224,7 @@ return [
         'reservation_used' => 'De reservering is al gebruikt',
         'reservation_product_removed' => 'Het aanbod is verwijderd van deze reservering.',
     ],
+    'external_payment_disabled' => 'Betalen buiten het platform is voor dit fonds uitgeschakeld.',
     'product_reservation' => [
         'external_payment_not_supported' => 'Deze app ondersteunt betalen buiten het platform nog niet.',
         'external_payment_product_type' => 'Bij dit aanbod kunt u niet kiezen voor betaling buiten het platform als u reserveert.',

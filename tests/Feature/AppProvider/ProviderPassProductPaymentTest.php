@@ -344,6 +344,46 @@ class ProviderPassProductPaymentTest extends TestCase
      * @throws Throwable
      * @return void
      */
+    public function testExternalOfferOnlyListsVouchersFromFundsAllowingExternalPayments(): void
+    {
+        [
+            'pass' => $pass,
+            'provider' => $provider,
+            'fundProvider' => $fundProvider,
+            'voucher' => $eligible,
+            'fund' => $fund,
+            'owner' => $owner,
+        ] = $this->makePassCheckout();
+
+        $product = $this->makeTestProduct($provider, 25);
+        $this->approveCheckoutOffer($fundProvider, $product, ['payment_source' => 'external']);
+
+        $disabledFund = $this->makeTestFund($fund->organization);
+        $pass->type()->firstOrFail()->funds()->attach($disabledFund->id);
+        $this->addProductToFund($disabledFund, $product, false);
+        $product->getFundProviderProduct($disabledFund)->update(['payment_source' => 'external']);
+        $blocked = $this->makeTestVoucher($disabledFund, $owner, amount: 60);
+
+        $headers = $this->makeProviderAppHeaders($provider->identity);
+        $params = ['organization_id' => $provider->id];
+
+        $choices = $this->apiGetProviderPassProductVoucherChoices($pass, $headers, $params, $product);
+
+        $this->assertListIds($choices, [$eligible->id]);
+        $choices->assertJsonPath('data.0.payment_source', 'external');
+
+        $this->assertPaymentRejected($pass, $headers, $blocked, [
+            ...$params,
+            ...$this->purchase($blocked, $product),
+            'amount_external' => 25,
+            'amount_external_payment_method' => 'cash',
+        ]);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testProductPurchaseRejectsAVoucherThatCannotBuyTheSelectedOffer(): void
     {
         [

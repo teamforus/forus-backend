@@ -68,7 +68,9 @@ class FundProviderProductQuery
                     });
                 });
 
-                if ($externalPriceTypes && $voucher->hasMinimumBalanceForExternalPayment()) {
+                if ($externalPriceTypes &&
+                    $voucher->fund->allowsExternalPayments() &&
+                    $voucher->hasMinimumBalanceForExternalPayment()) {
                     $builder->orWhere(function (Builder $builder) use ($externalPriceTypes) {
                         $builder->where('payment_source', ProductPaymentSource::External);
 

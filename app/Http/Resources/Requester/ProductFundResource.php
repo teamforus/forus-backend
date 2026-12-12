@@ -20,6 +20,10 @@ class ProductFundResource extends BaseJsonResource
 {
     use FormatsProductPrices;
 
+    public const array LOAD = [
+        'fund_config:fund_id,show_payment_source',
+    ];
+
     public const array LOAD_NESTED = [
         'logo' => MediaSmallResource::class,
     ];
@@ -67,6 +71,7 @@ class ProductFundResource extends BaseJsonResource
             ),
             'payment_source' => $this->fundProviderProduct?->payment_source ?? ProductPaymentSource::Voucher,
             'external_payment_required' => $this->fundProviderProduct?->payment_source === ProductPaymentSource::External &&
+                $fund->allowsExternalPayments() &&
                 $product->supportsExternalReservation() &&
                 bccomp($this->fundProviderProduct->externalPaymentAmounts($product->price)->amountExternal, '0', 2) > 0,
             ...$this->features,

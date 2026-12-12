@@ -63,6 +63,8 @@ trait MakesProviderCheckout
      */
     protected function makeCheckoutModels(Fund $fund, Identity $owner): array
     {
+        $fund->fund_config->forceFill(['show_payment_source' => true])->save();
+
         $provider = $this->makeTestProviderOrganization($this->makeIdentity());
         $fundProvider = $this->makeTestFundProvider($provider, $fund);
         $fundProvider->update(['allow_products' => false]);
