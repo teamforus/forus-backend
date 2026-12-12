@@ -3575,6 +3575,7 @@ trait MakesApiRequests
      * @param Organization $providerOrganization
      * @param array $data
      * @param Identity $identity
+     * @param bool $fallback
      * @return TestResponse
      */
     protected function makeProviderVoucherTransactionRequest(
@@ -3582,10 +3583,11 @@ trait MakesApiRequests
         Organization $providerOrganization,
         array $data,
         Identity $identity,
+        bool $fallback = false,
     ): TestResponse {
-        $manualVoucherToken = $voucher->address;
+        $prefix = $fallback ? '/api/v1/platform' : '/api/v1/platform/provider';
 
-        return $this->postJson("/api/v1/platform/provider/vouchers/$manualVoucherToken/transactions", [
+        return $this->postJson("$prefix/vouchers/$voucher->address/transactions", [
             'organization_id' => $providerOrganization->id,
             ...$data,
         ], $this->makeApiHeaders($identity));

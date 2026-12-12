@@ -11,6 +11,8 @@ use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -37,6 +39,7 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
      * @throws AuthorizationException
      * @throws ValidationException
      * @throws AuthorizationJsonException
+     * @throws HttpResponseException
      * @return bool
      */
     public function authorize(): bool
@@ -53,10 +56,9 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
             ]);
         }
 
-        if ($voucher->product_reservation?->usesExternalPayment() || ($productId !== null &&
-            Product::find($productId)?->usesExternalPayment($voucher->fund))) {
-            abort(422, trans('validation.product_reservation.external_payment_not_supported'));
-        }
+        $product = $voucher->isBudgetType() && $productId !== null ? Product::find($productId) : null;
+
+        $this->validatePaymentSource($voucher, $product);
 
         if ($this->has('product_id') && $this->has('amount')) {
             abort(422, 'Je kan alleen `product_id` of `amount` indienen maar niet beide tegelijkertijd.');
@@ -90,6 +92,21 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
         }
 
         throw new UnauthorizedException('Invalid voucher type.');
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @param Product|null $product
+     * @throws HttpResponseException
+     * @return void
+     */
+    public function validatePaymentSource(Voucher $voucher, ?Product $product): void
+    {
+        if ($voucher->usesExternalProductPayment($product)) {
+            abort(new JsonResponse([
+                'message' => trans('validation.product_reservation.external_payment_not_supported'),
+            ], 422));
+        }
     }
 
     /**

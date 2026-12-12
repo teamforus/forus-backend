@@ -1156,6 +1156,19 @@ class Voucher extends Model
     }
 
     /**
+     * @param Product|null $product
+     * @return bool
+     */
+    public function usesExternalProductPayment(?Product $product = null): bool
+    {
+        if ($this->product_reservation) {
+            return $this->product_reservation->usesExternalPayment();
+        }
+
+        return ($product ?? $this->product)?->usesExternalPayment($this->fund) ?? false;
+    }
+
+    /**
      * @param string|null $balance
      * @return bool
      */

@@ -24,7 +24,7 @@ class ProductVouchersController extends Controller
     ): AnonymousResourceCollection {
         $this->authorize('viewAnyPublic', Product::class);
 
-        $productVouchersQuery = VoucherQuery::whereProductVouchersCanBeScannedForFundBy(
+        $productVouchersQuery = VoucherQuery::whereProductVouchersScannableByLegacyProvider(
             builder: $voucher->product_vouchers()->getQuery(),
             identity_address: $request->auth_address(),
             fund_id: $voucher->fund_id,

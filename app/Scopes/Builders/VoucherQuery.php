@@ -17,16 +17,21 @@ use Illuminate\Support\Facades\DB;
 class VoucherQuery
 {
     /**
+     * Limit product vouchers to those scannable through the legacy provider API.
+     * Only voucher-funded payments are supported. Reservations use their saved
+     * payment source, while standalone vouchers use the current product approval.
+     *
+     * @deprecated Used exclusively by the legacy provider API. Remove when the legacy provider endpoints are retired.
      * @param Builder|Relation|Voucher $builder
      * @param string $identity_address
-     * @param $fund_id
+     * @param int $fund_id
      * @param Builder|int|array|null $organization_id Provider organization id
      * @return Builder|Relation|Voucher
      */
-    public static function whereProductVouchersCanBeScannedForFundBy(
+    public static function whereProductVouchersScannableByLegacyProvider(
         Builder|Relation|Voucher $builder,
         string $identity_address,
-        $fund_id,
+        int $fund_id,
         Builder|int|array|null $organization_id,
     ): Builder|Relation|Voucher {
         $builder->whereHas('product', static function (Builder $builder) use (
@@ -55,6 +60,12 @@ class VoucherQuery
             });
 
             ProductQuery::approvedForFundsFilter($builder, $fund_id);
+
+            $builder->whereDoesntHave('fund_provider_products', function (Builder $query) use ($fund_id) {
+                $query->whereNull('vouchers.product_reservation_id');
+                $query->where('fund_provider_products.id', FundProviderProductQuery::latestApprovalIdForFund($fund_id));
+                $query->where('payment_source', ProductPaymentSource::External);
+            });
         });
 
         return $builder->where(function (Builder $builder) {

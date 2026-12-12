@@ -31,6 +31,8 @@ class TransactionsController extends Controller
             $productId = $voucher->product_id ?? $request->input('product_id');
             $product = $productId ? Product::lockForUpdate()->findOrFail($productId) : null;
 
+            $request->validatePaymentSource($voucher, $product);
+
             if ($voucher->isBudgetType() && $request->has('product_id')) {
                 $this->authorize('useAsProviderWithProducts', [$voucher, $request->input('product_id')]);
             } else {

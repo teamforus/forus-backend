@@ -465,7 +465,7 @@ class VoucherPolicy
             return $voucherAvailable;
         }
 
-        if (VoucherQuery::whereProductVouchersCanBeScannedForFundBy(
+        if (VoucherQuery::whereProductVouchersScannableByLegacyProvider(
             builder: $voucher->product_vouchers()->getQuery(),
             identity_address: $identity->address,
             fund_id: $voucher->fund_id,
@@ -542,7 +542,7 @@ class VoucherPolicy
         Voucher $voucher,
         int $product_id = null
     ): Response|bool {
-        if ($voucher->product_reservation?->usesExternalPayment()) {
+        if ($voucher->usesExternalProductPayment()) {
             return $this->deny([
                 'message' => trans('validation.product_reservation.external_payment_not_supported'),
             ]);

@@ -12,6 +12,7 @@ use App\Models\Permission;
 use App\Models\Voucher;
 use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
+use App\Scopes\Builders\VoucherQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -25,7 +26,6 @@ class ProviderAppVoucherResource extends BaseJsonResource
     public const array LOAD = [
         'fund.organization',
         'fund.fund_config',
-        'product_vouchers.product_reservation',
     ];
 
     public const array LOAD_NESTED = [
@@ -168,16 +168,16 @@ class ProviderAppVoucherResource extends BaseJsonResource
                 });
             });
 
-            foreach ($voucher->product_vouchers as $product_voucher) {
-                if ($product_voucher->product_reservation?->usesExternalPayment()) {
-                    continue;
-                }
+            $childVouchers = VoucherQuery::whereProductVouchersScannableByLegacyProvider(
+                $voucher->product_vouchers()->getQuery(),
+                $identityAddress,
+                $voucher->fund_id,
+                null,
+            );
 
-                // Or where at least one of the product vouchers is available for usage
-                $builder->orWhere(function (Builder $builder) use ($identityAddress, $product_voucher) {
-                    OrganizationQuery::whereHasPermissionToScanVoucher($builder, $identityAddress, $product_voucher);
-                });
-            }
+            $builder->orWhereHas('products', function (Builder $products) use ($childVouchers) {
+                $products->whereIn('products.id', $childVouchers->select('vouchers.product_id'));
+            });
         });
 
         return $this->organizationsQueryToList($builder);
