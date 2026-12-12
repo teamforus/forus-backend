@@ -34,6 +34,7 @@ class HouseholdResource extends BaseJsonResource
             'city' => $this->resource->city,
             'street' => $this->resource->street,
             'house_nr' => $this->resource->house_nr,
+            'house_letter' => $this->resource->house_letter,
             'house_nr_addition' => $this->resource->house_nr_addition,
             'postal_code' => $this->resource->postal_code,
             'neighborhood_name' => $this->resource->neighborhood_name,

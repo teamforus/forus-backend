@@ -52,6 +52,8 @@ class Person extends BasePerson
         return [
             'street' => $this->data['verblijfplaats']['straat'] ?? '',
             'house_number' => $this->data['verblijfplaats']['huisnummer'] ?? '',
+            'house_letter' => $this->data['verblijfplaats']['huisletter'] ?? '',
+            'house_number_addition' => $this->data['verblijfplaats']['huisnummertoevoeging'] ?? '',
             'postcode' => $this->data['verblijfplaats']['postcode'] ?? '',
             'function_address' => $this->data['verblijfplaats']['functieAdres'] ?? '',
             'short_name' => $this->data['verblijfplaats']['korteNaam'] ?? '',
@@ -77,7 +79,10 @@ class Person extends BasePerson
         return implode("\n", [
             implode(' ', array_filter([
                 Arr::get($residence, 'street'),
-                Arr::get($residence, 'house_number'),
+                implode('', array_filter([
+                    Arr::get($residence, 'house_number'),
+                    Arr::get($residence, 'house_letter'),
+                ])),
             ])),
             Arr::get($residence, 'postcode'),
         ]);

@@ -138,6 +138,7 @@ return [
     'city_name' => 'Het lijkt erop dat de :attribute niet klopt.',
     'street_name' => 'Het lijkt erop dat de :attribute niet klopt.',
     'house_number' => 'Het lijkt erop dat het :attribute niet klopt.',
+    'house_letter' => 'Het lijkt erop dat de :attribute niet klopt.',
     'house_addition' => 'Het lijkt erop dat de :attribute niet klopt.',
     'postcode' => 'Het lijkt erop dat de :attribute niet klopt.',
     'ean_code' => 'Het :attribute is geen geldige EAN-code.',
@@ -315,6 +316,7 @@ return [
         'external_page_url' => 'externe url',
 
         'house_nr' => 'huisnummer',
+        'house_letter' => 'huisletter',
         'house_nr_addition' => 'huisnummertoevoeging',
         'postal_code' => 'postcode',
         'street' => 'straat',

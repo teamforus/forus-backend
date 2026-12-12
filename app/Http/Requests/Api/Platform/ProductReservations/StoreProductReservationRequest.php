@@ -70,13 +70,14 @@ class StoreProductReservationRequest extends BaseProductReservationFieldRequest
                 'city' => ['nullable'],
                 'street' => ['nullable'],
                 'house_nr' => ['nullable'],
+                'house_letter' => ['nullable'],
                 'house_nr_addition' => ['nullable'],
                 'postal_code' => ['nullable'],
             ]);
         }
 
         $isPartiallyFilled = !empty(array_filter($this->only([
-            'city', 'street', 'house_nr_addition', 'postal_code',
+            'city', 'street', 'house_letter', 'house_nr_addition', 'postal_code',
         ])));
 
         $required = $isPartiallyFilled || $product?->reservation_address_is_required;
@@ -85,6 +86,7 @@ class StoreProductReservationRequest extends BaseProductReservationFieldRequest
             'city' => [$required ? 'required' : 'nullable', 'city_name'],
             'street' => [$required ? 'required' : 'nullable', 'street_name'],
             'house_nr' => [$required ? 'required' : 'nullable', 'house_number'],
+            'house_letter' => ['nullable', 'house_letter'],
             'house_nr_addition' => ['nullable', 'house_addition'],
             'postal_code' => [$required ? 'required' : 'nullable', 'postcode'],
         ]);

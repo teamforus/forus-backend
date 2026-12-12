@@ -273,6 +273,7 @@ return [
     'physical_card_requests' => [
         'address' => 'ADRES',
         'house' => 'HUISNUMMER',
+        'house_letter' => 'HUISLETTER',
         'house_addition' => 'HUISNR_TOEVOEGING',
         'postcode' => 'POSTCODE',
         'city' => 'PLAATS',

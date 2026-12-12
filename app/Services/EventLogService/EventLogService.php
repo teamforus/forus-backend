@@ -380,7 +380,8 @@ class EventLogService implements IEventLogService
             'house' => $physicalCardRequest->house,
             'address' => $physicalCardRequest->address,
             'postcode' => $physicalCardRequest->postcode,
-            'house_addition' => $physicalCardRequest->house_addition,
+            'house_letter' => $physicalCardRequest->house_letter ?? '',
+            'house_addition' => $physicalCardRequest->house_addition ?? '',
         ], 'physical_card_request_');
     }
 

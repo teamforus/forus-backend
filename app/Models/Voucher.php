@@ -1101,7 +1101,7 @@ class Voucher extends Model
             'amount_extra' => $extra_amount,
             ...Arr::only($extraData, [
                 'first_name', 'last_name', 'user_note', 'note', 'phone', 'birth_date',
-                'street', 'house_nr', 'house_nr_addition', 'city', 'postal_code',
+                'street', 'house_nr', 'house_letter', 'house_nr_addition', 'city', 'postal_code',
             ]),
             ...$product->only([
                 'price', 'price_type', 'price_discount',
@@ -1430,7 +1430,7 @@ class Voucher extends Model
         bool $shouldNotifyRequester = false
     ): PhysicalCardRequest|Model {
         $cardRequest = $this->physical_card_requests()->create(Arr::only($options, [
-            'address', 'house', 'house_addition', 'postcode', 'city', 'employee_id', 'physical_card_type_id',
+            'address', 'house', 'house_letter', 'house_addition', 'postcode', 'city', 'employee_id', 'physical_card_type_id',
         ]));
 
         Event::dispatch(new VoucherPhysicalCardRequestedEvent($this, $cardRequest, $shouldNotifyRequester));

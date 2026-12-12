@@ -16,6 +16,7 @@ class PhysicalCardRequestsExport extends BaseExport
     protected static array $exportFields = [
         'address',
         'house',
+        'house_letter',
         'house_addition',
         'postcode',
         'city',
@@ -30,6 +31,7 @@ class PhysicalCardRequestsExport extends BaseExport
         return $model->only([
             'address',
             'house',
+            'house_letter',
             'house_addition',
             'postcode',
             'city',

@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $city
  * @property string|null $street
  * @property string|null $house_nr
+ * @property string|null $house_letter
  * @property string|null $house_nr_addition
  * @property string|null $postal_code
  * @property string|null $neighborhood_name
@@ -101,6 +102,7 @@ class Household extends Model
         'city',
         'street',
         'house_nr',
+        'house_letter',
         'house_nr_addition',
         'postal_code',
         'neighborhood_name',

@@ -49,6 +49,7 @@ use Throwable;
  * @property string $address
  * @property string|null $street
  * @property string|null $house_nr
+ * @property string|null $house_letter
  * @property string|null $house_nr_addition
  * @property string|null $postal_code
  * @property string|null $city
@@ -217,7 +218,7 @@ class ProductReservation extends Model
         'amount', 'amount_voucher', 'state', 'accepted_at', 'rejected_at', 'canceled_at',
         'price', 'price_type', 'price_discount', 'code', 'note', 'employee_id',
         'first_name', 'last_name', 'user_note', 'phone', 'address', 'birth_date', 'archived',
-        'street', 'house_nr', 'house_nr_addition', 'postal_code', 'city', 'amount_extra',
+        'street', 'house_nr', 'house_letter', 'house_nr_addition', 'postal_code', 'city', 'amount_extra',
         'cancellation_note', 'rejection_note', 'invoice_number', 'accepted_note',
     ];
 
@@ -252,7 +253,7 @@ class ProductReservation extends Model
     public function getAddressAttribute($value): string
     {
         return trim($value ?: sprintf('%s %s', $this->street ?: '', implode(', ', array_filter([
-            $this->house_nr, $this->house_nr_addition, $this->postal_code, $this->city,
+            $this->house_nr . $this->house_letter, $this->house_nr_addition, $this->postal_code, $this->city,
         ]))));
     }
 

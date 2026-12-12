@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $employee_id
  * @property string $address
  * @property string $house
+ * @property string|null $house_letter
  * @property string|null $house_addition
  * @property string $postcode
  * @property string $city
@@ -46,7 +47,7 @@ class PhysicalCardRequest extends Model
      * @var string[]
      */
     protected $fillable = [
-        'address', 'house', 'house_addition', 'postcode', 'city', 'employee_id', 'physical_card_type_id',
+        'address', 'house', 'house_letter', 'house_addition', 'postcode', 'city', 'employee_id', 'physical_card_type_id',
     ];
 
     /**

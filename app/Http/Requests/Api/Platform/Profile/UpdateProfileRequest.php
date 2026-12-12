@@ -38,7 +38,8 @@ class UpdateProfileRequest extends BaseFormRequest
     public function rules(): array
     {
         $keys = [
-            'mobile', 'telephone', 'city', 'street', 'house_number', 'house_number_addition', 'postal_code',
+            'mobile', 'telephone', 'city', 'street', 'house_number', 'house_letter', 'house_number_addition',
+            'postal_code',
         ];
 
         $recordTypes = RecordType::searchRecordTypes(

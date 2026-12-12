@@ -361,6 +361,7 @@ class RecordTypesTableSeeder extends DatabaseSeeder
         'validation_key' => RecordValidationKey::HOUSE_LETTER,
         'profile_records' => true,
         'requester_imports' => true,
+        'profile_requester_editable' => true,
         'criteria' => true,
     ], [
         'key' => 'mailing_street',
@@ -427,7 +428,7 @@ class RecordTypesTableSeeder extends DatabaseSeeder
                 'telephone', 'mobile',
             ],
             'address' => [
-                'city', 'street', 'house_number', 'house_number_addition', 'postal_code',
+                'city', 'street', 'house_number', 'house_letter', 'house_number_addition', 'postal_code',
                 'neighborhood_name', 'municipality_name',
             ],
             'mailing_address' => [
