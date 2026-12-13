@@ -361,13 +361,8 @@ readonly class ProviderCheckoutService
             return false;
         }
 
-        // a standalone voucher needs a free unit, while a reservation uses the unit it already holds
-        if (!$product->unlimited_stock) {
-            $reserved = $voucher->product_reservation_id === null ? $product->countReserved() : 0;
-
-            if ($product->countSold() + $reserved >= $product->total_amount) {
-                return false;
-            }
+        if (!$product->hasStockForVoucher($voucher)) {
+            return false;
         }
 
         return ProductQuery::approvedForFundsFilter(

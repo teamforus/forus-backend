@@ -647,6 +647,22 @@ class Product extends Model
     }
 
     /**
+     * @param Voucher $voucher
+     * @return bool
+     */
+    public function hasStockForVoucher(Voucher $voucher): bool
+    {
+        if ($this->unlimited_stock) {
+            return true;
+        }
+
+        // a standalone voucher needs a free unit, while a reservation uses the unit it already holds
+        $reserved = $voucher->product_reservation_id === null ? $this->countReserved() : 0;
+
+        return $this->countSold() + $reserved < $this->total_amount;
+    }
+
+    /**
      * Count actually sold products.
      *
      * @param Fund|null $fund

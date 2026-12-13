@@ -58,6 +58,50 @@ class VouchersProviderMeAppTest extends TestCase
      * @throws Throwable
      * @return void
      */
+    public function testStandaloneProductVoucherCannotConsumeReservedStock(): void
+    {
+        [
+            'provider' => $provider,
+            'fundProvider' => $fundProvider,
+            'employee' => $employee,
+            'voucher' => $budgetVoucher,
+        ] = $this->makeVoucherCheckout();
+
+        $product = $this->makeTestProduct($provider, attributes: ['total_amount' => 1]);
+        $this->approveCheckoutOffer($fundProvider, $product);
+
+        $issuedVoucher = $this->makeTestProductVoucher(
+            $budgetVoucher->fund,
+            $this->makeIdentity(),
+            productId: $product->id,
+        );
+
+        $reservation = $budgetVoucher->reserveProduct($product);
+        $payment = ['amount' => $product->price];
+
+        $this
+            ->makeProviderVoucherTransactionRequest($issuedVoucher, $provider, $payment, $employee->identity)
+            ->assertForbidden();
+
+        $this->assertFalse($issuedVoucher->transactions()->exists());
+        $this->assertTrue($reservation->refresh()->isPending());
+
+        $this->useNextPaymentIp();
+        $this->makeProviderVoucherTransaction(
+            $reservation->product_voucher,
+            $provider,
+            ['product_id' => $product->id],
+            $employee->identity,
+        );
+
+        $this->assertTrue($reservation->refresh()->isAccepted());
+        $this->assertSame(1, $product->countSold());
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testOldProviderCannotRedeemAnExternalIssuedVoucherWithoutProductId(): void
     {
         $this->assertExternalIssuedVoucherRejected(fallback: false);

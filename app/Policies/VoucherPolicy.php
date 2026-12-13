@@ -556,7 +556,13 @@ class VoucherPolicy
         $applied = $voucher->fund->providers()->pluck('organization_id');
         $providers = OrganizationQuery::queryByIdentityPermissions($identity->address, Permission::SCAN_VOUCHERS);
         $providers = $providers->pluck('id');
-        extract($this->getVoucherProvidersLists($voucher, $product_id));
+        $providerLists = $this->getVoucherProvidersLists($voucher, $product_id);
+
+        if ($providerLists instanceof Response) {
+            return $providerLists;
+        }
+
+        extract($providerLists);
 
         // None of identity organizations applied to the fund
         if ($providers->intersect($applied)->count() === 0) {
@@ -720,8 +726,7 @@ class VoucherPolicy
                 return $this->deny('product_no_longer_available');
             }
 
-            if (!$voucher->product->unlimited_stock &&
-                ($voucher->product->countSold() >= $voucher->product->total_amount)) {
+            if (!$voucher->product->hasStockForVoucher($voucher)) {
                 return $this->deny('product_sold_out');
             }
 
