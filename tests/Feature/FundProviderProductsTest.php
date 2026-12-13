@@ -256,6 +256,104 @@ class FundProviderProductsTest extends TestCase
     /**
      * @return void
      */
+    public function testProductMinimumPriceUsesLatestApprovalPerFund(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor);
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity());
+        $product = $this->makeTestProduct($provider, 100);
+        $otherProduct = $this->makeTestProduct($provider, 60);
+
+        $this->addProductToFund($fund, $otherProduct, false);
+        $this->addProductToFund($fund, $product, false);
+
+        $approval = $product->getFundProviderProduct($fund);
+        $approval->update(['payment_type' => 'subsidy', 'amount' => 80]);
+
+        $latestApproval = $approval
+            ->replicate()
+            ->forceFill(['amount' => 30, 'created_at' => $approval->created_at]);
+
+        $latestApproval->save();
+
+        $url = "/api/v1/platform/products?organization_id=$provider->id&order_by=price_min&order_dir=asc";
+        $headers = $this->makeRequesterAppHeaders();
+
+        $this
+            ->apiGetRequesterAppProduct($product, $headers)
+            ->assertOk()
+            ->assertJsonPath('data.user_price.value', currency_format_locale(70));
+
+        $this
+            ->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $otherProduct->id)
+            ->assertJsonPath('data.1.id', $product->id)
+            ->assertJsonPath('data.1.price_min', '70.00');
+
+        $secondFund = $this->makeTestFund($sponsor);
+        $this->addProductToFund($secondFund, $product, false);
+        $secondApproval = $product->getFundProviderProduct($secondFund);
+        $secondApproval->update(['payment_type' => 'subsidy', 'amount' => 50]);
+
+        $this
+            ->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $product->id)
+            ->assertJsonPath('data.0.price_min', '50.00');
+
+        $this
+            ->apiGetRequesterAppProduct($product, $headers)
+            ->assertOk()
+            ->assertJsonPath('data.user_price.value', currency_format_locale(50));
+
+        $secondApproval->fund_provider->update(['excluded' => true]);
+        $latestApproval->update(['payment_type' => 'budget', 'amount' => null]);
+
+        $this
+            ->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('data.1.id', $product->id)
+            ->assertJsonPath('data.1.price_min', '100.00');
+    }
+
+    /**
+     * @return void
+     */
+    public function testDiscountProductHistoryDoesNotShowNegativeRequesterPrice(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $sponsor = $fundProvider->fund->organization->identity;
+        $provider = $fundProvider->organization;
+        $regular = $this->makeTestProduct($provider, 25);
+
+        $discount = $this->makeTestProduct($provider, 0, attributes: [
+            'price_type' => Product::PRICE_TYPE_DISCOUNT_PERCENTAGE,
+            'price_discount' => 20,
+        ]);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted', enable: [
+            $this->productData($discount->id, 'subsidy', amount: 5),
+            $this->productData($regular->id, 'subsidy', amount: 5),
+        ]);
+
+        $this
+            ->apiGetSponsorFundProviderProductRequest($fundProvider, $discount, $sponsor)
+            ->assertOk()
+            ->assertJsonStructure(['data' => ['deals_history' => [['amount_identity', 'amount_identity_locale']]]])
+            ->assertJsonPath('data.deals_history.0.amount_identity', null)
+            ->assertJsonPath('data.deals_history.0.amount_identity_locale', null);
+
+        $this
+            ->apiGetSponsorFundProviderProductRequest($fundProvider, $regular, $sponsor)
+            ->assertOk()
+            ->assertJsonPath('data.deals_history.0.amount_identity', '20.00')
+            ->assertJsonPath('data.deals_history.0.amount_identity_locale', currency_format_locale(20));
+    }
+
+    /**
+     * @return void
+     */
     public function testProviderProductListUsesLatestApprovalForEligibilityAndPrice(): void
     {
         $fundProvider = $this->setupFundProvider();

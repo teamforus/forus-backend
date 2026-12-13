@@ -44,7 +44,7 @@ trait FormatsProductPrices
      */
     protected function minimumPriceFields(Product $product, Builder $funds): array
     {
-        $minimumPrice = currency_format($product->minimumPriceForFunds($funds));
+        $minimumPrice = currency_format($product->getAttribute('price_min') ?? $product->minimumPriceForFunds($funds));
 
         return [
             'price_min' => $minimumPrice,

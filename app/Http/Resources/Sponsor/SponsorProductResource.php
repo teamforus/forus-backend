@@ -209,9 +209,11 @@ class SponsorProductResource extends BaseJsonResource
             ->latest('id');
 
         return $dealsHistoryQuery->get()->map(function (FundProviderProduct $productHistory) use ($product) {
-            $amountIdentity = $productHistory->isPaymentTypeSubsidy()
-                ? currency_format(floatval($productHistory->price) - floatval($productHistory->amount))
-                : $productHistory->price;
+            $amountIdentity = $product->hasDiscountPriceType() ? null : $productHistory->price;
+
+            if ($amountIdentity !== null && $productHistory->isPaymentTypeSubsidy()) {
+                $amountIdentity = currency_format($productHistory->getUserPrice((float) $amountIdentity));
+            }
 
             return [
                 ...$productHistory->only([
@@ -221,7 +223,7 @@ class SponsorProductResource extends BaseJsonResource
                     'payment_type', 'payment_type_locale', 'payment_source', 'allow_scanning',
                 ]),
                 'amount_identity' => $amountIdentity,
-                'amount_identity_locale' => $amountIdentity === null ? 'Geen informatie' : currency_format_locale($amountIdentity),
+                'amount_identity_locale' => $amountIdentity === null ? null : currency_format_locale($amountIdentity),
                 'amount_locale' => currency_format_locale($productHistory->amount),
                 ...$this->makeTimestamps($productHistory->only(['expire_at']), dateOnly: true),
                 ...$this->makeTimestamps($productHistory->only(['created_at', 'updated_at'])),

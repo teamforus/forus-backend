@@ -770,12 +770,10 @@ class Product extends Model
      */
     public function minimumPriceForFunds(Builder $funds): float
     {
-        $maximumSubsidy = $this->fund_provider_products()
-            ->where('payment_type', FundProviderProduct::PAYMENT_TYPE_SUBSIDY)
-            ->whereHas('fund_provider.fund', static function (Builder $query) use ($funds) {
-                $query->whereIn('funds.id', (clone $funds)->select('funds.id'));
-            })
-            ->max('amount');
+        $maximumSubsidy = ProductQuery::catalogSubsidies($funds)
+            ->join('products', 'products.id', 'fund_provider_products.product_id')
+            ->where('products.id', $this->id)
+            ->max('fund_provider_products.amount');
 
         return max($this->price - ($maximumSubsidy ?? 0), 0);
     }

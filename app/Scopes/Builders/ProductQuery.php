@@ -2,6 +2,7 @@
 
 namespace App\Scopes\Builders;
 
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Fund;
 use App\Models\FundProvider;
 use App\Models\FundProviderProduct;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 
 class ProductQuery
@@ -308,7 +310,45 @@ class ProductQuery
     }
 
     /**
-     * Add min_price column form the action funds
+     * Correlated with the catalog's products table.
+     *
+     * @param Builder<Fund> $funds
+     * @return Builder<FundProviderProduct>
+     */
+    public static function catalogSubsidies(Builder $funds): Builder
+    {
+        $eligibleFunds = FundQuery::whereActiveFilter(clone $funds)
+            ->where(function (Builder $query) {
+                $query->whereNull('products.sponsor_organization_id');
+                $query->orWhereColumn('funds.organization_id', 'products.sponsor_organization_id');
+            })
+            ->whereDoesntHave('providers.product_exclusions', function (Builder $query) {
+                $query->whereColumn('product_id', 'products.id');
+            })
+            ->where(function (Builder $query) {
+                $query->where('fund_provider_products.payment_source', ProductPaymentSource::Voucher);
+                $query->orWhereRelation('fund_config', 'show_payment_source', true);
+            });
+
+        $latestApproval = FundProviderProductQuery::latestApprovalIdForFund(DB::raw('provider.fund_id'));
+
+        return FundProviderProduct::query()
+            ->join('fund_providers as provider', 'provider.id', 'fund_provider_products.fund_provider_id')
+            ->whereColumn('fund_provider_products.product_id', 'products.id')
+            ->whereColumn('provider.organization_id', 'products.organization_id')
+            ->whereIn('provider.fund_id', $eligibleFunds->select('funds.id'))
+            ->where('provider.state', FundProvider::STATE_ACCEPTED)
+            ->where('provider.excluded', false)
+            ->where('fund_provider_products.id', $latestApproval)
+            ->where(function (Builder $query) {
+                $query->whereNull('fund_provider_products.expire_at');
+                $query->orWhere('fund_provider_products.expire_at', '>=', now());
+            })
+            ->where('fund_provider_products.payment_type', FundProviderProduct::PAYMENT_TYPE_SUBSIDY);
+    }
+
+    /**
+     * Add minimum and maximum prices for the active funds.
      * Has to be used as the last query builder operation (unless you have reasons not to).
      *
      * @param Builder|Relation|Product $builder
@@ -317,19 +357,11 @@ class ProductQuery
     public static function addPriceMinAndMaxColumn(
         Builder|Relation|Product $builder,
     ): Builder|Relation|Product {
-        $fundProviderProductQuery = function (string $type) {
-            return FundProviderProduct::whereHas('fund_provider.fund', function (Builder $builder) {
-                $builder->where('fund_provider_products.payment_type', FundProviderProduct::PAYMENT_TYPE_SUBSIDY);
-                $builder->whereIn('funds.id', Implementation::activeFundsQuery()->pluck('id'));
-            })->select('amount')
-                ->orderBy('amount', $type)
-                ->whereColumn('fund_provider_products.product_id', 'products.id')
-                ->limit(1);
-        };
+        $subsidies = self::catalogSubsidies(Implementation::activeFundsQuery());
 
         $builder->addSelect([
-            'sponsor_amount_min' => $fundProviderProductQuery('asc'),
-            'sponsor_amount_max' => $fundProviderProductQuery('desc'),
+            'sponsor_amount_min' => (clone $subsidies)->selectRaw('MIN(fund_provider_products.amount)'),
+            'sponsor_amount_max' => (clone $subsidies)->selectRaw('MAX(fund_provider_products.amount)'),
         ]);
 
         /** @var Builder $query */
