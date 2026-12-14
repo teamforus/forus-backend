@@ -58,7 +58,9 @@ class ProviderPassCheckoutTest extends TestCase
                 'voucher_id' => $voucher->id,
                 'product_category_id' => $this->makeProductCategory()->id,
             ])
-            ->assertForbidden();
+            ->assertForbidden()
+            ->assertJsonPath('error', 'pass_inactive')
+            ->assertJsonPath('message', __('vouchers.checkout.pass_inactive'));
 
         $this->assertSame(0, $voucher->transactions()->count());
         $this->assertSame('60.00', $voucher->fresh()->amount_available);

@@ -26,13 +26,16 @@ readonly class VoucherPassCheckout
      * @param Identity $identity
      * @param VoucherPass $pass
      * @param Organization $provider
+     * @throws CheckoutUnavailableException
      */
     private function __construct(
         private Identity $identity,
         private VoucherPass $pass,
         private Organization $provider,
     ) {
-        abort_unless($pass->effectiveState() === VoucherPass::STATE_ACTIVE, 403);
+        if ($pass->effectiveState() !== VoucherPass::STATE_ACTIVE) {
+            throw CheckoutUnavailableException::inactivePass();
+        }
 
         $this->providerCheckout = new ProviderCheckoutService($identity, $provider);
     }
@@ -41,6 +44,7 @@ readonly class VoucherPassCheckout
      * @param Identity $identity
      * @param int $organizationId
      * @param string $passCode
+     * @throws CheckoutUnavailableException
      * @return self
      */
     public static function forScan(Identity $identity, int $organizationId, string $passCode): self

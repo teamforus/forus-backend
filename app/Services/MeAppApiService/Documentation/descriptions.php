@@ -100,6 +100,13 @@ $paginationResponse = static fn (array $fields = []): array => [
     ],
 ];
 
+$inactiveCheckoutPassResponse = [
+    403 => [
+        'description' => 'The API returns `pass_inactive` when the owner or sponsor deactivates the pass. '
+            . 'Other possible causes include {causes}.',
+    ],
+];
+
 $inactivePassResponse = [
     403 => ['description' => 'Access is denied if the owner or sponsor has deactivated the pass. Other possible causes include {causes}.'],
 ];
@@ -1230,20 +1237,20 @@ return [
             ],
             'v1.voucher-passes.budget-vouchers.index' => [
                 'description' => 'Choose a budget voucher for a manual charge. Its balance may be hidden.',
-                'responses' => $paginationResponse() + $inactivePassResponse,
+                'responses' => $paginationResponse() + $inactiveCheckoutPassResponse,
             ],
             'v1.voucher-passes.reservations.quote' => [
-                'responses' => $inactivePassResponse,
+                'responses' => $inactiveCheckoutPassResponse,
                 'description' => $reservationQuoteDescription,
                 'parameters' => ['query' => ['checkout_price' => 'Price before discount, in euros.']],
             ],
             'v1.voucher-passes.reservations.index' => [
                 'description' => 'Select a reservation to redeem at this provider. Use its reservation ID at checkout.',
-                'responses' => $paginationResponse() + $inactivePassResponse,
+                'responses' => $paginationResponse() + $inactiveCheckoutPassResponse,
             ],
             'v1.voucher-passes.products.index' => [
                 'description' => 'Choose a provider offer. Each product appears once across eligible vouchers.',
-                'responses' => $paginationResponse() + $inactivePassResponse,
+                'responses' => $paginationResponse() + $inactiveCheckoutPassResponse,
             ],
             'v1.voucher-passes.products.vouchers.index' => [
                 'description' => 'Choose a voucher and check how much the customer pays separately.',
@@ -1251,14 +1258,14 @@ return [
                     'checkout_price' => 'Till price before discount, with up to two decimal places. Required for '
                         . 'discount_fixed and discount_percentage offers. Omit for other offers.',
                 ]],
-                'responses' => $paginationResponse() + $inactivePassResponse,
+                'responses' => $paginationResponse() + $inactiveCheckoutPassResponse,
             ],
             'v1.voucher-passes.show' => [
                 'description' => 'Check the available actions. Counts include all eligible results before pagination.',
-                'responses' => $inactivePassResponse,
+                'responses' => $inactiveCheckoutPassResponse,
             ],
             'v1.voucher-passes.transactions.store' => [
-                'responses' => $inactivePassResponse,
+                'responses' => $inactiveCheckoutPassResponse,
                 'description' => implode(' ', [
                     'For a manual charge, send voucher_id, amount and product_category_id.',
                     'Choose a top-level category from GET `/api/mobile/provider/v1/product-categories`.',
@@ -1349,7 +1356,7 @@ return [
                     'confirm the quoted amount_external. Use the payment method matching any positive collection.',
                 ]),
                 'responses' => [
-                    403 => ['description' => 'Access denied or payment throttled.'],
+                    403 => ['description' => 'Payment throttled or access denied. Possible causes include {causes}.'],
                     404 => ['description' => 'Voucher, provider organization, product or reservation unavailable.'],
                     422 => ['description' => 'Invalid payment fields or a collection amount that differs from the quote.'],
                 ],

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\AppProvider;
 
+use App\Models\FundProvider;
 use App\Models\Product;
 use App\Models\Voucher;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -304,7 +305,17 @@ class ProviderVoucherProductPaymentTest extends TestCase
 
         $before = $this->paymentState($issuedProductVoucher);
 
-        $this->assertProductUnavailable($voucher, $product, $headers, $providerParams);
+        $this
+            ->apiGetProviderVoucherProductQuote($voucher->address, $headers, $providerParams, $product)
+            ->assertForbidden()
+            ->assertJsonPath('error', 'no_available_actions');
+
+        $this
+            ->rejectedPayment($voucher, $headers, [...$providerParams, 'product_id' => $product->id])
+            ->assertForbidden()
+            ->assertJsonPath('error', 'no_available_actions');
+
+        $this->assertSame(0, $product->countSold());
         $this->assertSame($before, $this->paymentState($issuedProductVoucher));
 
         $this
@@ -413,6 +424,39 @@ class ProviderVoucherProductPaymentTest extends TestCase
      * @throws Throwable
      * @return void
      */
+    public function testWithdrawnApprovalBlocksTheQuoteAndPaymentAfterScan(): void
+    {
+        [
+            'fundProvider' => $fundProvider,
+            'voucher' => $voucher,
+            'employee' => $employee,
+        ] = $this->makeVoucherCheckout();
+
+        $headers = $this->makeProviderAppHeaders($employee->identity);
+        $params = ['organization_id' => $employee->organization_id];
+
+        $product = $this->makeTestProduct($employee->organization);
+
+        $this->approveCheckoutOffer($fundProvider, $product);
+        $this->apiGetProviderVoucherProductQuote($voucher->address, $headers, $params, $product)->assertOk();
+
+        $fundProvider->update(['state' => FundProvider::STATE_UNSUBSCRIBED]);
+
+        $this
+            ->apiGetProviderVoucherProductQuote($voucher->address, $headers, $params, $product)
+            ->assertForbidden()
+            ->assertJsonPath('error', 'provider_unsubscribed');
+
+        $this
+            ->rejectedPayment($voucher, $headers, [...$params, 'product_id' => $product->id])
+            ->assertForbidden()
+            ->assertJsonPath('error', 'provider_unsubscribed');
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testProductBecomingUnavailableReturnsTheProductErrorForQuoteAndPayment(): void
     {
         [
@@ -427,10 +471,10 @@ class ProviderVoucherProductPaymentTest extends TestCase
         $product = $this->makeTestProduct($employee->organization);
         $this->approveCheckoutOffer($fundProvider, $product);
 
-        $fundProvider->update(['allow_budget' => false]);
         $this->apiGetProviderVoucherProductQuote($voucher->address, $headers, $providerParams, $product)->assertOk();
 
         $product->delete();
+
         $this->assertProductUnavailable($voucher, $product, $headers, $providerParams);
     }
 

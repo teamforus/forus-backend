@@ -382,8 +382,8 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
 
         $this
             ->rejectedPayment($reservationVoucher, $headers, [...$providerParams, ...$data], $voucher)
-            ->assertNotFound()
-            ->assertJsonPath('error', 'reservation_unavailable');
+            ->assertForbidden()
+            ->assertJsonPath('error', 'no_available_actions');
 
         $this->assertSame($transaction->id, $reservation->refresh()->voucher_transaction_id);
         $this->assertTrue($reservation->isAccepted());

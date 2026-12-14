@@ -115,6 +115,7 @@ class ProviderVoucherCheckoutTest extends TestCase
             $this->apiGetProviderVoucherScan($address, $headers, $providerParams),
             $this->apiGetProviderVoucherProducts($address, $headers, $providerParams),
             $this->apiGetProviderVoucherReservations($address, $headers, $providerParams),
+            $this->rejectedPayment($voucher, $headers, [...$providerParams, ...$this->manualCharge()]),
         ] as $response) {
             $response->assertForbidden()->assertJsonPath('error', $error);
             $this->assertNotEmpty($response->json('message'));
@@ -151,7 +152,12 @@ class ProviderVoucherCheckoutTest extends TestCase
             ->assertJsonPath('data.can_charge_amount', true);
 
         $voucher->update(['state' => Voucher::STATE_DEACTIVATED]);
-        $this->rejectedPayment($voucher, $headers, [...$providerParams, ...$this->manualCharge()])->assertForbidden();
+
+        $this
+            ->rejectedPayment($voucher, $headers, [...$providerParams, ...$this->manualCharge()])
+            ->assertForbidden()
+            ->assertJsonPath('error', 'voucher_inactive')
+            ->assertJsonPath('message', __('vouchers.checkout.voucher_inactive'));
     }
 
     /**

@@ -463,6 +463,7 @@ $passPaymentExamples = [
     'Redeem a reservation with an external payment' => [
         'organization_id' => 3, 'reservation_id' => 7, 'amount_external_payment_method' => 'card',
     ],
+    'Buy a free product' => ['organization_id' => 3, 'voucher_id' => 12, 'product_id' => 15],
     'Buy a fixed-price product with a voucher' => ['organization_id' => 3, 'voucher_id' => 12, 'product_id' => 10],
     'Buy a fixed-price product with a voucher shortfall' => [
         'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 10, 'amount_extra' => '12.50',

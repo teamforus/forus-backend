@@ -12,6 +12,7 @@ use App\Modules\Voucher\Data\ReservationRedemptionQuote;
 use App\Modules\Voucher\Data\VoucherCheckoutSummary;
 use App\Modules\Voucher\Exceptions\CheckoutUnavailableException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -26,16 +27,18 @@ final readonly class DirectVoucherCheckout
     /**
      * @param ProviderCheckoutService $providerCheckout
      * @param Voucher $voucher
+     * @throws CheckoutUnavailableException
      */
     private function __construct(private ProviderCheckoutService $providerCheckout, private Voucher $voucher)
     {
-        abort_unless($providerCheckout->eligibleVouchers(Voucher::whereKey($voucher->id))->exists(), 403);
+        $this->ensureVoucherEligible($voucher);
     }
 
     /**
      * @param Identity $identity
      * @param int $organizationId
      * @param Voucher $voucher
+     * @throws CheckoutUnavailableException
      * @return self
      */
     public static function forScan(Identity $identity, int $organizationId, Voucher $voucher): self
@@ -93,11 +96,17 @@ final readonly class DirectVoucherCheckout
      */
     public function quoteReservation(string $reservationId, string $checkoutPrice): ReservationRedemptionQuote
     {
-        return $this->providerCheckout->quoteReservation(
-            $this->providerCheckout->eligibleVouchers($this->reservationVouchers($this->voucher)),
-            $reservationId,
-            $checkoutPrice,
-        );
+        try {
+            return $this->providerCheckout->quoteReservation(
+                $this->providerCheckout->eligibleVouchers($this->reservationVouchers($this->voucher)),
+                $reservationId,
+                $checkoutPrice,
+            );
+        } catch (CheckoutUnavailableException $exception) {
+            $this->ensureHasAvailableActions();
+
+            throw $exception;
+        }
     }
 
     /**
@@ -121,11 +130,23 @@ final readonly class DirectVoucherCheckout
      */
     public function quote(string $productId, ?string $checkoutPrice): ProviderProductQuote
     {
-        $product = $this->purchasableProducts()->find($productId) ?? throw CheckoutUnavailableException::product();
+        $product = $this->purchasableProducts()->find($productId);
+
+        if (!$product) {
+            $this->ensureHasAvailableActions();
+
+            throw CheckoutUnavailableException::product();
+        }
+
         $price = ProviderProductQuote::priceForCheckout($product, $checkoutPrice);
         $voucherQuery = Voucher::whereKey($this->voucher->id);
-        $eligibleVoucher = $this->providerCheckout->vouchersForProduct($voucherQuery, $product, $price)->first()
-            ?? throw CheckoutUnavailableException::product();
+        $eligibleVoucher = $this->providerCheckout->vouchersForProduct($voucherQuery, $product, $price)->first();
+
+        if (!$eligibleVoucher) {
+            $this->ensureHasAvailableActions();
+
+            throw CheckoutUnavailableException::product();
+        }
 
         return ProviderCheckoutService::quoteForProductPurchase($eligibleVoucher, $product, $price);
     }
@@ -136,6 +157,45 @@ final readonly class DirectVoucherCheckout
      * @return VoucherTransaction
      */
     public function submitPayment(array $data): VoucherTransaction
+    {
+        try {
+            return $this->submitPaymentWithLock($data);
+        } catch (CheckoutUnavailableException $exception) {
+            if ($exception->getCode() === 404) {
+                $this->recheckPaymentAvailability();
+            }
+
+            throw $exception;
+        } catch (ModelNotFoundException $exception) {
+            // A manual charge uses firstOrFail on the eligible budget vouchers.
+            if (isset($data['amount']) && $exception->getModel() === Voucher::class && !$exception->getIds()) {
+                $this->recheckPaymentAvailability();
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * @throws CheckoutUnavailableException
+     * @throws ModelNotFoundException
+     * @return void
+     */
+    private function recheckPaymentAvailability(): void
+    {
+        $providerCheckout = $this->providerCheckout->reauthorizeProvider();
+        $voucher = Voucher::findOrFail($this->voucher->id);
+        $checkout = new self($providerCheckout, $voucher);
+
+        $checkout->ensureHasAvailableActions();
+    }
+
+    /**
+     * @param array $data
+     * @throws Throwable
+     * @return VoucherTransaction
+     */
+    private function submitPaymentWithLock(array $data): VoucherTransaction
     {
         return $this->voucher->withProviderPaymentLock(function (Voucher $scannedVoucher) use ($data) {
             $reservationId = $data['reservation_id'] ?? null;
@@ -151,7 +211,7 @@ final readonly class DirectVoucherCheckout
             $checkout = $this->providerCheckout->reauthorizeProvider();
 
             if ($paymentVoucher->isNot($scannedVoucher)) {
-                abort_unless($checkout->eligibleVouchers(Voucher::whereKey($scannedVoucher->id))->exists(), 403);
+                $this->ensureVoucherEligible($scannedVoucher);
             }
 
             return $checkout->submitLockedPayment(
@@ -162,6 +222,18 @@ final readonly class DirectVoucherCheckout
                 voucherPassId: null,
             );
         });
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @throws CheckoutUnavailableException
+     * @return void
+     */
+    private function ensureVoucherEligible(Voucher $voucher): void
+    {
+        if (!$this->providerCheckout->eligibleVouchers(Voucher::whereKey($voucher->id))->exists()) {
+            throw CheckoutUnavailableException::voucher($voucher);
+        }
     }
 
     /**

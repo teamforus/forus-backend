@@ -165,32 +165,31 @@ readonly class MobileOperationTransformer implements OperationTransformer
             $forbidden[] = DescriptionCatalog::load($appKey)->fragment('token_state');
         }
 
-        $listsVoucherActions = $route->named(
-            'mobile.provider.v1.vouchers.show',
-            'mobile.provider.v1.vouchers.reservations.index',
-            'mobile.provider.v1.vouchers.products.index',
-        );
+        $directVoucherCheckout = $route->named('mobile.provider.v1.vouchers.*');
+        $passCheckout = $route->named('mobile.provider.v1.voucher-passes.*');
+        $passPayment = $route->named('mobile.provider.v1.voucher-passes.transactions.store');
+        $checkoutPayment = $passPayment || $route->named('mobile.provider.v1.vouchers.transactions.store');
+        $throttleErrors = $checkoutPayment ? ['to_many_attempts', 'throttled'] : [];
 
-        $directVoucherCheckout = $listsVoucherActions || $route->named(
-            'mobile.provider.v1.vouchers.products.quote',
-            'mobile.provider.v1.vouchers.reservations.quote',
-            'mobile.provider.v1.vouchers.transactions.store',
-        );
-
-        if ($listsVoucherActions) {
+        if ($directVoucherCheckout) {
+            $forbidden[] = '`voucher_expired` when the voucher or fund has expired';
+            $forbidden[] = '`voucher_inactive` when the voucher is pending or deactivated';
+            $forbidden[] = '`voucher_unavailable` when the fund does not support checkout';
             $forbidden[] = 'the selected provider has no checkout actions for this voucher';
-        } elseif ($directVoucherCheckout) {
-            $forbidden[] = 'the voucher is ineligible for checkout';
         }
 
         if ($forbidden) {
             $error = (new ObjectType())->addProperty('message', new StringType())->setRequired(['message']);
 
-            if ($listsVoucherActions) {
+            if ($directVoucherCheckout) {
                 $error->addProperty('error', (new StringType())->enum([
                     'provider_not_applied', 'provider_pending', 'provider_declined',
                     'provider_unsubscribed', 'no_available_actions',
+                    'voucher_expired', 'voucher_inactive', 'voucher_unavailable',
+                    ...$throttleErrors,
                 ]));
+            } elseif ($passCheckout) {
+                $error->addProperty('error', (new StringType())->enum(['pass_inactive', ...$throttleErrors]));
             }
 
             $operation->addResponse(Response::make(403)->setContent('application/json', Schema::fromType($error)));
@@ -212,16 +211,10 @@ readonly class MobileOperationTransformer implements OperationTransformer
                 ->setContent('text/html', Schema::fromType(new StringType())));
         }
 
-        if ($directVoucherCheckout || $route->named(
-            'mobile.provider.v1.voucher-passes.*',
-            'mobile.requester.v1.vouchers.transactions',
-        )) {
+        if ($directVoucherCheckout || $passCheckout || $route->named('mobile.requester.v1.vouchers.transactions')) {
             $error = (new ObjectType())->addProperty('message', new StringType())->setRequired(['message']);
 
-            if ($route->named(
-                'mobile.provider.v1.vouchers.transactions.store',
-                'mobile.provider.v1.voucher-passes.transactions.store',
-            )) {
+            if ($checkoutPayment) {
                 $error->addProperty('error', (new StringType())->enum([
                     'product_unavailable', 'reservation_unavailable',
                 ]));
@@ -237,9 +230,7 @@ readonly class MobileOperationTransformer implements OperationTransformer
             $operation->addResponse(Response::make(404)->setContent('application/json', Schema::fromType($error)));
         }
 
-        $passPayment = $route->named('mobile.provider.v1.voucher-passes.transactions.store');
-
-        if ($passPayment || $route->named('mobile.provider.v1.vouchers.transactions.store')) {
+        if ($checkoutPayment) {
             $schema = $this->context->openApi->components->addSchema(
                 $passPayment ? StorePassTransactionRequest::class : StoreVoucherTransactionRequest::class,
                 Schema::fromType(new PaymentInputSchema(selectVoucher: $passPayment)),
