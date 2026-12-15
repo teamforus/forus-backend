@@ -80,6 +80,7 @@ use Illuminate\Support\Arr;
  * ],
  *
  * All sections are optional. Consumer text overrides shared text.
+ * Use error_fields for common fields in inline JSON errors. Endpoint descriptions take precedence.
  * Omit a key to keep the existing description. Use an empty string to clear it.
  * Parameter locations are 'query', 'header', 'path' and 'cookie'.
  *
@@ -91,6 +92,7 @@ use Illuminate\Support\Arr;
 $paginationResponse = static fn (array $fields = []): array => [
     200 => [
         'fields' => [
+            'data' => 'Items on the current page. An empty array means this page has no results.',
             'meta' => 'Pagination details. Request the next page when `current_page` is less than `last_page`.',
             'meta.current_page' => 'Current page number, starting at 1.',
             'meta.last_page' => 'Last page number, or 1 if there are no results.',
@@ -195,16 +197,28 @@ $requesterTransactionDetails = [
     'fund.name' => 'Fund name.',
 ];
 
-$productQuoteFields = [
+$paymentQuoteFields = [
     'user_price' => 'Requester’s total price after any applicable discount and sponsor contribution.',
-    'user_price_locale' => 'Requester’s total price formatted for display.',
     'payment_source' => 'How the requester pays for this offer with the selected voucher.',
     'amount_voucher' => 'Amount that would be deducted from this voucher. Zero for an external payment.',
-    'amount_voucher_locale' => 'Voucher deduction formatted for display.',
     'amount_extra' => 'Amount to collect separately when the voucher balance falls short, or zero.',
-    'amount_extra_locale' => 'Voucher shortfall to collect separately, formatted for display.',
     'amount_external' => 'External amount to collect. Null for a voucher payment.',
+];
+
+$productQuoteFields = [
+    ...$paymentQuoteFields,
+    'user_price_locale' => 'Requester’s total price formatted for display.',
+    'amount_voucher_locale' => 'Voucher deduction formatted for display.',
+    'amount_extra_locale' => 'Voucher shortfall to collect separately, formatted for display.',
     'amount_external_locale' => 'External amount formatted for display, or null for a voucher payment.',
+];
+
+$purchaseQuoteFields = [
+    'quote.payment_source' => $productQuoteFields['payment_source'],
+    'quote.user_price' => $productQuoteFields['user_price'],
+    'quote.amount_voucher' => $productQuoteFields['amount_voucher'],
+    'quote.amount_extra' => $productQuoteFields['amount_extra'],
+    'quote.amount_external' => $productQuoteFields['amount_external'],
 ];
 
 $loginRequestToken = 'Keep this token on the device that started sign-in. Use it to check whether login has been approved.';
@@ -233,11 +247,12 @@ $reservationQuoteDescription = implode(' ', [
     'For a voucher with €40 left, the quote shows a €40 debit and €10 to collect separately.',
     'For external payment, collect €50 and leave the voucher balance unchanged.',
     $reservationSplitDescription,
+    'To redeem the reservation, send the same `checkout_price` and copy `data.quote` into `quote`.',
     'Quoting does not reserve funds. The API recalculates the amounts when you submit payment.',
     'When `checkout_price_required` is `false`, use the reservation’s saved amount directly.',
 ]);
 
-$purchaseQuoteDescription = 'Copy this entire object into `quote` when buying the product. '
+$paymentQuoteDescription = 'Copy this entire object into `quote` when submitting payment. '
     . 'Preserve the five payment fields, including decimal strings, zeroes and nulls.';
 
 $productPaymentDescription = implode(' ', [
@@ -250,16 +265,13 @@ $productPaymentDescription = implode(' ', [
 ]);
 
 $reservationPaymentDescription = implode(' ', [
-    'For redemption, send `reservation_id` and omit `quote`.',
-    'If `checkout_price_required` is false, omit the price and amounts.',
-    'Send only the payment method for a positive saved external amount.',
-    'Otherwise, send the same `checkout_price` as in the reservation quote, including zero.',
-    'For voucher payments send `amount_extra` and `amount_extra_payment_method` only for a positive shortfall.',
-    'For external payments confirm `amount_external` even when zero.',
-    'Include `amount_external_payment_method` only when collecting a positive amount.',
+    'To redeem a reservation, send `reservation_id`.',
+    'If `checkout_price_required` is false, omit `checkout_price`, `quote` and all amounts.',
+    'Include `amount_external_payment_method` only for a positive saved external amount.',
+    'If `checkout_price_required` is true, return the same `checkout_price` (including zero) and `quote`.',
+    'Send the payment method separately using the same rules as for direct purchases.',
+    'If the API returns 422 on `quote`, get a fresh quote and confirm the new amounts.',
     $reservationSplitDescription,
-    'If payment is still possible but the amount to collect has changed, the API returns 422 on `amount_extra`',
-    'or `amount_external`. Get a fresh quote before confirming again.',
 ]);
 
 $passPaymentFields = [
@@ -269,10 +281,10 @@ $passPaymentFields = [
     'product_id' => 'ID of the product being purchased.',
     'product_category_id' => 'Top-level product category for a manual charge.',
     'amount' => 'Amount to deduct from the voucher for a manual charge, in euros.',
-    'quote' => 'Required for direct product purchases. Copy the quote unchanged. The API ignores extra fields.',
-    'amount_extra' => 'Voucher shortfall for a manual charge or a reservation priced at checkout. '
+    'quote' => 'Copy the quote unchanged for direct purchases and reservations priced at checkout.',
+    ...$purchaseQuoteFields,
+    'amount_extra' => 'Voucher shortfall for a manual charge. '
         . 'Send a number or decimal string between 0.02 and {maximum_extra_cash} euros, inclusive.',
-    'amount_external' => 'External amount for a reservation priced at checkout. Confirm it even when zero.',
     'checkout_price' => $productCheckoutPrice,
     'note' => 'Optional provider note for the transaction.',
 ];
@@ -303,9 +315,18 @@ return [
                 ]),
             ],
         ],
+        'error_fields' => [
+            'message' => 'Reason the request failed.',
+            'error' => 'Optional error code. Display the message even if the app does not recognize the code.',
+            'errors' => 'Validation messages grouped by input field.',
+        ],
         'responses' => [
             401 => [
                 'description' => 'Session is invalid, expired, or inactive, or requires two-factor confirmation.',
+                'fields' => [
+                    'anyOf[].message' => 'Reason the session cannot be used for this request.',
+                    'anyOf[].error' => 'The value `2fa` means the user must complete two-factor authentication.',
+                ],
             ],
             403 => [
                 'description' => 'Access denied. Possible causes: {causes}.',
@@ -335,6 +356,9 @@ return [
             ],
             'v1.status' => [
                 'description' => 'Check whether the configured API is available. Returns `200` with `{"success":true}` when available.',
+                'responses' => [
+                    200 => ['fields' => ['success' => 'True when the API is available.']],
+                ],
             ],
             'v1.identity.store' => [
                 'description' => 'Send a sign-in or signup link by email. Ask the user to open the link to continue.',
@@ -347,6 +371,9 @@ return [
             'v1.identity.proxy.destroy' => [
                 'summary' => 'Sign out of the current session.',
                 'description' => 'Deactivate the access token used for this request. Other sessions stay signed in.',
+                'responses' => [
+                    200 => ['fields' => ['success' => 'True when the API deactivates the current access token.']],
+                ],
             ],
             'v1.identity.deletion-requests.store' => [
                 'description' => implode(' ', [
@@ -379,6 +406,12 @@ return [
                     'Send the login request’s access token in the `Access-Token` header.',
                     'The response reports `pending`, `active` or `invalid`.',
                 ]),
+                'responses' => [
+                    200 => ['fields' => [
+                        'message' => 'Login status. Poll again for `pending`, use the token for `active`, '
+                            . 'or restart sign-in for `invalid`.',
+                    ]],
+                ],
             ],
             'v1.identity.proxy.email.redirect' => [
                 'description' => 'Open this URL in a browser to continue authentication.',
@@ -436,6 +469,7 @@ return [
         ],
         'schemas' => [
             'StoreIdentityDeletionRequest' => [
+                'description' => 'Request deletion of the signed-in account and optionally include a comment.',
                 'fields' => [
                     'comment' => 'Optional note for the Forus team handling your deletion request.',
                 ],
@@ -763,6 +797,9 @@ return [
             ],
             'IndexProvidersRequest' => [
                 'description' => 'Search the provider directory.',
+            ],
+            'IndexVoucherPassReservationsRequest' => [
+                'description' => 'List reservations for a pass, filter by status and sort by creation date.',
             ],
             'IndexVoucherPassTransactionsRequest' => [
                 'description' => 'Filter and sort transactions for a pass.',
@@ -1281,6 +1318,9 @@ return [
                     'Choose the organization you’re working for. The list includes organizations where your account',
                     'can scan vouchers. Send the selected organization’s `id` as `organization_id` at checkout.',
                 ]),
+                'responses' => [
+                    200 => ['fields' => ['data' => 'Organizations where the signed-in user can scan vouchers.']],
+                ],
             ],
             'v1.payment-methods.index' => [
                 'description' => implode(' ', [
@@ -1288,6 +1328,9 @@ return [
                     'Send the selected `key` as `amount_extra_payment_method` for a voucher shortfall',
                     'or `amount_external_payment_method` for an external payment.',
                 ]),
+                'responses' => [
+                    200 => ['fields' => ['data' => 'Payment methods available at checkout, in display order.']],
+                ],
             ],
             'v1.product-categories.index' => [
                 'description' => 'Choose a top-level category for a manual charge and send its `id` as `product_category_id`.',
@@ -1357,6 +1400,7 @@ return [
                     'to approve the pending login for the same account.',
                 ]),
                 'responses' => [
+                    200 => ['fields' => ['success' => 'True when the QR login request has been approved.']],
                     404 => [
                         'description' => 'Login token not found.',
                     ],
@@ -1523,9 +1567,14 @@ return [
                     'photo' => 'First product photo, or `null` if unavailable.',
                 ],
             ],
+            'PaymentQuoteResource' => [
+                'description' => $paymentQuoteDescription,
+                'fields' => $paymentQuoteFields,
+            ],
             'ReservationQuoteResource' => [
                 'description' => 'Amounts for a reservation at the entered checkout price.',
                 'fields' => [
+                    'quote' => $paymentQuoteDescription,
                     'price_after_discount' => 'Sale price in euros. Equals the entered price for informational offers.',
                     ...$productQuoteFields,
                 ],
@@ -1565,7 +1614,7 @@ return [
                 'fields' => [
                     ...$passVoucherFields,
                     'type' => 'Type of the selected voucher, `regular` or `product`.',
-                    'quote' => $purchaseQuoteDescription,
+                    'quote' => $paymentQuoteDescription,
                     ...$productQuoteFields,
                 ],
             ],
@@ -1608,7 +1657,7 @@ return [
             ],
             'VoucherProductQuoteResource' => [
                 'description' => 'How much this voucher pays and how much the provider collects separately.',
-                'fields' => [...$productQuoteFields, 'quote' => $purchaseQuoteDescription],
+                'fields' => [...$productQuoteFields, 'quote' => $paymentQuoteDescription],
             ],
             'ProviderVoucherTransactionEmployeeResource' => [
                 'description' => implode(' ', [

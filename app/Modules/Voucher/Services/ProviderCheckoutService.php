@@ -525,9 +525,9 @@ readonly class ProviderCheckoutService
             $quote = ReservationRedemptionQuote::forReservation($reservation, $data['checkout_price']);
             $externalAmount = $quote->payment->externalPayment?->amountExternal;
 
-            $quote->payment->validateCollectionAmounts($data['amount_extra'] ?? null, $data['amount_external'] ?? null);
+            $quote->payment->validateQuote($data['quote'] ?? []);
         } else {
-            foreach (['checkout_price', 'amount_external'] as $field) {
+            foreach (['checkout_price', 'quote'] as $field) {
                 if (isset($data[$field])) {
                     throw ValidationException::withMessages([
                         $field => __('validation.prohibited', ['attribute' => $field]),
@@ -599,7 +599,7 @@ readonly class ProviderCheckoutService
             throw CheckoutUnavailableException::product();
         }
 
-        $quote->validatePurchaseQuote($confirmedQuote);
+        $quote->validateQuote($confirmedQuote);
 
         $settled = bccomp($quote->providerSettlement, '0', 2) === 0 && (
             $quote->externalPayment !== null ||

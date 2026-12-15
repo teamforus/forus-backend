@@ -426,8 +426,25 @@ $checkoutReservationExamples['Informational reservation awaiting checkout price'
     'amount_external_locale' => null,
 ];
 
+$voucherQuote = static fn (string $debit, string $extra = '0.00'): array => [
+    'payment_source' => 'voucher',
+    'user_price' => bcadd($debit, $extra, 2),
+    'amount_voucher' => $debit,
+    'amount_extra' => $extra,
+    'amount_external' => null,
+];
+
+$externalQuote = static fn (string $amount): array => [
+    'payment_source' => 'external',
+    'user_price' => $amount,
+    'amount_voucher' => '0.00',
+    'amount_extra' => '0.00',
+    'amount_external' => $amount,
+];
+
 $reservationQuoteExamples = [
     'Informational offer priced at €100 and paid externally' => [
+        'quote' => $externalQuote('100.00'),
         'price_after_discount' => '100.00',
         'payment_source' => 'external',
         'user_price' => '100.00',
@@ -440,6 +457,7 @@ $reservationQuoteExamples = [
         'amount_external_locale' => '€ 100,-',
     ],
     'Fixed discount of €15 covered by the voucher' => [
+        'quote' => $voucherQuote('85.00'),
         'price_after_discount' => '85.00', 'payment_source' => 'voucher',
         'user_price' => '85.00', 'user_price_locale' => '€ 85,-',
         'amount_voucher' => '85.00', 'amount_voucher_locale' => '€ 85,-',
@@ -447,6 +465,7 @@ $reservationQuoteExamples = [
         'amount_external' => null, 'amount_external_locale' => null,
     ],
     '20% discount with a €10 shortfall' => [
+        'quote' => $voucherQuote('40.00', '10.00'),
         'price_after_discount' => '80.00', 'payment_source' => 'voucher',
         'user_price' => '50.00', 'user_price_locale' => '€ 50,-',
         'amount_voucher' => '40.00', 'amount_voucher_locale' => '€ 40,-',
@@ -454,6 +473,7 @@ $reservationQuoteExamples = [
         'amount_external' => null, 'amount_external_locale' => null,
     ],
     '20% discount with external payment' => [
+        'quote' => $externalQuote('50.00'),
         'price_after_discount' => '80.00', 'payment_source' => 'external',
         'user_price' => '50.00', 'user_price_locale' => '€ 50,-',
         'amount_voucher' => '0.00', 'amount_voucher_locale' => '€ 0,-',
@@ -461,6 +481,7 @@ $reservationQuoteExamples = [
         'amount_external' => '50.00', 'amount_external_locale' => '€ 50,-',
     ],
     'Sponsor covers the full discounted price' => [
+        'quote' => $externalQuote('0.00'),
         'price_after_discount' => '80.00', 'payment_source' => 'external',
         'user_price' => '0.00', 'user_price_locale' => '€ 0,-',
         'amount_voucher' => '0.00', 'amount_voucher_locale' => '€ 0,-',
@@ -489,22 +510,6 @@ $checkoutProductExamples = [
         'checkout_price_required' => true,
         'price' => '0.00', 'price_locale' => '20% korting', 'photo' => null,
     ],
-];
-
-$voucherQuote = static fn (string $debit, string $extra = '0.00'): array => [
-    'payment_source' => 'voucher',
-    'user_price' => bcadd($debit, $extra, 2),
-    'amount_voucher' => $debit,
-    'amount_extra' => $extra,
-    'amount_external' => null,
-];
-
-$externalQuote = static fn (string $amount): array => [
-    'payment_source' => 'external',
-    'user_price' => $amount,
-    'amount_voucher' => '0.00',
-    'amount_extra' => '0.00',
-    'amount_external' => $amount,
 ];
 
 $checkoutVoucherChoiceExamples = [
@@ -595,28 +600,29 @@ $passPaymentExamples = [
         'organization_id' => 3,
         'reservation_id' => 14,
         'checkout_price' => '100.00',
-        'amount_external' => '100.00',
+        'quote' => $externalQuote('100.00'),
         'amount_external_payment_method' => 'card',
     ],
     'Redeem an informational reservation at zero' => [
-        'organization_id' => 3, 'reservation_id' => 14, 'checkout_price' => '0.00', 'amount_external' => '0.00',
+        'organization_id' => 3, 'reservation_id' => 14, 'checkout_price' => '0.00', 'quote' => $externalQuote('0.00'),
     ],
     'Redeem a fixed discount covered by the voucher' => [
         'organization_id' => 3, 'reservation_id' => 10, 'checkout_price' => '100.00',
+        'quote' => $voucherQuote('85.00'),
     ],
     'Redeem a percentage discount with a voucher shortfall' => [
         'organization_id' => 3, 'reservation_id' => 11, 'checkout_price' => '100.00',
-        'amount_extra' => '10.00', 'amount_extra_payment_method' => 'card',
+        'quote' => $voucherQuote('40.00', '10.00'), 'amount_extra_payment_method' => 'card',
     ],
     'Redeem a percentage discount with external payment' => [
         'organization_id' => 3, 'reservation_id' => 9, 'checkout_price' => '100.00',
-        'amount_external' => '50.00', 'amount_external_payment_method' => 'card',
+        'quote' => $externalQuote('50.00'), 'amount_external_payment_method' => 'card',
     ],
     'Redeem a fully subsidized external discount' => [
-        'organization_id' => 3, 'reservation_id' => 12, 'checkout_price' => '100.00', 'amount_external' => '0.00',
+        'organization_id' => 3, 'reservation_id' => 12, 'checkout_price' => '100.00', 'quote' => $externalQuote('0.00'),
     ],
     'Redeem an external discount at a zero checkout price' => [
-        'organization_id' => 3, 'reservation_id' => 13, 'checkout_price' => '0.00', 'amount_external' => '0.00',
+        'organization_id' => 3, 'reservation_id' => 13, 'checkout_price' => '0.00', 'quote' => $externalQuote('0.00'),
     ],
     'Buy a free product' => [
         'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 16, 'quote' => $voucherQuote('0.00'),
@@ -634,7 +640,8 @@ $passPaymentExamples = [
         'quote' => $externalQuote('29.00'), 'amount_external_payment_method' => 'card',
     ],
     'Buy a product with no external amount due' => [
-        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 14, 'quote' => $externalQuote('0.00'),
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 14,
+        'checkout_price' => '0.00', 'quote' => $externalQuote('0.00'),
     ],
     'Buy a discount offer with a voucher' => [
         'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 11,
@@ -692,13 +699,9 @@ $invalidSplit = [
 
 $paymentValidationResponse = $inlineResponse([
     ...$invalidSplit,
-    'Product quote changed' => [
+    'Product or reservation quote changed' => [
         'message' => trans('validation.header', [], 'nl'),
         'errors' => ['quote' => [trans('voucher_pass::validation.product_quote_changed', [], 'nl')]],
-    ],
-    'Reservation shortfall changed since the quote' => [
-        'message' => trans('validation.header', [], 'nl'),
-        'errors' => ['amount_extra' => [trans('voucher_pass::validation.extra_cash_changed', [], 'nl')]],
     ],
 ], status: 422);
 
@@ -1358,6 +1361,12 @@ return [
         'schemas' => [
             'VoucherPassResource' => [
                 'examples' => $checkoutSummaryExamples,
+            ],
+            'PaymentQuoteResource' => [
+                'examples' => [
+                    'Voucher with a shortfall' => $voucherQuote('40.00', '10.00'),
+                    'External payment' => $externalQuote('50.00'),
+                ],
             ],
             'ReservationQuoteResource' => [
                 'examples' => $reservationQuoteExamples,

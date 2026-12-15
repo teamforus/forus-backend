@@ -86,10 +86,17 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
 
         $params['checkout_price'] = '12.00';
 
-        $this
+        $quoteResponse = $this
             ->apiQuoteProviderVoucherReservation($voucher->address, $reservation->id, $headers, $params)
             ->assertOk()
             ->assertExactJson(['data' => [
+                'quote' => [
+                    'payment_source' => 'external',
+                    'user_price' => '7.00',
+                    'amount_voucher' => '0.00',
+                    'amount_extra' => '0.00',
+                    'amount_external' => '7.00',
+                ],
                 'price_after_discount' => '7.00',
                 'user_price' => '7.00',
                 'user_price_locale' => currency_format_locale(7),
@@ -110,7 +117,7 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
         $response = $this->payWithVoucher($voucher->address, $headers, [
             ...$params,
             'reservation_id' => $reservation->id,
-            'amount_external' => '7.00',
+            'quote' => $quoteResponse->json('data.quote'),
             'amount_external_payment_method' => 'card',
         ]);
 
@@ -176,26 +183,37 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
      */
     public static function invalidDiscountRedemptions(): array
     {
+        $quote = [
+            'payment_source' => 'external',
+            'user_price' => '7.00',
+            'amount_voucher' => '0.00',
+            'amount_extra' => '0.00',
+            'amount_external' => '7.00',
+        ];
+
+        $zero = [...$quote, 'user_price' => '0.00', 'amount_external' => '0.00'];
+
         return [
-            'missing till price' => [['amount_external' => 7], 'checkout_price'],
-            'missing confirmation' => [['checkout_price' => 12], 'amount_external'],
-            'incorrect confirmation' => [['checkout_price' => 12, 'amount_external' => 6], 'amount_external'],
+            'missing till price' => [['quote' => $quote], 'checkout_price'],
+            'missing confirmation' => [['checkout_price' => 12], 'quote'],
+            'incorrect confirmation' => [
+                ['checkout_price' => 12, 'quote' => [...$quote, 'user_price' => '6.00']],
+                'quote',
+            ],
             'missing payment method' => [
-                ['checkout_price' => 12, 'amount_external' => 7],
+                ['checkout_price' => 12, 'quote' => $quote],
                 'amount_external_payment_method',
             ],
             'method for zero collection' => [
-                ['checkout_price' => 5, 'amount_external' => 0, 'amount_external_payment_method' => 'cash'],
+                ['checkout_price' => 5, 'quote' => $zero, 'amount_external_payment_method' => 'cash'],
                 'amount_external_payment_method',
             ],
-            'extra on external reservation' => [['checkout_price' => 12, 'amount_extra' => 2], 'amount_extra'],
-            'direct quote on reservation' => [
-                [
-                    'checkout_price' => 12,
-                    'amount_external' => 7,
-                    'amount_external_payment_method' => 'card',
-                    'quote' => ['amount_external' => '7.00'],
-                ],
+            'extra on external reservation' => [
+                ['checkout_price' => 12, 'quote' => $quote, 'amount_extra' => 2],
+                'amount_extra',
+            ],
+            'incomplete quote' => [
+                ['checkout_price' => 12, 'quote' => ['amount_external' => '7.00']],
                 'quote',
             ],
         ];
@@ -263,7 +281,7 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
 
         $params['checkout_price'] = '24.50';
 
-        $this
+        $quote = $this
             ->apiQuoteProviderVoucherReservation($child->address, $reservation->id, $headers, $params)
             ->assertOk()
             ->assertJsonPath('data.payment_source', 'voucher')
@@ -271,9 +289,10 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
             ->assertJsonPath('data.user_price', '24.50')
             ->assertJsonPath('data.amount_voucher', '24.50')
             ->assertJsonPath('data.amount_extra', '0.00')
-            ->assertJsonPath('data.amount_external', null);
+            ->assertJsonPath('data.amount_external', null)
+            ->json('data.quote');
 
-        $payment = [...$params, 'reservation_id' => $reservation->id];
+        $payment = [...$params, 'reservation_id' => $reservation->id, 'quote' => $quote];
         $before = $reservation->refresh()->getAttributes();
 
         $this->assertInvalidRedemption($employee, $reservation, $voucher, [
@@ -337,7 +356,13 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
                 'organization_id' => $provider->id,
                 'reservation_id' => $reservation->id,
                 'checkout_price' => 6,
-                'amount_external' => 0,
+                'quote' => [
+                    'payment_source' => 'external',
+                    'user_price' => '0.00',
+                    'amount_voucher' => '0.00',
+                    'amount_extra' => '0.00',
+                    'amount_external' => '0.00',
+                ],
             ])
             ->assertCreated()
             ->json('data.id');

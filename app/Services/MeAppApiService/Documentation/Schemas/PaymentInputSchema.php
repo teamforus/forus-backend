@@ -54,18 +54,7 @@ class PaymentInputSchema extends ObjectType
         $reservationOverrides = [
             ['required' => ['identity_id']], ['required' => ['voucher_pass_id']], ['required' => ['pass_id']],
             ['required' => ['voucher_id']], ['required' => ['product_id']], ['required' => ['product_category_id']],
-            ['required' => ['amount']], ['required' => ['quote']],
-        ];
-
-        $externalMethodRule = [
-            'if' => [
-                'required' => ['amount_external'],
-                'properties' => ['amount_external' => ['not' => ['anyOf' => [
-                    ['const' => 0], ['type' => 'string', 'pattern' => '^[+]?(?:0+(?:[.]0*)?|[.]0+)$'],
-                ]]]],
-            ],
-            'then' => ['required' => ['amount_external_payment_method']],
-            'else' => ['not' => ['required' => ['amount_external_payment_method']]],
+            ['required' => ['amount']], ['required' => ['amount_extra']],
         ];
 
         return [
@@ -92,14 +81,13 @@ class PaymentInputSchema extends ObjectType
                     ]],
                 ],
                 'amount_extra' => $extraCash,
-                'amount_external' => $checkoutAmount,
                 'amount_extra_payment_method' => $method,
                 'amount_external_payment_method' => $method,
                 'checkout_price' => $checkoutAmount,
                 'note' => ['type' => ['string', 'null'], 'minLength' => 2, 'maxLength' => 255],
             ],
             'required' => ['organization_id'],
-            'if' => ['required' => ['product_id']],
+            'if' => ['required' => ['quote']],
             'then' => ['allOf' => [
                 $this->quotePaymentMethodRule('amount_extra'),
                 $this->quotePaymentMethodRule('amount_external'),
@@ -111,6 +99,7 @@ class PaymentInputSchema extends ObjectType
             'not' => ['anyOf' => [
                 ['required' => ['payment_source']],
                 ['required' => ['amount_voucher']],
+                ['required' => ['amount_external']],
                 ...($this->selectVoucher ? [] : [['required' => ['voucher_id']]]),
             ]],
             'oneOf' => [
@@ -121,7 +110,7 @@ class PaymentInputSchema extends ObjectType
                     'not' => ['anyOf' => [
                         ['required' => ['product_id']], ['required' => ['reservation_id']],
                         ['required' => ['quote']],
-                        ['required' => ['checkout_price']], ['required' => ['amount_external']],
+                        ['required' => ['checkout_price']],
                         ['required' => ['amount_external_payment_method']],
                     ]],
                 ],
@@ -131,26 +120,16 @@ class PaymentInputSchema extends ObjectType
                     'required' => ['reservation_id'],
                     'not' => ['anyOf' => [
                         ...$reservationOverrides,
-                        ['required' => ['amount_extra']],
-                        ['required' => ['checkout_price']], ['required' => ['amount_external']],
+                        ['required' => ['quote']],
+                        ['required' => ['checkout_price']],
                     ]],
                 ],
                 [
-                    'title' => 'Reservation priced at checkout and paid with a voucher',
-                    'description' => 'Send the checkout price. Add amount_extra and its method for a shortfall.',
-                    'required' => ['reservation_id', 'checkout_price'],
-                    'not' => ['anyOf' => [
-                        ...$reservationOverrides,
-                        ['required' => ['amount_external']],
-                        ['required' => ['amount_external_payment_method']],
-                    ]],
-                ],
-                [
-                    'title' => 'Reservation priced at checkout and paid externally',
-                    'description' => 'Confirm amount_external even when zero. Send its method only if positive.',
-                    'required' => ['reservation_id', 'checkout_price', 'amount_external'],
-                    'not' => ['anyOf' => [...$reservationOverrides, ['required' => ['amount_extra']]]],
-                    ...$externalMethodRule,
+                    'title' => 'Reservation priced at checkout',
+                    'description' => 'Return the checkout price and quote unchanged. Send the payment method '
+                        . 'separately for a positive collection.',
+                    'required' => ['reservation_id', 'checkout_price', 'quote'],
+                    'not' => ['anyOf' => $reservationOverrides],
                 ],
                 [
                     'title' => 'Product purchase',
@@ -160,7 +139,7 @@ class PaymentInputSchema extends ObjectType
                     'not' => ['anyOf' => [
                         ['required' => ['amount']], ['required' => ['reservation_id']],
                         ['required' => ['product_category_id']],
-                        ['required' => ['amount_extra']], ['required' => ['amount_external']],
+                        ['required' => ['amount_extra']],
                     ]],
                 ],
             ],

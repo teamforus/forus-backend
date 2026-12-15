@@ -47,8 +47,15 @@ class ScrambleServiceProvider extends ServiceProvider
             return;
         }
 
-        Scramble::ignoreDefaultRoutes();
-        Gate::define('viewApiDocs', fn (?Identity $identity = null): bool => !$this->app->isProduction());
+        $docsEnabled = !$this->app->isProduction() && Config::get('me-app-api.docs_enabled');
+
+        Scramble::configure()->expose(false);
+
+        if (!$docsEnabled) {
+            Config::set('scramble.dev_tools.enabled', false);
+        }
+
+        Gate::define('viewApiDocs', static fn (?Identity $identity = null): bool => $docsEnabled);
 
         Scramble::registerExtension(ArraySpreadInference::class);
         Scramble::registerExtension(BaseJsonResourceInference::class);
@@ -107,7 +114,7 @@ class ScrambleServiceProvider extends ServiceProvider
                     DocumentationExamples::class,
                 ]);
 
-            if (!$this->app->isProduction()) {
+            if ($docsEnabled) {
                 Scramble::registerUiRoute("docs/mobile/$appKey", $appKey);
                 Scramble::registerJsonSpecificationRoute("docs/mobile/$appKey.json", $appKey);
             }

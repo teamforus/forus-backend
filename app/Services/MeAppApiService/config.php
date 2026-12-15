@@ -6,6 +6,7 @@ use Illuminate\Support\Env;
 $attemptsMultiplier = (int) Env::get('ME_APP_THROTTLE_ATTEMPTS_MULTIPLIER', 1);
 
 return [
+    'docs_enabled' => Env::get('MOBILE_API_DOCS_ENABLED', false) === true,
     'throttles' => [
         'attempts_multiplier' => $attemptsMultiplier,
         'auth_email' => [

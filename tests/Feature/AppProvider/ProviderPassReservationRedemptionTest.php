@@ -87,10 +87,17 @@ class ProviderPassReservationRedemptionTest extends TestCase
 
         $params['checkout_price'] = '100.00';
 
-        $this
+        $quoteResponse = $this
             ->apiQuoteProviderPassReservation($pass, $reservation->id, $headers, $params)
             ->assertOk()
             ->assertExactJson(['data' => [
+                'quote' => [
+                    'payment_source' => 'external',
+                    'user_price' => '70.00',
+                    'amount_voucher' => '0.00',
+                    'amount_extra' => '0.00',
+                    'amount_external' => '70.00',
+                ],
                 'price_after_discount' => '80.00',
                 'user_price' => '70.00',
                 'user_price_locale' => currency_format_locale(70),
@@ -114,7 +121,7 @@ class ProviderPassReservationRedemptionTest extends TestCase
             ->payWithPass($pass, $headers, [
                 ...$params,
                 'reservation_id' => $reservation->id,
-                'amount_external' => '70.00',
+                'quote' => $quoteResponse->json('data.quote'),
                 'amount_external_payment_method' => 'card',
             ])
             ->assertCreated()
@@ -207,11 +214,12 @@ class ProviderPassReservationRedemptionTest extends TestCase
         $child = $reservation->product_voucher;
         $pricing = [...$params, 'checkout_price' => $price];
 
-        $this
+        $quote = $this
             ->apiQuoteProviderPassReservation($pass, $reservation->id, $headers, $pricing)
             ->assertOk()
             ->assertJsonPath('data.amount_voucher', $sale)
-            ->assertJsonPath('data.amount_extra', '0.00');
+            ->assertJsonPath('data.amount_extra', '0.00')
+            ->json('data.quote');
 
         $this->spendFromFundingVoucher($voucher, $provider, $headers, $spend);
         $this->travel(Config::get('forus.transactions.hard_limit') + 1)->seconds();
@@ -233,7 +241,11 @@ class ProviderPassReservationRedemptionTest extends TestCase
             ->assertOnlyJsonValidationErrors(['checkout_price' => $error]);
 
         $this
-            ->payWithPass($pass, $headers, [...$pricing, 'reservation_id' => $reservation->id])
+            ->payWithPass($pass, $headers, [
+                ...$pricing,
+                'reservation_id' => $reservation->id,
+                'quote' => $quote,
+            ])
             ->assertUnprocessable()
             ->assertOnlyJsonValidationErrors(['checkout_price' => $error]);
 
@@ -306,10 +318,11 @@ class ProviderPassReservationRedemptionTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.id', $reservation->id);
 
-        $this
+        $quote = $this
             ->apiQuoteProviderPassReservation($pass, $reservation->id, $headers, $pricing)
             ->assertOk()
-            ->assertJsonPath('data.amount_external', '7.00');
+            ->assertJsonPath('data.amount_external', '7.00')
+            ->json('data.quote');
 
         $this->apiUpdateFundProvider($sponsor, $fundProvider, [
             'disable_products' => [$product->id],
@@ -329,7 +342,7 @@ class ProviderPassReservationRedemptionTest extends TestCase
             ->payWithPass($pass, $headers, [
                 ...$pricing,
                 'reservation_id' => $reservation->id,
-                'amount_external' => '7.00',
+                'quote' => $quote,
                 'amount_external_payment_method' => 'card',
             ])
             ->assertNotFound()
@@ -408,10 +421,19 @@ class ProviderPassReservationRedemptionTest extends TestCase
 
         $before = $reservation->refresh()->getAttributes();
         $pricing = [...$params, 'checkout_price' => $limit];
+
+        $quote = $this
+            ->apiQuoteProviderPassReservation($pass, $reservation->id, $headers, $pricing)
+            ->assertOk()
+            ->assertJsonPath('data.price_after_discount', $limit)
+            ->assertJsonPath('data.amount_external', $limit)
+            ->assertJsonPath('data.amount_voucher', '0.00')
+            ->json('data.quote');
+
         $payment = [
             ...$pricing,
             'reservation_id' => $reservation->id,
-            'amount_external' => $limit,
+            'quote' => $quote,
             'amount_external_payment_method' => 'cash',
         ];
 
@@ -432,22 +454,12 @@ class ProviderPassReservationRedemptionTest extends TestCase
         $this->assertFalse($child->transactions()->exists());
 
         $this
-            ->payWithPass($pass, $headers, [...$payment, 'amount_external' => $excess])
+            ->payWithPass($pass, $headers, [
+                ...$payment,
+                'quote' => [...$quote, 'amount_external' => $excess],
+            ])
             ->assertUnprocessable()
-            ->assertOnlyJsonValidationErrors([
-                'amount_external' => __('validation.between.numeric', [
-                    'attribute' => 'amount external',
-                    'min' => 0,
-                    'max' => (float) $limit,
-                ]),
-            ]);
-
-        $this
-            ->apiQuoteProviderPassReservation($pass, $reservation->id, $headers, $pricing)
-            ->assertOk()
-            ->assertJsonPath('data.price_after_discount', $limit)
-            ->assertJsonPath('data.amount_external', $limit)
-            ->assertJsonPath('data.amount_voucher', '0.00');
+            ->assertOnlyJsonValidationErrors('quote');
 
         $this->assertSame($before, $reservation->refresh()->getAttributes());
         $this->assertTrue($reservation->isPending());
@@ -590,12 +602,13 @@ class ProviderPassReservationRedemptionTest extends TestCase
 
         $params['checkout_price'] = '100.00';
 
-        $this
+        $quote = $this
             ->apiQuoteProviderVoucherReservation($voucher->address, $reservation->id, $headers, $params)
             ->assertOk()
             ->assertJsonPath('data.user_price', '50.00')
             ->assertJsonPath('data.amount_voucher', '40.00')
-            ->assertJsonPath('data.amount_extra', '10.00');
+            ->assertJsonPath('data.amount_extra', '10.00')
+            ->json('data.quote');
 
         $this->travel(Config::get('forus.transactions.hard_limit') + 1)->seconds();
         $this->spendFromFundingVoucher($voucher, $provider, $headers, '5.00');
@@ -607,7 +620,7 @@ class ProviderPassReservationRedemptionTest extends TestCase
         $payment = [
             ...$params,
             'reservation_id' => $reservation->id,
-            'amount_extra' => '10.00',
+            'quote' => $quote,
             'amount_extra_payment_method' => 'card',
         ];
 
@@ -617,7 +630,7 @@ class ProviderPassReservationRedemptionTest extends TestCase
         $this
             ->payWithPass($pass, $headers, [...$payment, 'note' => $note])
             ->assertUnprocessable()
-            ->assertOnlyJsonValidationErrors(['amount_extra' => __('voucher_pass::validation.extra_cash_changed')]);
+            ->assertOnlyJsonValidationErrors(['quote' => __('voucher_pass::validation.product_quote_changed')]);
 
         $this->assertSame($before, $reservation->refresh()->getAttributes());
         $this->assertTrue($reservation->isPending());
@@ -630,15 +643,14 @@ class ProviderPassReservationRedemptionTest extends TestCase
         $this->assertDatabaseMissing('voucher_transaction_notes', ['message' => $note]);
         $assertAvailability(reserved: 1, sold: 0, remaining: 1);
 
-        $this
+        $payment['quote'] = $this
             ->apiQuoteProviderPassReservation($pass, $reservation->id, $headers, $params)
             ->assertOk()
             ->assertJsonPath('data.price_after_discount', '80.00')
             ->assertJsonPath('data.user_price', '50.00')
             ->assertJsonPath('data.amount_voucher', '35.00')
-            ->assertJsonPath('data.amount_extra', '15.00');
-
-        $payment['amount_extra'] = '15.00';
+            ->assertJsonPath('data.amount_extra', '15.00')
+            ->json('data.quote');
 
         $id = $this
             ->payWithPass($pass, $headers, $payment)
@@ -866,6 +878,13 @@ class ProviderPassReservationRedemptionTest extends TestCase
             'amount' => 10,
             'product_category_id' => $product->product_category_id,
             'checkout_price' => 10,
+            'quote' => [
+                'payment_source' => 'voucher',
+                'user_price' => '10.00',
+                'amount_voucher' => '10.00',
+                'amount_extra' => '0.00',
+                'amount_external' => null,
+            ],
             'amount_extra' => 1,
             'amount_extra_payment_method' => 'cash',
             'amount_external' => 10,

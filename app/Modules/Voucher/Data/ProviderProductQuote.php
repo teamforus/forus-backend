@@ -205,7 +205,7 @@ final readonly class ProviderProductQuote
      * @throws ValidationException
      * @return void
      */
-    public function validatePurchaseQuote(array $quote): void
+    public function validateQuote(array $quote): void
     {
         foreach ($this->confirmation() as $field => $value) {
             if ($value instanceof ProductPaymentSource) {
@@ -217,37 +217,6 @@ final readonly class ProviderProductQuote
                     'quote' => __('voucher_pass::validation.product_quote_changed'),
                 ]);
             }
-        }
-    }
-
-    /**
-     * @param string|null $extraCash
-     * @param string|null $amountExternal
-     * @throws ValidationException
-     * @return void
-     */
-    public function validateCollectionAmounts(?string $extraCash, ?string $amountExternal): void
-    {
-        if ($this->externalPayment !== null) {
-            if ($extraCash !== null) {
-                throw ValidationException::withMessages([
-                    'amount_extra' => __('voucher_pass::validation.wrong_payment_source'),
-                ]);
-            }
-
-            if ($amountExternal === null || bccomp($this->externalPayment->amountExternal, $amountExternal, 2) !== 0) {
-                throw ValidationException::withMessages([
-                    'amount_external' => __('voucher_pass::validation.external_amount_changed'),
-                ]);
-            }
-        } elseif ($amountExternal !== null) {
-            throw ValidationException::withMessages([
-                'amount_external' => __('voucher_pass::validation.wrong_payment_source'),
-            ]);
-        } elseif (bccomp($this->extraCash, $extraCash ?? '0', 2) !== 0) {
-            throw ValidationException::withMessages([
-                'amount_extra' => __('voucher_pass::validation.extra_cash_changed'),
-            ]);
         }
     }
 }
