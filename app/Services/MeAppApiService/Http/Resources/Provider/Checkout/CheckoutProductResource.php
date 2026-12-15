@@ -3,6 +3,7 @@
 namespace App\Services\MeAppApiService\Http\Resources\Provider\Checkout;
 
 use App\Http\Resources\Small\MediaSmallResource;
+use App\Models\Enums\ProductPriceType;
 use App\Models\Product;
 use App\Services\MeAppApiService\Http\Resources\MobileBaseJsonResource;
 use Dedoc\Scramble\Attributes\SchemaName;
@@ -30,6 +31,7 @@ class CheckoutProductResource extends MobileBaseJsonResource
             ...$product->only([
                 'id', 'name', 'price_type',
             ]),
+            'checkout_price_required' => ProductPriceType::forProduct($product)->requiresCheckoutPrice(),
             'price' => currency_format($product->price),
             'price_locale' => $product->price_locale,
             'photo' => $product->photos->first() ? new MediaSmallResource($product->photos->first()) : null,

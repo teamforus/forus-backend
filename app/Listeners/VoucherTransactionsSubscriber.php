@@ -30,18 +30,20 @@ class VoucherTransactionsSubscriber
         $type = $voucher->isProductType() ? 'product' : 'budget';
         $logData = $event->getLogData();
 
-        if (!$voucher->parent_id && $voucher->usedCount() == 1) {
+        if (!$voucher->parent_id && $voucher->isFirstReportableUse()) {
             $voucher->reportBackofficeFirstUse();
         }
 
-        $transaction->product?->updateSoldOutState();
+        $product = $transaction->product;
+        $alreadyNotified = $product?->sold_out && $voucher->product_reservation?->amount_extra > 0;
+        $product?->updateSoldOutState(notifySoldOut: !$alreadyNotified);
 
         $eventMeta = [
             'fund' => $voucher->fund,
             'voucher' => $voucher,
             'sponsor' => $voucher->fund->organization,
             'provider' => $transaction->provider,
-            'product' => $transaction->product,
+            'product' => $product,
             'voucher_transaction' => $transaction,
             'implementation' => $fund->getImplementation(),
         ];

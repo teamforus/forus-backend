@@ -25,7 +25,12 @@ trait ValidatesCheckoutPayment
      */
     protected function checkoutPaymentRules(): array
     {
+        $extraRestrictions = $this->has('checkout_price') ? [] : ['missing_with:reservation_id'];
+
         return [
+            'identity_id' => ['missing_with:reservation_id'],
+            'voucher_pass_id' => ['missing_with:reservation_id'],
+            'pass_id' => ['missing_with:reservation_id'],
             'product_id' => [
                 'required_without_all:reservation_id,amount',
                 'missing_with:reservation_id,amount',
@@ -49,9 +54,11 @@ trait ValidatesCheckoutPayment
                     ->whereNull('parent_id')
                     ->whereNotIn('id', Config::get('forus.product_categories.disabled_top_categories', [])),
             ],
+            'quote' => ['required_with:product_id', 'missing_with:amount,reservation_id', 'array'],
             'amount_extra' => [
                 'sometimes',
-                'missing_with:reservation_id',
+                'missing_with:product_id',
+                ...$extraRestrictions,
                 'numeric',
                 'decimal:0,2',
                 'min:0.02',
@@ -63,19 +70,16 @@ trait ValidatesCheckoutPayment
             ],
             'amount_extra_payment_method' => [
                 'sometimes', 'required', 'string', Rule::enum(VoucherTransactionPaymentMethod::class),
-                'missing_with:reservation_id',
+                ...$extraRestrictions,
             ],
             'amount_external_payment_method' => [
                 'sometimes', 'required', 'string', Rule::enum(VoucherTransactionPaymentMethod::class),
                 'missing_with:amount',
             ],
+            'amount_voucher' => ['missing'],
             'amount_external' => [
-                'sometimes',
-                'required',
-                'missing_with:amount,amount_extra',
-                'numeric',
-                'decimal:0,2',
-                'between:0,99999999.99',
+                ...$this->checkoutPriceRule(),
+                'missing_with:amount,amount_extra,product_id',
             ],
             'note' => [
                 'nullable',

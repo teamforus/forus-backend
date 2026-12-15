@@ -46,8 +46,13 @@ class ProviderVoucherTransactionResource extends BaseJsonResource
         ]), $this->getIbanFields($transaction), [
             'amount' => currency_format($transaction->amount),
             'amount_locale' => currency_format_locale($transaction->amount),
+            'payment_source' => $transaction->payment_source,
             'amount_extra_cash' => currency_format($transaction->amount_extra_cash),
             'amount_extra_cash_locale' => currency_format_locale($transaction->amount_extra_cash),
+            'amount_extra_payment_method' => $transaction->amount_extra_payment_method?->value,
+            'amount_extra_payment_method_locale' => $transaction->amount_extra_payment_method
+                ? __('transaction.payment_method.' . $transaction->amount_extra_payment_method->value)
+                : null,
             'amount_external' => $transaction->amount_external,
             'amount_external_locale' => $transaction->amount_external === null
                 ? null

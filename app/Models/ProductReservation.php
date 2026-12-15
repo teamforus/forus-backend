@@ -5,15 +5,19 @@ namespace App\Models;
 use App\Events\ProductReservations\ProductReservationAccepted;
 
 use App\Events\ProductReservations\ProductReservationCanceled;
+use App\Events\ProductReservations\ProductReservationCreated;
 use App\Events\ProductReservations\ProductReservationPending;
 use App\Events\ProductReservations\ProductReservationRejected;
 use App\Events\ProductReservations\ProductReservationSendProviderMessage;
+use App\Events\Products\ProductReserved;
 use App\Events\ReservationExtraPayments\ReservationExtraPaymentCreated;
 use App\Events\VoucherTransactions\VoucherTransactionCreated;
 use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\ProductPriceType;
 use App\Models\Enums\VoucherTransactionPaymentMethod;
 use App\Models\Traits\HasNotes;
 use App\Modules\Voucher\Data\ReservationRedemptionQuote;
+use App\Scopes\Builders\ProductQuery;
 use App\Services\EventLogService\Traits\HasLogs;
 use App\Services\MollieService\Exceptions\MollieException;
 use App\Services\MollieService\Interfaces\MollieServiceInterface;
@@ -445,6 +449,7 @@ class ProductReservation extends Model
      * @param int|null $voucherPassId
      * @param VoucherTransactionPaymentMethod|null $externalPaymentMethod
      * @param ReservationRedemptionQuote|null $quote
+     * @param VoucherTransactionPaymentMethod|null $extraPaymentMethod
      * @throws Throwable
      * @return $this
      */
@@ -455,6 +460,7 @@ class ProductReservation extends Model
         ?int $voucherPassId = null,
         ?VoucherTransactionPaymentMethod $externalPaymentMethod = null,
         ?ReservationRedemptionQuote $quote = null,
+        ?VoucherTransactionPaymentMethod $extraPaymentMethod = null,
     ): self {
         return $this->withReservationLock(function (self $lockedReservation) use (
             $employee,
@@ -463,6 +469,7 @@ class ProductReservation extends Model
             $voucherPassId,
             $externalPaymentMethod,
             $quote,
+            $extraPaymentMethod,
         ): self {
             if ($lockedReservation->product_voucher === null) {
                 throw (new ModelNotFoundException())->setModel(Voucher::class);
@@ -479,11 +486,44 @@ class ProductReservation extends Model
                 abort(403, sprintf("The product '%s' removed by the provider.", $lockedReservation->product->name));
             }
 
-            return $this->setAccepted(
-                $lockedReservation->makeTransaction($employee, $voucherPassId, $externalPaymentMethod, $quote),
-                $note,
-                $addNoteToRequesterNotification
+            if ($quote === null && $lockedReservation->product->isInformational()) {
+                abort(403, __('validation.product_reservation.product_is_informational'));
+            }
+
+            if ($quote === null && $lockedReservation->requiresCheckoutPrice()) {
+                if (!$lockedReservation->canAcceptUnpricedDiscount()) {
+                    abort(403, __('validation.product_reservation.checkout_price_required'));
+                }
+
+                if (!$lockedReservation->isOfferAvailableForUnpricedRedemption()) {
+                    abort(403, __('validation.product_reservation.product_not_found'));
+                }
+            }
+
+            if (!$externalPaymentMethod && $lockedReservation->usesExternalPayment() &&
+                bccomp($lockedReservation->amount_external, '0', 2) > 0) {
+                abort(403, __('validation.product_reservation.external_payment_not_supported'));
+            }
+
+            if ($lockedReservation->amount_extra > 0) {
+                /** @var ReservationExtraPayment|null $extraPayment */
+                $extraPayment = $lockedReservation->extra_payment()->lockForUpdate()->first();
+
+                if (!$extraPayment?->isPaid() || $extraPayment->amount_refunded > 0 ||
+                    $extraPayment->refunds_active()->lockForUpdate()->exists()) {
+                    abort(403, __('policies.reservations.extra_payment_invalid'));
+                }
+            }
+
+            $transaction = $lockedReservation->makeTransaction(
+                $employee,
+                voucherPassId: $voucherPassId,
+                externalPaymentMethod: $externalPaymentMethod,
+                quote: $quote,
+                extraPaymentMethod: $extraPaymentMethod,
             );
+
+            return $this->setAccepted($transaction, $note, $addNoteToRequesterNotification);
         });
     }
 
@@ -514,6 +554,7 @@ class ProductReservation extends Model
      * @param int|null $voucherPassId
      * @param VoucherTransactionPaymentMethod|null $externalPaymentMethod
      * @param ReservationRedemptionQuote|null $quote
+     * @param VoucherTransactionPaymentMethod|null $extraPaymentMethod
      * @return VoucherTransaction
      */
     public function makeTransaction(
@@ -521,6 +562,7 @@ class ProductReservation extends Model
         ?int $voucherPassId = null,
         ?VoucherTransactionPaymentMethod $externalPaymentMethod = null,
         ?ReservationRedemptionQuote $quote = null,
+        ?VoucherTransactionPaymentMethod $extraPaymentMethod = null,
     ): VoucherTransaction {
         $fund_end_date = $this->voucher->fund->end_date;
 
@@ -529,9 +571,11 @@ class ProductReservation extends Model
             $fund_end_date
         );
 
+        $unpriced = $this->hasVariablePrice() && $quote === null;
+
         return $this->product_voucher->makeTransaction(array_merge([
             'amount' => $this->amount,
-            'amount_voucher' => $this->amount_voucher,
+            'amount_voucher' => $unpriced ? '0.00' : $this->amount_voucher,
             'product_id' => $this->product_id,
             'transfer_at' => $transfer_at,
             'employee_id' => $employee?->id,
@@ -543,7 +587,9 @@ class ProductReservation extends Model
             'fund_provider_product_id' => $this->fund_provider_product_id ?? null,
             ...$voucherPassId !== null ? ['voucher_pass_id' => $voucherPassId] : [],
             'payment_source' => $this->payment_source,
-            'amount_external' => $this->usesExternalPayment() ? $this->amount_external : null,
+            'amount_external' => $this->usesExternalPayment() && !$unpriced ? $this->amount_external : null,
+            'amount_extra_cash' => $extraPaymentMethod ? $quote?->payment->extraCash : null,
+            'amount_extra_payment_method' => $extraPaymentMethod,
             'price_before_discount' => $quote?->checkoutPrice,
             'price_after_discount' => $quote?->priceAfterDiscount,
             ...$externalPaymentMethod !== null ? ['amount_external_payment_method' => $externalPaymentMethod] : [],
@@ -574,8 +620,7 @@ class ProductReservation extends Model
 
             Event::dispatch(new ProductReservationPending($lockedReservation));
 
-            if (!$lockedReservation->product->trashed() &&
-                $lockedReservation->product->autoAcceptsReservations() &&
+            if ($lockedReservation->canAutoAccept() &&
                 $extraPayment->amount_refunded <= 0 &&
                 !$extraPayment->refunds_active()->exists()) {
                 return $lockedReservation->acceptProvider();
@@ -641,11 +686,16 @@ class ProductReservation extends Model
                 'voucher_transaction' => fn (BelongsTo $query) => $query->lockForUpdate(),
             ]);
 
-            abort_unless($lockedReservation->isCancelableByProvider(), 403);
+            $isAccepted = $lockedReservation->isAccepted();
+            $canCancel = $lockedReservation->isCancelableByProvider();
 
-            $isRefund = $lockedReservation->isAccepted();
+            if ($afterFullRefund && $isAccepted && !$canCancel) {
+                return $lockedReservation;
+            }
 
-            $lockedReservation->update($isRefund ? [
+            abort_unless($canCancel, 403);
+
+            $lockedReservation->update($isAccepted ? [
                 'state' => self::STATE_CANCELED_BY_PROVIDER,
                 'canceled_at' => now(),
                 'employee_id' => $employee?->id,
@@ -657,13 +707,13 @@ class ProductReservation extends Model
                 'rejection_note' => $note,
             ]);
 
-            if ($lockedReservation->voucher_transaction && $lockedReservation->voucher_transaction->isCancelable()) {
+            if ($isAccepted) {
                 $lockedReservation->voucher_transaction->cancelPending($employee, false);
             }
 
             $lockedReservation->product->updateSoldOutState(notifySoldOut: false);
 
-            if ($isRefund) {
+            if ($isAccepted) {
                 Event::dispatch(new ProductReservationCanceled($lockedReservation, $addNoteToRequesterNotification));
             } else {
                 Event::dispatch(new ProductReservationRejected($lockedReservation, $addNoteToRequesterNotification));
@@ -684,19 +734,52 @@ class ProductReservation extends Model
     /**
      * @return bool
      */
+    public function requiresExtraPayment(): bool
+    {
+        return $this->isWaiting() && bccomp($this->amount_extra, '0', 2) > 0;
+    }
+
+    /**
+     * @return bool
+     */
     public function isPending(): bool
     {
         return $this->state === self::STATE_PENDING;
     }
 
     /**
+     * @return string|null
+     */
+    public function fixedPriceVoucherDebit(): ?string
+    {
+        if ($this->usesExternalPayment() || $this->hasVariablePrice()) {
+            return null;
+        }
+
+        return $this->amount_voucher ?? $this->amount;
+    }
+
+    /**
+     * @param bool $includeOnlineExtra
      * @return Product
      */
-    public function requesterPriceSnapshot(): Product
+    public function requesterPriceSnapshot(bool $includeOnlineExtra = true): Product
     {
-        $price = $this->price;
+        if ($this->hasVariablePrice() && !$this->usesExternalPayment() && !$this->hasUnreportedCheckoutPrice()) {
+            $transaction = $this->voucher_transaction;
 
-        if ($this->usesExternalPayment() || $this->fund_provider_product_with_trashed?->isPaymentTypeSubsidy()) {
+            return new Product([
+                'price_type' => Product::PRICE_TYPE_REGULAR,
+                'price' => bcadd($transaction->amount_voucher, $transaction->amount_extra_cash ?? '0', 2),
+            ]);
+        }
+
+        $price = $this->price;
+        $voucherDebit = $this->fixedPriceVoucherDebit();
+
+        if ($includeOnlineExtra && $voucherDebit !== null && $this->amount_extra > 0) {
+            $price = bcadd($voucherDebit, $this->amount_extra, 2);
+        } elseif ($this->usesExternalPayment() || $this->fund_provider_product_with_trashed?->isPaymentTypeSubsidy()) {
             $price = $this->amount_voucher ?? ($this->amount ?: $this->price);
         }
 
@@ -717,7 +800,7 @@ class ProductReservation extends Model
             return null;
         }
 
-        if (in_array($this->price_type, Product::PRICE_DISCOUNT_TYPES, true) && $this->accepted_at === null) {
+        if ($this->hasUnreportedCheckoutPrice()) {
             return null;
         }
 
@@ -727,10 +810,35 @@ class ProductReservation extends Model
     /**
      * @return bool
      */
+    public function hasVariablePrice(): bool
+    {
+        return ProductPriceType::from($this->price_type)->requiresCheckoutPrice();
+    }
+
+    /**
+     * @return bool
+     */
+    public function hasUnreportedCheckoutPrice(): bool
+    {
+        return $this->hasVariablePrice() && $this->voucher_transaction?->price_before_discount === null;
+    }
+
+    /**
+     * @return string|null
+     */
+    public function reportedSettlementAmount(): ?string
+    {
+        return $this->hasUnreportedCheckoutPrice() && bccomp($this->amount, '0', 2) === 0
+            ? null
+            : $this->amount;
+    }
+
+    /**
+     * @return bool
+     */
     public function requiresCheckoutPrice(): bool
     {
-        return $this->isPending() && $this->usesExternalPayment() &&
-            in_array($this->price_type, Product::PRICE_DISCOUNT_TYPES, true);
+        return $this->isPending() && $this->hasVariablePrice();
     }
 
     /**
@@ -739,6 +847,14 @@ class ProductReservation extends Model
     public function usesExternalPayment(): bool
     {
         return $this->payment_source === ProductPaymentSource::External;
+    }
+
+    /**
+     * @return bool
+     */
+    public function needsFundingVoucherLock(): bool
+    {
+        return $this->requiresCheckoutPrice() && !$this->usesExternalPayment();
     }
 
     /**
@@ -775,9 +891,8 @@ class ProductReservation extends Model
         }
 
         if ($this->isAccepted()) {
-            return
-                $this->voucher_transaction?->isCancelable() &&
-                !$this->extra_payment || $this->extra_payment?->isFullyRefunded();
+            return $this->voucher_transaction?->isCancelable() &&
+                (!$this->extra_payment || $this->extra_payment->isFullyRefunded());
         }
 
         return false;
@@ -888,6 +1003,7 @@ class ProductReservation extends Model
      * @param int|null $voucherPassId
      * @param VoucherTransactionPaymentMethod|null $externalPaymentMethod
      * @param ReservationRedemptionQuote|null $quote
+     * @param VoucherTransactionPaymentMethod|null $extraPaymentMethod
      * @throws Throwable
      * @return VoucherTransaction
      */
@@ -897,6 +1013,7 @@ class ProductReservation extends Model
         ?int $voucherPassId = null,
         ?VoucherTransactionPaymentMethod $externalPaymentMethod = null,
         ?ReservationRedemptionQuote $quote = null,
+        ?VoucherTransactionPaymentMethod $extraPaymentMethod = null,
     ): VoucherTransaction {
         $voucher = $this->product_voucher;
         $needsReview = $voucher->needsTransactionReview();
@@ -907,6 +1024,7 @@ class ProductReservation extends Model
             voucherPassId: $voucherPassId,
             externalPaymentMethod: $externalPaymentMethod,
             quote: $quote,
+            extraPaymentMethod: $extraPaymentMethod,
         )->voucher_transaction;
         $transaction->wasRecentlyCreated = true;
 
@@ -918,11 +1036,20 @@ class ProductReservation extends Model
 
     /**
      * @param Implementation $implementation
+     * @throws Throwable
      * @return Payment|null
      */
     public function createExtraPayment(Implementation $implementation): ?Payment
     {
-        return $this->createExtraPaymentMollie($implementation, $this->amount_extra);
+        try {
+            $payment = $this->createExtraPaymentMollie($implementation, $this->amount_extra);
+
+            return $payment;
+        } finally {
+            if (!isset($payment)) {
+                $this->discardFailedBooking();
+            }
+        }
     }
 
     /**
@@ -974,7 +1101,7 @@ class ProductReservation extends Model
             $expireAt = $this->created_at->clone()->addMinutes($timeOffset);
             $expiresIn = now()->diffInSeconds($expireAt);
 
-            return max(min($expiresIn, $this->extra_payment->expiresIn() ?: 0), 0) ?: null;
+            return max(min($expiresIn, $this->extra_payment?->expiresIn() ?? $expiresIn), 0) ?: null;
         }
 
         return null;
@@ -983,11 +1110,79 @@ class ProductReservation extends Model
     /**
      * @return bool
      */
+    public function hasValidBookingApproval(): bool
+    {
+        if ($this->fund_provider_product_id === null) {
+            return true;
+        }
+
+        $approval = $this->fund_provider_product_with_trashed;
+
+        return $approval &&
+            $approval->product_id === $this->product_id &&
+            $approval->fund_provider?->fund_id === $this->voucher->fund_id &&
+            $approval->fund_provider->organization_id === $this->product->organization_id;
+    }
+
+    /**
+     * @param Voucher $productVoucher
+     * @param Voucher $fundingVoucher
+     * @return bool
+     */
+    public function matchesProductVoucher(Voucher $productVoucher, Voucher $fundingVoucher): bool
+    {
+        return $productVoucher->parent_id === $fundingVoucher->id &&
+            $productVoucher->product_id === $this->product_id &&
+            $productVoucher->fund_id === $fundingVoucher->fund_id &&
+            $productVoucher->identity_id === $fundingVoucher->identity_id;
+    }
+
+    /**
+     * @return bool
+     */
+    public function canAcceptUnpricedDiscount(): bool
+    {
+        $type = ProductPriceType::from($this->price_type);
+        $productVoucher = $this->product_voucher;
+
+        return
+            $productVoucher && $this->voucher &&
+            $this->matchesProductVoucher($productVoucher, $this->voucher) &&
+            $type->allowsUnpricedDiscount($this->payment_source, $this->fund_provider_product_with_trashed) &&
+            $this->hasValidBookingApproval() &&
+            bccomp($this->amount, '0', 2) === 0 &&
+            bccomp($this->amount_voucher ?? '0', '0', 2) === 0 &&
+            bccomp($this->amount_extra ?? '0', '0', 2) === 0 &&
+            bccomp($this->amount_external, '0', 2) === 0 &&
+            bccomp($productVoucher->amount, '0', 2) === 0;
+    }
+
+    /**
+     * @return bool
+     */
+    public function canAutoAccept(): bool
+    {
+        if ($this->product->trashed() || !$this->product->autoAcceptsReservations()) {
+            return false;
+        }
+
+        return $this->hasVariablePrice() ? $this->canAcceptUnpricedDiscount() : !$this->usesExternalPayment();
+    }
+
+    /**
+     * @return bool
+     */
     public function requiresAppCheckout(): bool
     {
-        return
-            $this->requiresCheckoutPrice() ||
-            ($this->usesExternalPayment() && bccomp($this->amount_external, '0', 2) > 0);
+        if ($this->price_type === Product::PRICE_TYPE_INFORMATIONAL || $this->product->isInformational()) {
+            return true;
+        }
+
+        if ($this->requiresCheckoutPrice()) {
+            return !$this->canAcceptUnpricedDiscount();
+        }
+
+        return $this->usesExternalPayment() && bccomp($this->amount_external, '0', 2) > 0;
     }
 
     /**
@@ -998,10 +1193,10 @@ class ProductReservation extends Model
         return
             $this->isPending() &&
             !$this->requiresAppCheckout() &&
-            !$this->isExpired() &&
             !$this->product->trashed() &&
             (!$this->extra_payment || $this->extra_payment->isPaid()) &&
-            (!$this->extra_payment || $this->extra_payment->refunds_active->isEmpty());
+            (!$this->extra_payment || $this->extra_payment->refunds_active->isEmpty()) &&
+            ($this->requiresCheckoutPrice() ? $this->isOfferAvailableForUnpricedRedemption() : !$this->isExpired());
     }
 
     /**
@@ -1058,6 +1253,7 @@ class ProductReservation extends Model
      * @param Implementation $implementation
      * @param float $amount
      * @param string $currency
+     * @throws Throwable
      * @return Payment|null
      */
     protected function createExtraPaymentMollie(
@@ -1082,19 +1278,70 @@ class ProductReservation extends Model
             return null;
         }
 
-        $extraPayment = $this->extra_payment()->create([
-            'type' => ReservationExtraPayment::TYPE_MOLLIE,
-            'state' => $payment->status,
-            'amount' => $amount,
-            'currency' => $currency,
-            'method' => $payment->method,
-            'expires_at' => $payment->expires_at?->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s'),
-            'payment_id' => $payment->id,
-        ]);
+        return $this->withReservationLock(function (self $reservation) use ($payment, $amount, $currency) {
+            $productVoucher = $reservation->product_voucher;
 
-        Event::dispatch(new ReservationExtraPaymentCreated($extraPayment));
+            if (!$reservation->isWaiting() || !$productVoucher || $reservation->extra_payment()->exists()) {
+                return null;
+            }
 
-        return $payment;
+            $extraPayment = $reservation->extra_payment()->create([
+                'type' => ReservationExtraPayment::TYPE_MOLLIE,
+                'state' => $payment->status,
+                'amount' => $amount,
+                'currency' => $currency,
+                'method' => $payment->method,
+                'expires_at' => $payment->expires_at?->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s'),
+                'payment_id' => $payment->id,
+            ]);
+
+            $reservation->product->notifySoldOutIfReady();
+            ProductReserved::dispatch($reservation->product, $productVoucher);
+            ProductReservationCreated::dispatch($reservation);
+            Event::dispatch(new ReservationExtraPaymentCreated($extraPayment));
+
+            return $payment;
+        }, lockFundingVoucher: true);
+    }
+
+    /**
+     * Release the hold and let the requester reuse uploaded files if Mollie did not start checkout.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    private function discardFailedBooking(): void
+    {
+        DB::transaction(function () {
+            if ($this->extra_payment()->exists() || !$this->cancelByState(self::STATE_CANCELED_PAYMENT_EXPIRED)) {
+                return;
+            }
+
+            foreach ($this->custom_fields as $field) {
+                $field->files()->update(['fileable_id' => null, 'fileable_type' => null]);
+            }
+
+            $this->delete();
+        });
+    }
+
+    /**
+     * @return bool
+     */
+    private function isOfferAvailableForUnpricedRedemption(): bool
+    {
+        $product = $this->product;
+
+        if ($this->isExpired() || !$this->voucher->isActivated() || $product->expired ||
+            !$product->hasStockForVoucher($this->product_voucher, $product->voucher_transactions_sold_count ?? null)) {
+            return false;
+        }
+
+        return ProductQuery::approvedForFundsFilter(
+            Product::whereKey($this->product_id),
+            $this->voucher->fund_id,
+            filterExcludedProviders: true,
+        )->exists();
     }
 
     /**
@@ -1116,18 +1363,24 @@ class ProductReservation extends Model
     /**
      * @template T
      * @param Closure(self): T $callback
+     * @param bool $lockFundingVoucher
      * @throws Throwable
      * @return T
      */
-    private function withReservationLock(Closure $callback): mixed
+    private function withReservationLock(Closure $callback, bool $lockFundingVoucher = false): mixed
     {
-        return DB::transaction(function () use ($callback) {
+        return DB::transaction(function () use ($callback, $lockFundingVoucher) {
+            $fundingVoucher = $lockFundingVoucher ? $this->voucher()->lockForUpdate()->firstOrFail() : null;
             $productVoucher = $this->product_voucher()->lockForUpdate()->first();
             $product = $this->product()->lockForUpdate()->firstOrFail();
             $lockedReservation = self::query()->lockForUpdate()->findOrFail($this->id);
 
             $lockedReservation->setRelation('product_voucher', $productVoucher);
             $lockedReservation->setRelation('product', $product);
+
+            if ($fundingVoucher) {
+                $lockedReservation->setRelation('voucher', $fundingVoucher);
+            }
 
             return $callback($lockedReservation);
         });

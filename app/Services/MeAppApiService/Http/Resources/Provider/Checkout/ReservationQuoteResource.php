@@ -19,7 +19,7 @@ class ReservationQuoteResource extends MobileBaseJsonResource
     {
         return [
             'price_after_discount' => $this->resource->priceAfterDiscount,
-            'amount_external' => $this->resource->payment->amountExternal,
+            ...(new VoucherProductQuoteResource($this->resource->payment))->priceFields(),
         ];
     }
 }

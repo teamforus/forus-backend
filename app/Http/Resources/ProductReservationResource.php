@@ -8,6 +8,7 @@ use App\Models\Permission;
 use App\Models\ProductReservation;
 use App\Models\Voucher;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @property ProductReservation $resource
@@ -44,6 +45,9 @@ class ProductReservationResource extends BaseProductReservationResource
         $reservation = $this->resource;
         $voucher = $this->resource->voucher;
         $transaction = $this->resource->voucher_transaction;
+        $extraPayment = $this->extraPaymentData($reservation);
+        $isWebshop = BaseFormRequest::createFrom($request)->isWebshop();
+        $voucherDebit = $reservation->fixedPriceVoucherDebit();
 
         return [
             ...$reservation->only([
@@ -51,9 +55,13 @@ class ProductReservationResource extends BaseProductReservationResource
                 'first_name', 'last_name', 'user_note', 'phone', 'address', 'archived',
                 'cancellation_note', 'rejection_note',
             ]),
-            ...!$reservation->usesExternalPayment() ? [
+            ...$voucherDebit !== null ? [
                 'amount' => $reservation->amount,
                 'amount_locale' => currency_format_locale($reservation->amount),
+            ] : [],
+            ...$isWebshop && $voucherDebit !== null ? [
+                'amount_voucher' => currency_format($voucherDebit),
+                'amount_voucher_locale' => currency_format_locale($voucherDebit),
             ] : [],
             'expired' => $reservation->isExpired(),
             'canceled' => $reservation->isCanceled(),
@@ -67,11 +75,13 @@ class ProductReservationResource extends BaseProductReservationResource
             'voucher_transaction' => $transaction?->only('id', 'address'),
             'custom_fields' => ProductReservationFieldValueResource::collection($reservation->custom_fields),
             'records_title' => $voucher->getRecordsTitle(),
-            ...$this->getProductPrice($reservation),
+            ...$this->getProductPrice($reservation, includeOnlineExtra: $isWebshop),
             ...$this->identityData($reservation, $voucher),
-            ...$this->extraPaymentData($reservation),
+            ...$extraPayment,
             ...$this->externalPaymentData($reservation),
-            ...BaseFormRequest::createFrom($request)->isWebshop() ? [
+            ...$isWebshop ? [
+                'can_pay_extra' => $extraPayment['extra_payment_expires_in'] > 0 &&
+                    Gate::allows('checkoutExtraPayment', $reservation),
                 'external_price_locale' => $reservation->externalPriceLocale(),
                 'checkout_price_required' => $reservation->requiresCheckoutPrice(),
             ] : [],

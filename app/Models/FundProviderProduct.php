@@ -252,6 +252,14 @@ class FundProviderProduct extends Model
     /**
      * @return bool
      */
+    public function isExpired(): bool
+    {
+        return $this->expire_at?->lt(now()->startOfSecond()) ?? false;
+    }
+
+    /**
+     * @return bool
+     */
     public function isPaymentTypeSubsidy(): bool
     {
         return $this->payment_type === self::PAYMENT_TYPE_SUBSIDY;

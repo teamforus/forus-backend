@@ -169,7 +169,7 @@ class ReservationExtraPayment extends Model
     {
         return $this
             ->hasMany(ReservationExtraPaymentRefund::class)
-            ->where('state', ReservationExtraPaymentRefund::STATE_PENDING);
+            ->whereIn('state', ReservationExtraPaymentRefund::PENDING_STATES);
     }
 
     /**
@@ -345,7 +345,10 @@ class ReservationExtraPayment extends Model
      */
     public function isRefundable(): bool
     {
-        return $this->availableRefundAmount() > 0;
+        $reservation = $this->product_reservation;
+
+        return $reservation && $this->availableRefundAmount() > 0 &&
+            (!$reservation->isAccepted() || $reservation->voucher_transaction?->isCancelable());
     }
 
     /**

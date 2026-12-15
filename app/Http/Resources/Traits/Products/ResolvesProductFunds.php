@@ -7,6 +7,7 @@ use App\Http\Resources\Requester\ProductFundResource;
 use App\Models\Fund;
 use App\Models\FundProviderProduct;
 use App\Models\Product;
+use App\Scopes\Builders\FundProviderProductQuery;
 use App\Scopes\Builders\FundQuery;
 use App\Scopes\Builders\ProductSubQuery;
 use App\Scopes\Builders\VoucherQuery;
@@ -86,16 +87,35 @@ trait ResolvesProductFunds
     /**
      * @param BaseFormRequest $request
      * @param Product $product
+     * @throws Exception
      * @return Collection<int, ProductFundResource>
      */
     private function getProductFunds(BaseFormRequest $request, Product $product): Collection
     {
         $identityId = $request->auth_id();
-        $fundsQuery = $this->productFundsQuery($product, $identityId);
-        $fundsQuery->with(ProductFundResource::load());
+        $funds = $this->productFundsQuery($product, $identityId)->with(ProductFundResource::load())->get();
 
-        return $fundsQuery->get()->map(function (Fund $fund) use ($product, $identityId): ProductFundResource {
-            $fundProviderProduct = $product->getFundProviderProduct($fund);
+        $providerIds = $product->organization->fund_providers
+            ->whereIn('fund_id', $funds->modelKeys())
+            ->pluck('id', 'fund_id');
+
+        $deals = collect();
+
+        if ($providerIds->isNotEmpty()) {
+            $deals = FundProviderProductQuery::whereCurrentForProduct(FundProviderProduct::query(), $product->id)
+                ->whereIn('fund_provider_id', $providerIds)
+                ->get()
+                ->keyBy('fund_provider_id');
+        }
+
+        return $funds->map(function (Fund $fund) use (
+            $product,
+            $identityId,
+            $providerIds,
+            $deals,
+        ): ProductFundResource {
+            /** @var FundProviderProduct|null $fundProviderProduct */
+            $fundProviderProduct = $deals->get($providerIds->get($fund->id));
 
             return new ProductFundResource(
                 $fund,

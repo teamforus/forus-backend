@@ -135,8 +135,9 @@ $transactionFields = [
     'amount_extra_payment_method' => 'How the customer paid the voucher shortfall, or null if no method was recorded.',
     'amount_external_payment_method' => 'How the customer paid the external amount, or null if no method was recorded.',
     'payment_source' => 'Payment source recorded at checkout: `voucher` or `external`.',
-    'amount_external' => 'Amount payable directly to the provider on an external payment. Null for a voucher payment.',
-    'amount_external_locale' => 'External amount formatted for display, or null for a voucher payment.',
+    'amount_external' => 'Amount collected directly by the provider. Null for voucher payments and external discounts '
+        . 'accepted without a reported price. A confirmed zero is "0.00".',
+    'amount_external_locale' => 'Formatted external amount, or null when no external amount was recorded.',
     ...$creationFields,
 ];
 
@@ -209,13 +210,56 @@ $productQuoteFields = [
 $loginRequestToken = 'Keep this token on the device that started sign-in. Use it to check whether login has been approved.';
 $sessionToken = 'Access token for the session created by this sign-in.';
 
+$checkoutPrice = implode(' ', [
+    'Enter the price in euros with up to two decimal places. Zero is valid.',
+    'For a fixed or percentage discount, enter the price before discount.',
+    'For an informational offer, enter the final price.',
+]);
+
+$productCheckoutPrice = 'Required when `checkout_price_required` is true. Otherwise omit it. ' . $checkoutPrice;
+
+$reservationSplitDescription = implode(' ', [
+    'For voucher payments with a shortfall, the voucher must cover at least €0.02.',
+    'The shortfall must be between €0.02 and €{maximum_extra_cash}, inclusive.',
+    'If either limit is violated, the API returns 422 on `checkout_price`.',
+]);
+
 $reservationQuoteDescription = implode(' ', [
     'Use this endpoint when the selected reservation has `checkout_price_required: true`.',
-    'For example, a customer reserves a 20% discount before the purchase price is known.',
+    'For an informational offer, a €100 checkout price gives a €100 sale before any sponsor contribution.',
+    'For a discount offer, suppose a customer reserves a 20% discount before the purchase price is known.',
     'If the price at checkout is €100, send `checkout_price: "100.00"`.',
-    'The quote returns `price_after_discount: "80.00"`. If the sponsor contributes €10,',
-    '`amount_external` is `"70.00"`, the amount to collect from the customer.',
+    'The reserved discount brings the price to €80. With a €30 sponsor contribution the customer owes €50.',
+    'For a voucher with €40 left, the quote shows a €40 debit and €10 to collect separately.',
+    'For external payment, collect €50 and leave the voucher balance unchanged.',
+    $reservationSplitDescription,
+    'Quoting does not reserve funds. The API recalculates the amounts when you submit payment.',
     'When `checkout_price_required` is `false`, use the reservation’s saved amount directly.',
+]);
+
+$purchaseQuoteDescription = 'Copy this entire object into `quote` when buying the product. '
+    . 'Preserve the five payment fields, including decimal strings, zeroes and nulls.';
+
+$productPaymentDescription = implode(' ', [
+    'For a direct purchase, return the selected voucher’s `quote` object unchanged.',
+    'The API ignores additional fields inside `quote`, including localized amounts and voucher details.',
+    'Keep the amounts inside `quote`. Send the payment method separately at the top level.',
+    'Include `amount_extra_payment_method` only for a positive `quote.amount_extra` and',
+    '`amount_external_payment_method` only for a positive `quote.amount_external`.',
+    'If the API returns 422 with a `quote` error, get a fresh quote and confirm the new amounts.',
+]);
+
+$reservationPaymentDescription = implode(' ', [
+    'For redemption, send `reservation_id` and omit `quote`.',
+    'If `checkout_price_required` is false, omit the price and amounts.',
+    'Send only the payment method for a positive saved external amount.',
+    'Otherwise, send the same `checkout_price` as in the reservation quote, including zero.',
+    'For voucher payments send `amount_extra` and `amount_extra_payment_method` only for a positive shortfall.',
+    'For external payments confirm `amount_external` even when zero.',
+    'Include `amount_external_payment_method` only when collecting a positive amount.',
+    $reservationSplitDescription,
+    'If payment is still possible but the amount to collect has changed, the API returns 422 on `amount_extra`',
+    'or `amount_external`. Get a fresh quote before confirming again.',
 ]);
 
 $passPaymentFields = [
@@ -225,10 +269,11 @@ $passPaymentFields = [
     'product_id' => 'ID of the product being purchased.',
     'product_category_id' => 'Top-level product category for a manual charge.',
     'amount' => 'Amount to deduct from the voucher for a manual charge, in euros.',
-    'amount_extra' => 'Amount collected separately to cover a voucher shortfall. '
+    'quote' => 'Required for direct product purchases. Copy the quote unchanged. The API ignores extra fields.',
+    'amount_extra' => 'Voucher shortfall for a manual charge or a reservation priced at checkout. '
         . 'Send a number or decimal string between 0.02 and {maximum_extra_cash} euros, inclusive.',
-    'amount_external' => 'Amount paid directly to the provider under an external-payment approval, in euros.',
-    'checkout_price' => 'Price before discount, in euros. Supply it for fixed or percentage discount offers.',
+    'amount_external' => 'External amount for a reservation priced at checkout. Confirm it even when zero.',
+    'checkout_price' => $productCheckoutPrice,
     'note' => 'Optional provider note for the transaction.',
 ];
 
@@ -647,12 +692,12 @@ return [
                         'postcode' => 'Used with distance to filter by provider office location.',
                         'distance' => 'Distance in kilometres, used with postcode.',
                         'bookmarked' => 'Use 1 for your bookmarked products. Guests receive an empty list.',
-                        'order_by' => 'Sort field. Defaults to created_at.',
+                        'order_by' => 'Defaults to created_at. Use price to sort by the lowest requester price.',
                         'order_dir' => 'Sort direction. Defaults to desc.',
                         'page' => 'Page number. Defaults to 1.',
-                        'qr' => 'Use 1 to enable this filter.',
-                        'reservation' => 'Use 1 to enable this filter.',
-                        'extra_payment' => 'Use 1 to enable this filter.',
+                        'qr' => 'Use 1 for offers that support QR scanning.',
+                        'reservation' => 'Use 1 for reservable offers. One fund must support all selected features.',
+                        'extra_payment' => 'Use 1 for reservations that allow an online payment alongside the voucher.',
                         'regular' => 'Use 1 to enable this filter.',
                         'discount_fixed' => 'Use 1 to enable this filter.',
                         'discount_percentage' => 'Use 1 to enable this filter.',
@@ -701,8 +746,9 @@ return [
             'UpdateOwnerDeactivationRequest' => $ownerDeactivationRequest,
             'ProductPriceType' => [
                 'description' => implode(' ', [
-                    'How the offer is priced: free, a regular price, a fixed discount or a percentage discount.',
-                    '`informational` identifies an offer provided for information only.',
+                    'An offer can be free, have a regular price or give a fixed or percentage discount.',
+                    'For `informational` offers, the provider sets the final price at checkout.',
+                    'Check the fund’s feature flags to see whether scanning or reservation is available.',
                 ]),
             ],
             'OrganizationResource' => [
@@ -838,10 +884,19 @@ return [
                     'name' => 'Fund name.',
                     'logo' => 'Fund logo, or `null` if the fund has no logo.',
                     'user_price' => 'Price with this fund.',
-                    'external_payment_required' => 'Whether the requester owes the provider money for a reservation.',
+                    'checkout_price_required' => implode(' ', [
+                        'The provider enters the final price for informational offers or the original price',
+                        'for discount offers. When true, booking holds a unit without debiting the voucher.',
+                    ]),
+                    'external_payment_required' => implode(' ', [
+                        'True for a known reservation price with an amount payable directly to the provider.',
+                        'If the price is unknown, check `checkout_price_required` and `payment_source`.',
+                    ]),
                     'payment_source' => implode(' ', [
                         '`voucher` means the requester pays from voucher balance.',
                         '`external` means the requester pays their share directly to the provider outside the platform.',
+                        'Fixed and percentage discounts and informational offers default to `external`.',
+                        'Check the feature flags to see which actions are available.',
                     ]),
                     'feature_scanning_enabled' => implode(' ', [
                         'Whether this fund supports checkout for this product',
@@ -1022,8 +1077,10 @@ return [
                 'fields' => [
                     'id' => 'Reservation ID.',
                     'state' => 'Stored reservation state.',
-                    'price_voucher_locale' => 'Reserved offer terms, formatted as a price, discount or free offer.',
-                    'external_price_locale' => 'Known amount payable to the provider for a priced external offer, or null.',
+                    'price_voucher_locale' => 'Requester price including any shortfall, or the offer label '
+                        . 'when no checkout price was reported.',
+                    'external_price_locale' => 'External price including confirmed zero. Null for an '
+                        . 'unreported checkout price or when no external payment applies.',
                     'amount_extra_locale' => 'Formatted extra payment for this reservation, or null when none is required.',
                     'state_locale' => 'Translated label for the stored state.',
                     'expired' => 'Whether a pending reservation has passed its expiry date.',
@@ -1242,7 +1299,7 @@ return [
             'v1.voucher-passes.reservations.quote' => [
                 'responses' => $inactiveCheckoutPassResponse,
                 'description' => $reservationQuoteDescription,
-                'parameters' => ['query' => ['checkout_price' => 'Price before discount, in euros.']],
+                'parameters' => ['query' => ['checkout_price' => $checkoutPrice]],
             ],
             'v1.voucher-passes.reservations.index' => [
                 'description' => 'Select a reservation to redeem at this provider. Use its reservation ID at checkout.',
@@ -1253,10 +1310,9 @@ return [
                 'responses' => $paginationResponse() + $inactiveCheckoutPassResponse,
             ],
             'v1.voucher-passes.products.vouchers.index' => [
-                'description' => 'Choose a voucher and check how much the customer pays separately.',
+                'description' => 'Choose a voucher and return its `quote` object unchanged when buying the product.',
                 'parameters' => ['query' => [
-                    'checkout_price' => 'Till price before discount, with up to two decimal places. Required for '
-                        . 'discount_fixed and discount_percentage offers. Omit for other offers.',
+                    'checkout_price' => $productCheckoutPrice,
                 ]],
                 'responses' => $paginationResponse() + $inactiveCheckoutPassResponse,
             ],
@@ -1269,17 +1325,15 @@ return [
                 'description' => implode(' ', [
                     'For a manual charge, send voucher_id, amount and product_category_id.',
                     'Choose a top-level category from GET `/api/mobile/provider/v1/product-categories`.',
-                    'For redemption, send reservation_id. For a purchase, send product_id and voucher_id.',
                     'For manual charges, amount accepts a number or decimal string from 0.02 to the available balance.',
+                    'For a manual charge with a shortfall, send `amount_extra` and `amount_extra_payment_method`.',
                     'If supplied, `amount_extra` accepts 0.02 to {maximum_extra_cash} with up to two decimal places.',
-                    'For a product with a shortfall, send the displayed `amount_extra`.',
-                    'For an external purchase, confirm the quoted `amount_external` when positive.',
-                    'Send `amount_extra_payment_method` when collecting a voucher shortfall.',
-                    'Send `amount_external_payment_method` when collecting an external amount, including at redemption.',
-                    'When checkout_price_required is true, send checkout_price and confirm the quoted amount_external.',
+                    'For a purchase, send `product_id` and `voucher_id`.',
+                    'When the product requires a price, repeat the `checkout_price` used to get voucher choices.',
+                    $productPaymentDescription,
+                    $reservationPaymentDescription,
                     'Choose a key from GET `/api/mobile/provider/v1/payment-methods`.',
                     'Omit the corresponding method when there is nothing to collect.',
-                    'For a discount offer, send the pre-discount `checkout_price` used to get voucher choices.',
                 ]),
             ],
 
@@ -1313,14 +1367,14 @@ return [
                 'responses' => $paginationResponse(),
             ],
             'v1.vouchers.products.quote' => [
-                'description' => 'Check the voucher debit and any amount the customer pays separately.',
+                'description' => 'Check the amounts and return `data.quote` unchanged when buying the product.',
                 'parameters' => ['query' => [
-                    'checkout_price' => 'Till price before discount. Required for discount offers. Omit for other offers.',
+                    'checkout_price' => $productCheckoutPrice,
                 ]],
             ],
             'v1.vouchers.reservations.quote' => [
                 'description' => $reservationQuoteDescription,
-                'parameters' => ['query' => ['checkout_price' => 'Price before discount, in euros.']],
+                'parameters' => ['query' => ['checkout_price' => $checkoutPrice]],
             ],
             'v1.vouchers.reservations.index' => [
                 'description' => 'Choose a reservation redeemable with this voucher at the selected provider.',
@@ -1350,15 +1404,16 @@ return [
             'v1.vouchers.transactions.store' => [
                 'description' => implode(' ', [
                     'Use the scanned voucher at the selected provider. For a charge, send `amount` and a top-level',
-                    '`product_category_id`. For a purchase, send `product_id` and confirm any amount to collect',
-                    'from the product quote. For redemption, send `reservation_id`, including when scanning',
-                    'the reservation voucher itself. When checkout_price_required is true, send checkout_price and',
-                    'confirm the quoted amount_external. Use the payment method matching any positive collection.',
+                    '`product_category_id`. For a purchase, send `product_id`.',
+                    'When the product requires a price, repeat the `checkout_price` used to get the quote.',
+                    $productPaymentDescription,
+                    $reservationPaymentDescription,
+                    'The same redemption rules apply when scanning the reservation voucher itself.',
                 ]),
                 'responses' => [
                     403 => ['description' => 'Payment throttled or access denied. Possible causes include {causes}.'],
                     404 => ['description' => 'Voucher, provider organization, product or reservation unavailable.'],
-                    422 => ['description' => 'Invalid payment fields or a collection amount that differs from the quote.'],
+                    422 => ['description' => 'Invalid payment fields or an amount that differs from the quote.'],
                 ],
             ],
         ],
@@ -1388,7 +1443,7 @@ return [
                 'description' => 'Get a quote for the selected product and voucher.',
             ],
             'QuoteReservationRequest' => [
-                'description' => 'Get the amount to collect for a reserved discount offer using the price before discount.',
+                'description' => 'Calculate the reservation payment using the entered checkout price.',
             ],
             'IndexTransactionsRequest' => [
                 'description' => 'Search and sort provider transactions.',
@@ -1457,20 +1512,22 @@ return [
                 'fields' => [
                     'id' => 'Product ID. Use this to list voucher choices or submit a purchase.',
                     'name' => 'Product name.',
-                    'price_type' => 'How the product is priced: regular price, free, fixed discount or percentage discount.',
+                    'checkout_price_required' => 'Whether the provider must enter a price for a quote and payment.',
+                    'price_type' => 'Regular, free, fixed discount, percentage discount or informational.',
                     'price' => implode(' ', [
                         'Product’s base price as a decimal string.',
-                        'For a discount offer, the checkout price determines the amount due.',
+                        'When checkout pricing is required, the catalog zero is a placeholder.',
+                        'Use the quote to determine what the customer pays.',
                     ]),
                     'price_locale' => 'Price label formatted for display, including free offers and discounts.',
                     'photo' => 'First product photo, or `null` if unavailable.',
                 ],
             ],
             'ReservationQuoteResource' => [
-                'description' => 'Amounts for a discount reservation at the entered checkout price.',
+                'description' => 'Amounts for a reservation at the entered checkout price.',
                 'fields' => [
-                    'price_after_discount' => 'Price after the reserved discount is applied, in euros.',
-                    'amount_external' => 'Amount the customer pays the provider after any sponsor contribution, in euros.',
+                    'price_after_discount' => 'Sale price in euros. Equals the entered price for informational offers.',
+                    ...$productQuoteFields,
                 ],
             ],
             'PassReservationResource' => [
@@ -1482,12 +1539,12 @@ return [
                     'id' => 'Reservation ID. Send this as `reservation_id` to redeem the reservation.',
                     'code' => 'Reservation code shown to the requester and provider.',
                     'payment_source' => 'Payment source saved when the reservation was made.',
-                    'checkout_price_required' => 'Whether the provider must enter a price before discount at redemption.',
+                    'checkout_price_required' => 'Whether the provider must enter a price before redemption.',
                     'price_type' => 'Price type saved on the reservation.',
                     'price_discount' => 'Reserved discount in euros or percent, according to the price type.',
                     'amount_external' => 'Amount to collect. Zero means nothing is due. When `checkout_price_required` '
                         . 'is true, this field is null. Use the amount returned by the quote.',
-                    'amount_external_locale' => 'Amount to collect formatted for display.',
+                    'amount_external_locale' => 'External amount formatted for display, or null until quoted.',
                     'product_name' => 'Name of the reserved product.',
                     'product_photo' => 'First photo of the reserved product, if available.',
                     'fund_organization_name' => 'Name of the organization that issued the voucher.',
@@ -1508,6 +1565,7 @@ return [
                 'fields' => [
                     ...$passVoucherFields,
                     'type' => 'Type of the selected voucher, `regular` or `product`.',
+                    'quote' => $purchaseQuoteDescription,
                     ...$productQuoteFields,
                 ],
             ],
@@ -1550,7 +1608,7 @@ return [
             ],
             'VoucherProductQuoteResource' => [
                 'description' => 'How much this voucher pays and how much the provider collects separately.',
-                'fields' => $productQuoteFields,
+                'fields' => [...$productQuoteFields, 'quote' => $purchaseQuoteDescription],
             ],
             'ProviderVoucherTransactionEmployeeResource' => [
                 'description' => implode(' ', [

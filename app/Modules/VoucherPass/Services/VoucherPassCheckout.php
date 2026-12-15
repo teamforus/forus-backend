@@ -156,9 +156,12 @@ readonly class VoucherPassCheckout
             ($passVoucherQuery->where('product_reservation_id', $reservationId)->first()
                 ?? throw CheckoutUnavailableException::reservation());
 
-        return $voucher->withProviderPaymentLock(function (Voucher $lockedVoucher) use ($data, $reservationId) {
+        return $voucher->withProviderPaymentLock(function (
+            Voucher $lockedVoucher,
+            ?Voucher $fundingVoucher,
+        ) use ($data, $reservationId) {
             $pass = VoucherPass::whereKey($this->pass->id)->lockForUpdate()->firstOrFail();
-            $product = $this->providerCheckout->lockPaymentProduct($lockedVoucher, $data);
+            $paymentTarget = $this->providerCheckout->lockPaymentTarget($lockedVoucher, $data, $fundingVoucher);
             $provider = ProviderCheckoutService::resolveProvider($this->identity, $this->provider->id);
             $checkout = new self($this->identity, $pass, $provider);
 
@@ -166,10 +169,10 @@ readonly class VoucherPassCheckout
                 $lockedVoucher,
                 $checkout->eligiblePassVouchers(includeReservations: $reservationId !== null),
                 $data,
-                $product,
+                $paymentTarget,
                 $pass->id,
             );
-        });
+        }, $reservationId);
     }
 
     /**

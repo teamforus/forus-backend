@@ -2,6 +2,7 @@
 
 namespace App\Scopes\Builders;
 
+use App\Models\Enums\ProductCheckoutChannel;
 use App\Models\Enums\ProductPaymentSource;
 use App\Models\Fund;
 use App\Models\FundProvider;
@@ -12,6 +13,8 @@ use App\Models\Organization;
 use App\Models\Product;
 use App\Models\Voucher;
 use App\Services\EventLogService\Models\EventLog;
+use Closure;
+use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
@@ -25,45 +28,35 @@ class ProductQuery
      * @param Builder|Relation|Product $query
      * @param array|int $fund_id
      * @param bool $filterExcludedProviders
+     * @param Closure|null $providerFilter
      * @return Builder|Relation|Product
      */
     public static function approvedForFundsFilter(
         Builder|Relation|Product $query,
         array|int $fund_id,
         bool $filterExcludedProviders = false,
+        ?Closure $providerFilter = null,
     ): Builder|Relation|Product {
-        return $query->where(static function (Builder $builder) use ($fund_id, $filterExcludedProviders) {
-            self::whereFundNotExcluded($builder, $fund_id);
-
-            $builder->where(static function (Builder $builder) use ($fund_id, $filterExcludedProviders) {
-                $builder->whereHas('fund_provider_products.fund_provider', static function (Builder $builder) use (
-                    $fund_id,
-                    $filterExcludedProviders
-                ) {
-                    $builder->whereIn('fund_id', (array) $fund_id);
-                    $builder->where('state', FundProvider::STATE_ACCEPTED);
-                    FundProviderQuery::whereApprovedForFundsFilter($builder, $fund_id);
-
-                    if ($filterExcludedProviders) {
-                        $builder->where('excluded', false);
-                    }
-                });
-
-                $builder->orWhereHas('organization.fund_providers', static function (Builder $builder) use (
-                    $fund_id,
-                    $filterExcludedProviders
-                ) {
-                    $builder->whereIn('fund_id', (array) $fund_id);
-                    $builder->where('state', FundProvider::STATE_ACCEPTED);
-                    FundProviderQuery::whereApprovedForFundsFilter($builder, $fund_id);
-
-                    $builder->where('allow_products', true);
-
-                    if ($filterExcludedProviders) {
-                        $builder->where('excluded', false);
-                    }
-                });
+        return $query->whereHas('organization.fund_providers', static function (Builder $provider) use (
+            $fund_id,
+            $filterExcludedProviders,
+            $providerFilter,
+        ) {
+            $provider->whereIn('fund_id', (array) $fund_id);
+            $provider->where(function (Builder $query) {
+                $query->whereNull('products.sponsor_organization_id');
+                $query->orWhereRelation('fund', 'funds.organization_id', DB::raw('products.sponsor_organization_id'));
             });
+
+            if ($filterExcludedProviders) {
+                $provider->where('excluded', false);
+            }
+
+            FundProviderQuery::whereProductApproved($provider, DB::raw('products.id'));
+
+            if ($providerFilter) {
+                $providerFilter($provider);
+            }
         });
     }
 
@@ -296,7 +289,7 @@ class ProductQuery
         Builder|Relation|Product $query,
         int|array $fund_id,
     ): Builder|Relation|Product {
-        return self::approvedForFundsFilter(self::inStockAndActiveFilter($query), $fund_id);
+        return self::approvedForFundsFilter(self::inStockAndActiveFilter($query), $fund_id, true);
     }
 
     /**
@@ -327,6 +320,7 @@ class ProductQuery
             })
             ->where(function (Builder $query) {
                 $query->where('fund_provider_products.payment_source', ProductPaymentSource::Voucher);
+                $query->orWhereIn('products.price_type', Product::DEFAULT_EXTERNAL_PRICE_TYPES);
                 $query->orWhereRelation('fund_config', 'show_payment_source', true);
             });
 
@@ -340,10 +334,6 @@ class ProductQuery
             ->where('provider.state', FundProvider::STATE_ACCEPTED)
             ->where('provider.excluded', false)
             ->where('fund_provider_products.id', $latestApproval)
-            ->where(function (Builder $query) {
-                $query->whereNull('fund_provider_products.expire_at');
-                $query->orWhere('fund_provider_products.expire_at', '>=', now());
-            })
             ->where('fund_provider_products.payment_type', FundProviderProduct::PAYMENT_TYPE_SUBSIDY);
     }
 
@@ -386,9 +376,9 @@ class ProductQuery
      * @param Voucher $voucher
      * @param int|array|Builder|null $organization_id
      * @param bool $checkReservationFlags
-     * @param bool $validateLimits
-     * @param bool $allowExtraCash
-     * @param array $externalPriceTypes
+     * @param ProductCheckoutChannel $channel
+     * @param float|null $maxExternalAmount
+     * @throws Exception
      * @return Builder
      */
     public static function whereAvailableForVoucher(
@@ -396,46 +386,67 @@ class ProductQuery
         Voucher $voucher,
         null|int|array|Builder $organization_id = null,
         bool $checkReservationFlags = true,
-        bool $validateLimits = true,
-        bool $allowExtraCash = false,
-        array $externalPriceTypes = [],
+        ProductCheckoutChannel $channel = ProductCheckoutChannel::LegacyProvider,
+        ?float $maxExternalAmount = null,
     ): Builder {
-        $builder->where(function (Builder $builder) use (
-            $voucher,
-            $validateLimits,
+        $balance = $voucher->amount_available;
+        $allowExtraCash = $channel === ProductCheckoutChannel::ProviderApp;
+        $externalPriceTypes = $channel->externalPriceTypes();
+
+        if ($externalPriceTypes && !$voucher->fund->allowsExternalPayments()) {
+            $externalPriceTypes = array_intersect($externalPriceTypes, Product::DEFAULT_EXTERNAL_PRICE_TYPES);
+        }
+
+        if ($externalPriceTypes && !$voucher->hasMinimumBalanceForExternalPayment($balance)) {
+            $externalPriceTypes = [];
+        }
+
+        $fundId = $voucher->fund_id;
+
+        $builder->where(function (Builder $query) use (
+            $fundId,
+            $balance,
+            $channel,
             $allowExtraCash,
             $externalPriceTypes,
+            $maxExternalAmount,
         ) {
-            $builder->where(function (Builder|Product $builder) use ($voucher, $allowExtraCash) {
-                $builder->whereDoesntHave('fund_provider_products', function (Builder $builder) use ($voucher) {
-                    $builder->whereRelation('fund_provider', 'fund_id', $voucher->fund_id);
-                });
+            $query->where(function (Builder $global) use ($fundId, $balance, $allowExtraCash, $externalPriceTypes) {
+                self::whereWithoutApproval($global, $fundId);
 
-                self::wherePriceWithinPaymentLimit(
-                    $builder,
-                    'products.price',
-                    $voucher->amount_available,
-                    $allowExtraCash,
-                );
+                $blockedDefaults = array_diff(Product::DEFAULT_EXTERNAL_PRICE_TYPES, $externalPriceTypes);
+                $global->whereNotIn('products.price_type', $blockedDefaults);
+
+                self::wherePriceWithinPaymentLimit($global, 'products.price', $balance, $allowExtraCash);
             });
 
-            $builder->orWhereHas('fund_provider_products', static function (Builder $builder) use (
-                $voucher,
-                $validateLimits,
-                $allowExtraCash,
+            $query->orWhereHas('fund_provider_products', static function (Builder $approval) use (
+                $fundId,
+                $balance,
+                $channel,
                 $externalPriceTypes,
+                $maxExternalAmount,
             ) {
                 FundProviderProductQuery::whereAvailableForVoucher(
-                    $builder,
-                    $voucher,
-                    $validateLimits,
-                    $allowExtraCash,
+                    $approval,
+                    $fundId,
+                    $balance,
+                    $channel,
                     $externalPriceTypes,
+                    $maxExternalAmount,
                 );
             });
         });
 
-        $builder = ProductQuery::approvedForFundsAndActiveFilter($builder, $voucher->fund_id);
+        if ($channel !== ProductCheckoutChannel::ProviderApp) {
+            self::whereNotInformational($builder);
+        }
+
+        self::approvedForFundsAndActiveFilter($builder, $voucher->fund_id);
+
+        if ($channel !== ProductCheckoutChannel::ProviderApp || $voucher->isBudgetType()) {
+            self::whereInLimitsFilter($builder, $voucher, $channel);
+        }
 
         if ($voucher->product_id) {
             $builder->where('id', $voucher->product_id);
@@ -453,7 +464,6 @@ class ProductQuery
 
         if ($checkReservationFlags) {
             self::whereReservationEnabled($builder);
-            self::whereNotInformational($builder);
 
             if (!$voucher->fund->fund_config->allow_reservations) {
                 $builder->whereIn('id', []);
@@ -461,6 +471,18 @@ class ProductQuery
         }
 
         return $builder;
+    }
+
+    /**
+     * @param Builder $query
+     * @param int $fundId
+     * @return void
+     */
+    public static function whereWithoutApproval(Builder $query, int $fundId): void
+    {
+        $query->whereDoesntHave('fund_provider_products', function (Builder $query) use ($fundId) {
+            $query->where('fund_provider_products.id', FundProviderProductQuery::latestApprovalIdForFund($fundId));
+        });
     }
 
     /**
@@ -546,5 +568,33 @@ class ProductQuery
                 ]);
             }
         });
+    }
+
+    /**
+     * @param Builder|Relation|Product $query
+     * @param Voucher $voucher
+     * @param ProductCheckoutChannel $channel
+     * @throws Exception
+     * @return void
+     */
+    private static function whereInLimitsFilter(
+        Builder|Relation|Product $query,
+        Voucher $voucher,
+        ProductCheckoutChannel $channel,
+    ): void {
+        $limits = ProductSubQuery::appendReservationStats(['voucher_id' => $voucher->id], Product::query());
+        $limits->where(function (Builder $query) {
+            $query->whereNull('limit_available')->orWhere('limit_available', '>', 0);
+        });
+
+        $limits->where(function (Builder $query) use ($channel) {
+            $query->whereNull('limit_total_available')->orWhere('limit_total_available', '>', 0);
+
+            if ($channel !== ProductCheckoutChannel::ProviderApp) {
+                $query->orWhereNotIn('products.price_type', Product::PRICE_DISCOUNT_TYPES);
+            }
+        });
+
+        $query->whereIn('products.id', $limits->select('id'));
     }
 }

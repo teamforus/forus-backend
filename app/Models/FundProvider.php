@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Events\FundProviders\FundProviderStateUpdated;
 use App\Events\Products\ProductApproved;
 use App\Events\Products\ProductRevoked;
+use App\Models\Data\PreparedProductApproval;
 use App\Models\Enums\ProductPaymentSource;
 use App\Scopes\Builders\FundProviderQuery;
 use App\Scopes\Builders\FundQuery;
@@ -358,48 +359,87 @@ class FundProvider extends Model
     /**
      * @param array $products
      * @throws ValidationException
-     * @return void
-     */
-    public function validateProductPaymentSources(array $products): void
-    {
-        if (!$products || $this->fund->allowsExternalPayments()) {
-            return;
-        }
-
-        $approvals = $this->latestProductApprovals(withTrashed: true)
-            ->whereIn('product_id', Arr::pluck($products, 'id'))
-            ->get(['product_id', 'payment_source'])
-            ->unique('product_id')
-            ->keyBy('product_id');
-
-        foreach ($products as $index => $product) {
-            /** @var FundProviderProduct $approval */
-            $approval = $approvals->get((int) $product['id']);
-            $source = $product['payment_source'] ?? $approval?->payment_source->value;
-
-            if ($source === ProductPaymentSource::External->value) {
-                throw ValidationException::withMessages([
-                    "enable_products.$index.payment_source" => __('validation.external_payment_disabled'),
-                ]);
-            }
-        }
-    }
-
-    /**
-     * @param array $products
      * @return $this
      */
     public function approveProducts(array $products): self
     {
-        $productIds = Arr::pluck($products, 'id');
-        $oldProducts = $this->products()->pluck('products.id')->toArray();
-        $newProducts = array_diff($productIds, $oldProducts);
+        return $this->applyProductApprovals($this->prepareProductApprovals($products));
+    }
 
-        foreach ($products as $product) {
-            $this->approveProduct($this->prepareProductApproveData($product));
+    /**
+     * @param array $products
+     * @throws ValidationException
+     * @return PreparedProductApproval[]
+     */
+    public function prepareProductApprovals(array $products): array
+    {
+        if (!$products) {
+            return [];
         }
 
-        foreach (Product::whereIn('products.id', $newProducts)->get() as $product) {
+        // Lock products before approval versions to match the lock order during checkout and reservation.
+        $productIds = Arr::pluck($products, 'id');
+
+        $productsById = Product::whereOrganizationId($this->organization_id)
+            ->whereKey($productIds)
+            ->orderBy('id')
+            ->sharedLock()
+            ->get()
+            ->getDictionary();
+
+        $versions = $this->fund_provider_products_with_trashed()
+            ->whereIn('product_id', $productIds)
+            ->latest()
+            ->latest('id')
+            ->lockForUpdate()
+            ->get()
+            ->groupBy('product_id');
+
+        $approvals = [];
+
+        foreach ($products as $index => $input) {
+            $product = $productsById[(int) $input['id']] ?? null;
+
+            if (!$product) {
+                throw ValidationException::withMessages([
+                    "enable_products.$index.id" => __('validation.product_not_found'),
+                ]);
+            }
+
+            /** @var Collection<int, FundProviderProduct> $history */
+            $history = $versions->get($product->id, new Collection());
+            $approval = PreparedProductApproval::fromInput($product, $input, $history);
+
+            if ($approval->attributes['payment_source'] === ProductPaymentSource::External->value &&
+                !$this->fund->allowsExternalPayments($product)) {
+                throw ValidationException::withMessages([
+                    "enable_products.$index.payment_source" => __('validation.external_payment_disabled'),
+                ]);
+            }
+
+            $approvals[] = $approval;
+        }
+
+        return $approvals;
+    }
+
+    /**
+     * @param PreparedProductApproval[] $approvals
+     * @return $this
+     */
+    public function applyProductApprovals(array $approvals): self
+    {
+        $newProducts = [];
+
+        foreach ($approvals as $approval) {
+            $this->approveProduct($approval);
+
+            if (!$approval->latestApproval) {
+                $newProducts[] = $approval->product;
+            }
+        }
+
+        foreach ($newProducts as $product) {
             Event::dispatch(new ProductApproved($product, $this->fund));
         }
 
@@ -490,116 +530,25 @@ class FundProvider extends Model
     }
 
     /**
-     * @param array $productData
-     * @return array
+     * @param PreparedProductApproval $approval
+     * @return void
      */
-    protected function prepareProductApproveData(array $productData): array
+    protected function approveProduct(PreparedProductApproval $approval): void
     {
-        if ($productData['limit_total_unlimited'] ?? false) {
-            $productData['limit_total'] = null;
-            $productData['limit_total_unlimited'] = 1;
+        $latest = $approval->latestApproval;
+        $activeIds = $approval->activeApprovalIds;
+
+        $unchanged = $latest && (clone $latest)->fill($approval->attributes)->isClean();
+        $withdraw = $unchanged ? array_diff($activeIds, [$latest->id]) : $activeIds;
+
+        if ($withdraw) {
+            $this->fund_provider_products()->whereKey($withdraw)->delete();
         }
 
-        if ($productData['limit_per_identity_unlimited'] ?? false) {
-            $productData['limit_per_identity'] = null;
-            $productData['limit_per_identity_unlimited'] = 1;
+        if (!$unchanged) {
+            $this->fund_provider_products()->create($approval->attributes);
+        } elseif ($latest->trashed()) {
+            $latest->restore();
         }
-
-        $data = [
-            ...Arr::only($productData, [
-                'id', 'expire_at', 'payment_type', 'payment_source',
-                'limit_total_unlimited', 'limit_per_identity_unlimited',
-            ]),
-            'amount' => !isset($productData['amount']) ? null : currency_format($productData['amount']),
-            'limit_total' => is_numeric($productData['limit_total'] ?? null) ? intval($productData['limit_total']) : null,
-            'limit_total_unlimited' => isset($productData['limit_total_unlimited']) && $productData['limit_total_unlimited'],
-            'limit_per_identity' => is_numeric($productData['limit_per_identity'] ?? null) ? intval($productData['limit_per_identity']) : null,
-            'limit_per_identity_unlimited' => isset($productData['limit_per_identity_unlimited']) && $productData['limit_per_identity_unlimited'],
-            'allow_scanning' => !isset($productData['allow_scanning']) || $productData['allow_scanning'],
-            'price' => Product::findOrFail($productData['id'])->price,
-        ];
-
-        foreach ([
-            'expire_at', 'allow_scanning', 'limit_total', 'limit_total_unlimited',
-            'limit_per_identity', 'limit_per_identity_unlimited',
-        ] as $key) {
-            if (!array_key_exists($key, $productData)) {
-                unset($data[$key]);
-            }
-        }
-
-        return $data;
-    }
-
-    /**
-     * @param bool $withTrashed
-     * @return HasMany<FundProviderProduct, FundProvider>
-     */
-    protected function latestProductApprovals(bool $withTrashed = false): HasMany
-    {
-        $approvals = $withTrashed ? $this->fund_provider_products_with_trashed() : $this->fund_provider_products();
-
-        return $approvals->latest()->latest('id');
-    }
-
-    /**
-     * @param array $data
-     * @param bool $withTrashed
-     * @return FundProviderProduct
-     */
-    protected function findOrCreateProductApproval(array $data, bool $withTrashed = false): FundProviderProduct
-    {
-        /** @var Model|FundProviderProduct $approval */
-        $approval = $this->latestProductApprovals($withTrashed)->firstOrCreate([
-            'product_id' => $data['id'],
-        ], $data);
-
-        return $approval;
-    }
-
-    /**
-     * @param array $data
-     * @return FundProviderProduct
-     */
-    protected function approveProduct(array $data): FundProviderProduct
-    {
-        $fundProviderProduct = $this->findOrCreateProductApproval($data, withTrashed: true);
-
-        if ($fundProviderProduct->wasRecentlyCreated) {
-            $fundProviderProduct->refresh();
-        }
-
-        $data = [
-            ...$fundProviderProduct->only([
-                'payment_type', 'allow_scanning', 'limit_total', 'limit_total_unlimited',
-                'limit_per_identity', 'limit_per_identity_unlimited',
-            ]),
-            'payment_source' => $fundProviderProduct->payment_source->value,
-            'expire_at' => $fundProviderProduct->expire_at?->format('Y-m-d'),
-            ...$data,
-        ];
-
-        if ($fundProviderProduct->trashed()) {
-            $fundProviderProduct->restore();
-        }
-
-        $hasChanged =
-            (Arr::get($data, 'price') != $fundProviderProduct->price) ||
-            (Arr::get($data, 'amount') != $fundProviderProduct->amount) ||
-            (Arr::get($data, 'expire_at') !== $fundProviderProduct->expire_at?->format('Y-m-d')) ||
-            (Arr::get($data, 'limit_total') != $fundProviderProduct->limit_total) ||
-            (Arr::get($data, 'payment_type') !== $fundProviderProduct->payment_type) ||
-            (Arr::get($data, 'payment_source') !== $fundProviderProduct->payment_source->value) ||
-            (Arr::get($data, 'allow_scanning') != $fundProviderProduct->allow_scanning) ||
-            (((bool) Arr::get($data, 'limit_total_unlimited')) != $fundProviderProduct->limit_total_unlimited) ||
-            (Arr::get($data, 'limit_per_identity') != $fundProviderProduct->limit_per_identity) ||
-            (((bool) Arr::get($data, 'limit_per_identity_unlimited')) != $fundProviderProduct->limit_per_identity_unlimited);
-
-        if ($hasChanged) {
-            $fundProviderProduct->delete();
-            $fundProviderProduct = $this->findOrCreateProductApproval($data);
-        }
-
-        return tap($fundProviderProduct)->update($data);
     }
 }

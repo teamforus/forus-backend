@@ -72,6 +72,7 @@ $regularFund = [
     'limit' => null,
     'user_price' => $regularPrice,
     'payment_source' => 'voucher',
+    'checkout_price_required' => false,
     'external_payment_required' => false,
     'feature_scanning_enabled' => true,
     'feature_reservations_enabled' => false,
@@ -103,6 +104,22 @@ $externalSubsidizedFund = [
     'external_payment_required' => true,
     'feature_scanning_enabled' => false,
     'feature_reservations_enabled' => true,
+];
+
+$discountFund = [
+    ...$regularFund,
+    'checkout_price_required' => true,
+    'feature_reservations_enabled' => true,
+    'user_price' => ['type' => 'discount_percentage', 'value' => 'Korting: 20%'],
+    'payment_source' => 'external',
+];
+
+$informationalFund = [
+    ...$regularFund,
+    'checkout_price_required' => true,
+    'feature_reservations_enabled' => true,
+    'user_price' => ['type' => 'informational', 'value' => 'Alleen in winkel'],
+    'payment_source' => 'external',
 ];
 
 $regularProduct = [
@@ -301,6 +318,19 @@ $amountDiscount = ['type' => 'amount', 'value' => '€ 5,-'];
 $productExamples = [
     'Product at regular price' => $regularProduct,
     'Regular product with a displayed discount' => [...$regularProduct, 'user_discount' => $amountDiscount],
+    'Reserve a discount and pay the provider at checkout' => [
+        ...$regularProduct,
+        'feature_reservations_enabled' => true,
+        'user_price' => $discountFund['user_price'],
+        'funds' => [$discountFund],
+    ],
+    'Informational offer priced at checkout' => [
+        ...$regularProduct,
+        'id' => 15,
+        'feature_reservations_enabled' => true,
+        'user_price' => $informationalFund['user_price'],
+        'funds' => [$informationalFund],
+    ],
     'Product with a subsidized price' => [
         ...$regularProduct,
         'user_price' => $subsidizedPrice,
@@ -377,22 +407,110 @@ $checkoutReservationExamples = [
 
 $checkoutReservationExamples['Discount reservation awaiting checkout price'] = [
     ...$checkoutReservationExamples['Redeemable reservation'],
+    'id' => 9,
     'checkout_price_required' => true, 'price_type' => 'discount_percentage', 'price_discount' => '20.00',
     'amount_external' => null, 'amount_external_locale' => null,
 ];
 
-$reservationQuoteExample = ['Discounted purchase' => ['price_after_discount' => '80.00', 'amount_external' => '70.00']];
+$checkoutReservationExamples['Voucher-funded fixed discount'] = [
+    ...$checkoutReservationExamples['Discount reservation awaiting checkout price'],
+    'id' => 10, 'payment_source' => 'voucher', 'price_type' => 'discount_fixed', 'price_discount' => '15.00',
+];
+
+$checkoutReservationExamples['Informational reservation awaiting checkout price'] = [
+    ...$checkoutReservationExamples['Redeemable reservation'],
+    'id' => 14,
+    'checkout_price_required' => true,
+    'price_type' => 'informational',
+    'amount_external' => null,
+    'amount_external_locale' => null,
+];
+
+$reservationQuoteExamples = [
+    'Informational offer priced at €100 and paid externally' => [
+        'price_after_discount' => '100.00',
+        'payment_source' => 'external',
+        'user_price' => '100.00',
+        'user_price_locale' => '€ 100,-',
+        'amount_voucher' => '0.00',
+        'amount_voucher_locale' => '€ 0,-',
+        'amount_extra' => '0.00',
+        'amount_extra_locale' => '€ 0,-',
+        'amount_external' => '100.00',
+        'amount_external_locale' => '€ 100,-',
+    ],
+    'Fixed discount of €15 covered by the voucher' => [
+        'price_after_discount' => '85.00', 'payment_source' => 'voucher',
+        'user_price' => '85.00', 'user_price_locale' => '€ 85,-',
+        'amount_voucher' => '85.00', 'amount_voucher_locale' => '€ 85,-',
+        'amount_extra' => '0.00', 'amount_extra_locale' => '€ 0,-',
+        'amount_external' => null, 'amount_external_locale' => null,
+    ],
+    '20% discount with a €10 shortfall' => [
+        'price_after_discount' => '80.00', 'payment_source' => 'voucher',
+        'user_price' => '50.00', 'user_price_locale' => '€ 50,-',
+        'amount_voucher' => '40.00', 'amount_voucher_locale' => '€ 40,-',
+        'amount_extra' => '10.00', 'amount_extra_locale' => '€ 10,-',
+        'amount_external' => null, 'amount_external_locale' => null,
+    ],
+    '20% discount with external payment' => [
+        'price_after_discount' => '80.00', 'payment_source' => 'external',
+        'user_price' => '50.00', 'user_price_locale' => '€ 50,-',
+        'amount_voucher' => '0.00', 'amount_voucher_locale' => '€ 0,-',
+        'amount_extra' => '0.00', 'amount_extra_locale' => '€ 0,-',
+        'amount_external' => '50.00', 'amount_external_locale' => '€ 50,-',
+    ],
+    'Sponsor covers the full discounted price' => [
+        'price_after_discount' => '80.00', 'payment_source' => 'external',
+        'user_price' => '0.00', 'user_price_locale' => '€ 0,-',
+        'amount_voucher' => '0.00', 'amount_voucher_locale' => '€ 0,-',
+        'amount_extra' => '0.00', 'amount_extra_locale' => '€ 0,-',
+        'amount_external' => '0.00', 'amount_external_locale' => '€ 0,-',
+    ],
+];
 
 $checkoutProductExamples = [
+    'Informational offer priced at checkout' => [
+        'id' => 15,
+        'name' => 'City bike day rental',
+        'price_type' => 'informational',
+        'checkout_price_required' => true,
+        'price' => '0.00',
+        'price_locale' => 'Informatief',
+        'photo' => null,
+    ],
     'Available product' => [
         'id' => 10, 'name' => 'City bike day rental', 'price_type' => 'regular',
+        'checkout_price_required' => false,
         'price' => '29.00', 'price_locale' => '€ 29,-', 'photo' => null,
     ],
+    'Discount with a price entered at checkout' => [
+        'id' => 14, 'name' => 'Bicycle repair', 'price_type' => 'discount_percentage',
+        'checkout_price_required' => true,
+        'price' => '0.00', 'price_locale' => '20% korting', 'photo' => null,
+    ],
+];
+
+$voucherQuote = static fn (string $debit, string $extra = '0.00'): array => [
+    'payment_source' => 'voucher',
+    'user_price' => bcadd($debit, $extra, 2),
+    'amount_voucher' => $debit,
+    'amount_extra' => $extra,
+    'amount_external' => null,
+];
+
+$externalQuote = static fn (string $amount): array => [
+    'payment_source' => 'external',
+    'user_price' => $amount,
+    'amount_voucher' => '0.00',
+    'amount_extra' => '0.00',
+    'amount_external' => $amount,
 ];
 
 $checkoutVoucherChoiceExamples = [
     'Voucher with extra payment' => [
         ...$checkoutVoucher,
+        'quote' => $voucherQuote('16.50', '12.50'),
         'type' => 'regular', 'user_price' => '29.00', 'user_price_locale' => '€ 29,-',
         'amount_voucher' => '16.50', 'amount_voucher_locale' => '€ 16,50',
         'amount_extra' => '12.50', 'amount_extra_locale' => '€ 12,50',
@@ -400,6 +518,7 @@ $checkoutVoucherChoiceExamples = [
     ],
     'Externally paid offer' => [
         ...$checkoutVoucher,
+        'quote' => $externalQuote('32.00'),
         'type' => 'regular', 'user_price' => '32.00', 'user_price_locale' => '€ 32,-',
         'amount_voucher' => '0.00', 'amount_voucher_locale' => '€ 0,-',
         'amount_extra' => '0.00', 'amount_extra_locale' => '€ 0,-',
@@ -432,6 +551,19 @@ $employeePaymentExamples = [
     ],
 ];
 
+$employeePaymentExamples['External discount accepted without a reported price'] = [
+    ...$employeePaymentExamples['Provider payment with a note'],
+    'product_id' => 14,
+    'product' => ['id' => 14, 'name' => 'Bicycle repair', 'organization_id' => 3, 'photos' => []],
+    'amount' => '0.00',
+    'amount_locale' => '€ 0,-',
+    'amount_extra' => '0.00',
+    'amount_extra_locale' => '€ 0,-',
+    'state' => 'success',
+    'payment_source' => 'external',
+    'note' => null,
+];
+
 $providerPaymentExamples = [
     'Recorded provider payment' => [
         ...$providerPayment,
@@ -456,37 +588,86 @@ $passPaymentExamples = [
         'amount_extra' => '12.50', 'amount_extra_payment_method' => 'card',
     ],
     'Redeem a reservation' => ['organization_id' => 3, 'reservation_id' => 8],
-    'Redeem a discount reservation at the quoted price' => [
-        'organization_id' => 3, 'reservation_id' => 7, 'checkout_price' => '100.00',
-        'amount_external' => '70.00', 'amount_external_payment_method' => 'card',
-    ],
     'Redeem a reservation with an external payment' => [
         'organization_id' => 3, 'reservation_id' => 7, 'amount_external_payment_method' => 'card',
     ],
-    'Buy a free product' => ['organization_id' => 3, 'voucher_id' => 12, 'product_id' => 15],
-    'Buy a fixed-price product with a voucher' => ['organization_id' => 3, 'voucher_id' => 12, 'product_id' => 10],
+    'Redeem an informational reservation paid externally' => [
+        'organization_id' => 3,
+        'reservation_id' => 14,
+        'checkout_price' => '100.00',
+        'amount_external' => '100.00',
+        'amount_external_payment_method' => 'card',
+    ],
+    'Redeem an informational reservation at zero' => [
+        'organization_id' => 3, 'reservation_id' => 14, 'checkout_price' => '0.00', 'amount_external' => '0.00',
+    ],
+    'Redeem a fixed discount covered by the voucher' => [
+        'organization_id' => 3, 'reservation_id' => 10, 'checkout_price' => '100.00',
+    ],
+    'Redeem a percentage discount with a voucher shortfall' => [
+        'organization_id' => 3, 'reservation_id' => 11, 'checkout_price' => '100.00',
+        'amount_extra' => '10.00', 'amount_extra_payment_method' => 'card',
+    ],
+    'Redeem a percentage discount with external payment' => [
+        'organization_id' => 3, 'reservation_id' => 9, 'checkout_price' => '100.00',
+        'amount_external' => '50.00', 'amount_external_payment_method' => 'card',
+    ],
+    'Redeem a fully subsidized external discount' => [
+        'organization_id' => 3, 'reservation_id' => 12, 'checkout_price' => '100.00', 'amount_external' => '0.00',
+    ],
+    'Redeem an external discount at a zero checkout price' => [
+        'organization_id' => 3, 'reservation_id' => 13, 'checkout_price' => '0.00', 'amount_external' => '0.00',
+    ],
+    'Buy a free product' => [
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 16, 'quote' => $voucherQuote('0.00'),
+    ],
+    'Buy a fixed-price product with a voucher' => [
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 10, 'quote' => $voucherQuote('29.00'),
+    ],
     'Buy a fixed-price product with a voucher shortfall' => [
-        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 10, 'amount_extra' => '12.50',
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 10,
+        'quote' => $voucherQuote('16.50', '12.50'),
         'amount_extra_payment_method' => 'card',
     ],
     'Buy a fixed-price product with an external payment' => [
         'organization_id' => 3, 'voucher_id' => 13, 'product_id' => 10,
-        'amount_external' => '29.00', 'amount_external_payment_method' => 'card',
+        'quote' => $externalQuote('29.00'), 'amount_external_payment_method' => 'card',
     ],
     'Buy a product with no external amount due' => [
-        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 14, 'amount_external' => '0.00',
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 14, 'quote' => $externalQuote('0.00'),
     ],
     'Buy a discount offer with a voucher' => [
-        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 11, 'checkout_price' => '40.00',
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 11,
+        'checkout_price' => '40.00', 'quote' => $voucherQuote('32.00'),
     ],
     'Buy a discount offer with a voucher shortfall' => [
         'organization_id' => 3, 'voucher_id' => 13, 'product_id' => 11,
-        'checkout_price' => '40.00', 'amount_extra' => '7.00',
+        'checkout_price' => '40.00', 'quote' => $voucherQuote('25.00', '7.00'),
         'amount_extra_payment_method' => 'card',
     ],
     'Buy a discount offer with an external payment' => [
         'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 11,
-        'checkout_price' => '40.00', 'amount_external' => '32.00',
+        'checkout_price' => '40.00', 'quote' => $externalQuote('32.00'),
+        'amount_external_payment_method' => 'cash',
+    ],
+    'Buy an informational offer with a voucher' => [
+        'organization_id' => 3, 'voucher_id' => 12, 'product_id' => 15,
+        'checkout_price' => '100.00', 'quote' => $voucherQuote('100.00'),
+    ],
+    'Buy an informational offer with a €40 shortfall' => [
+        'organization_id' => 3,
+        'voucher_id' => 13,
+        'product_id' => 15,
+        'checkout_price' => '100.00',
+        'quote' => $voucherQuote('60.00', '40.00'),
+        'amount_extra_payment_method' => 'card',
+    ],
+    'Buy an informational offer paid externally' => [
+        'organization_id' => 3,
+        'voucher_id' => 14,
+        'product_id' => 15,
+        'checkout_price' => '100.00',
+        'quote' => $externalQuote('100.00'),
         'amount_external_payment_method' => 'cash',
     ],
 ];
@@ -501,6 +682,25 @@ $inlineResponse = static fn (array $examples, int $status = 200): array => [
         'application/json' => $examples,
     ],
 ];
+
+$invalidSplit = [
+    'Reservation payment cannot be split' => [
+        'message' => trans('validation.header', [], 'nl'),
+        'errors' => ['checkout_price' => [trans('voucher_pass::validation.invalid_payment_split', [], 'nl')]],
+    ],
+];
+
+$paymentValidationResponse = $inlineResponse([
+    ...$invalidSplit,
+    'Product quote changed' => [
+        'message' => trans('validation.header', [], 'nl'),
+        'errors' => ['quote' => [trans('voucher_pass::validation.product_quote_changed', [], 'nl')]],
+    ],
+    'Reservation shortfall changed since the quote' => [
+        'message' => trans('validation.header', [], 'nl'),
+        'errors' => ['amount_extra' => [trans('voucher_pass::validation.extra_cash_changed', [], 'nl')]],
+    ],
+], status: 422);
 
 $pass = [
     'id' => 12,
@@ -606,6 +806,23 @@ $passReservationExamples = [
     'Owned pass' => $passReservation,
     'Shared pass' => [...$passReservation, 'can_view_detail' => false],
     'Expired pending reservation' => [...$passReservation, 'expired' => true],
+    'Informational reservation awaiting checkout price' => [
+        ...$passReservation,
+        'price_voucher_locale' => 'Informatief',
+    ],
+    'Discount accepted without a reported price' => [
+        ...$passReservation,
+        'state' => 'accepted',
+        'state_locale' => 'Geaccepteerd',
+        'price_voucher_locale' => 'Korting: 20%',
+    ],
+    'Discount with a confirmed zero external amount' => [
+        ...$passReservation,
+        'state' => 'accepted',
+        'state_locale' => 'Geaccepteerd',
+        'price_voucher_locale' => 'Korting: € 5,-',
+        'external_price_locale' => '€ 0,-',
+    ],
     'Paid directly to the provider' => [...$passReservation, 'external_price_locale' => '€ 29,00'],
     'Voucher with extra payment' => [...$passReservation, 'amount_extra_locale' => '€ 5,00'],
 ];
@@ -636,6 +853,8 @@ $detailResponse = static function (array $examples, array $overrides = [], int $
         ],
     ];
 };
+
+$reservationQuoteResponses = $detailResponse($reservationQuoteExamples) + $inlineResponse($invalidSplit, status: 422);
 
 $pageResponse = static function (
     array $examples,
@@ -779,6 +998,8 @@ return [
                     metaByExample: [
                         'Product at regular price' => ['price_max' => '10.99'],
                         'Regular product with a displayed discount' => ['price_max' => '10.99'],
+                        'Reserve a discount and pay the provider at checkout' => ['price_max' => '0.00'],
+                        'Informational offer priced at checkout' => ['price_max' => '0.00'],
                         'Product with a subsidized price' => ['price_max' => '5.00'],
                         'Product paid directly to the provider' => ['price_max' => '10.99'],
                         'Product with a subsidy and direct requester payment' => ['price_max' => '5.00'],
@@ -909,6 +1130,9 @@ return [
             'ProductFundResource' => [
                 'examples' => [
                     'Product paid from voucher balance' => $regularFund,
+                    'Informational offer priced at checkout' => $informationalFund,
+                    'Discount paid directly to the provider' => $discountFund,
+                    'Discount paid from voucher balance' => [...$discountFund, 'payment_source' => 'voucher'],
                     'Product with a fund subsidy' => $subsidizedFund,
                     'External payment with a budget approval' => $externalBudgetFund,
                     'External payment with a subsidy approval' => $externalSubsidizedFund,
@@ -1030,7 +1254,7 @@ return [
             'v1.voucher-passes.budget-vouchers.index' => [
                 'responses' => $pageResponse(['Budget voucher' => $checkoutVoucher]),
             ],
-            'v1.voucher-passes.reservations.quote' => ['responses' => $detailResponse($reservationQuoteExample)],
+            'v1.voucher-passes.reservations.quote' => ['responses' => $reservationQuoteResponses],
             'v1.voucher-passes.reservations.index' => [
                 'responses' => $pageResponse($checkoutReservationExamples),
             ],
@@ -1058,7 +1282,7 @@ return [
                         'amount_external' => '32.00', 'amount_external_locale' => '€ 32,-',
                         'amount_external_payment_method' => 'cash',
                     ],
-                ], status: 201),
+                ], status: 201) + $paymentValidationResponse,
             ],
 
             'v1.organizations.index' => [
@@ -1115,7 +1339,7 @@ return [
             'v1.vouchers.products.index' => [
                 'responses' => $pageResponse($checkoutProductExamples),
             ],
-            'v1.vouchers.reservations.quote' => ['responses' => $detailResponse($reservationQuoteExample)],
+            'v1.vouchers.reservations.quote' => ['responses' => $reservationQuoteResponses],
             'v1.vouchers.reservations.index' => [
                 'responses' => $pageResponse($checkoutReservationExamples),
             ],
@@ -1128,12 +1352,15 @@ return [
             ],
             'v1.vouchers.transactions.store' => [
                 'request' => ['application/json' => $directPaymentExamples],
-                'responses' => $detailResponse($providerPaymentExamples, status: 201),
+                'responses' => $detailResponse($providerPaymentExamples, status: 201) + $paymentValidationResponse,
             ],
         ],
         'schemas' => [
             'VoucherPassResource' => [
                 'examples' => $checkoutSummaryExamples,
+            ],
+            'ReservationQuoteResource' => [
+                'examples' => $reservationQuoteExamples,
             ],
             'PassReservationResource' => [
                 'examples' => $checkoutReservationExamples,
@@ -1187,6 +1414,7 @@ return [
                 'examples' => [
                     'Fixed price' => ['organization_id' => 3],
                     'Discount offer' => ['organization_id' => 3, 'checkout_price' => 40],
+                    'Informational offer' => ['organization_id' => 3, 'checkout_price' => 100],
                 ],
             ],
             'IndexProductCategoriesRequest' => [
@@ -1195,10 +1423,17 @@ return [
             'IndexVoucherCheckoutRequest' => [
                 'examples' => ['First page' => ['organization_id' => 3, 'page' => 1]],
             ],
+            'QuoteReservationRequest' => [
+                'examples' => [
+                    'Informational reservation' => ['organization_id' => 3, 'checkout_price' => 100],
+                    'Confirmed zero price' => ['organization_id' => 3, 'checkout_price' => 0],
+                ],
+            ],
             'QuoteVoucherProductRequest' => [
                 'examples' => [
                     'Fixed price' => ['organization_id' => 3],
                     'Discount offer' => ['organization_id' => 3, 'checkout_price' => 40],
+                    'Informational offer' => ['organization_id' => 3, 'checkout_price' => 100],
                 ],
             ],
             'IndexTransactionsRequest' => [

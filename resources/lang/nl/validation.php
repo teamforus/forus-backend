@@ -226,6 +226,7 @@ return [
     ],
     'external_payment_disabled' => 'Betalen buiten het platform is voor dit fonds uitgeschakeld.',
     'product_reservation' => [
+        'checkout_price_required' => 'Vul de prijs in de aanbiedersapp in om deze reservering af te rekenen.',
         'external_payment_not_supported' => 'Deze app ondersteunt betalen buiten het platform nog niet.',
         'external_payment_product_type' => 'Bij dit aanbod kunt u niet kiezen voor betaling buiten het platform als u reserveert.',
         'external_payment_min_balance' => 'Het saldo van dit tegoed is te laag om rechtstreeks aan de aanbieder te betalen.',

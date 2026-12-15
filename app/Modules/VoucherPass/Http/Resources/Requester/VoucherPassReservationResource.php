@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
 class VoucherPassReservationResource extends MobileBaseJsonResource
 {
     public const array LOAD = [
-        'product.organization', 'voucher.fund.fund_config', 'fund_provider_product_with_trashed',
+        'product.organization', 'voucher.fund.fund_config', 'fund_provider_product_with_trashed', 'voucher_transaction',
     ];
 
     public const array LOAD_NESTED = [

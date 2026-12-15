@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Http\Responses\AuthorizationJsonResponse;
+use App\Models\Enums\ProductCheckoutChannel;
 use App\Models\Fund;
 use App\Models\FundPhysicalCardType;
 use App\Models\FundProvider;
@@ -508,7 +509,9 @@ class VoucherPolicy
             $voucher,
             null,
             false,
-            externalPriceTypes: $dashboardReservation ? Product::EXTERNAL_RESERVATION_PRICE_TYPES : [],
+            channel: $dashboardReservation
+                ? ProductCheckoutChannel::DashboardReservation
+                : ProductCheckoutChannel::LegacyProvider,
         )->doesntExist()) {
             return $this->deny('no_available_products');
         }
@@ -542,7 +545,9 @@ class VoucherPolicy
         Voucher $voucher,
         int $product_id = null
     ): Response|bool {
-        if ($voucher->usesExternalProductPayment()) {
+        $product = $voucher->isBudgetType() && $product_id ? Product::find($product_id) : null;
+
+        if (!$voucher->supportsLegacyProductPayment($product)) {
             return $this->deny([
                 'message' => trans('validation.product_reservation.external_payment_not_supported'),
             ]);
@@ -593,6 +598,10 @@ class VoucherPolicy
         }
 
         if ($voucher->isProductType()) {
+            if ($approved->isEmpty()) {
+                return $this->deny('no_available_products');
+            }
+
             // Product vouchers should not have transactions
             if ($voucher->transactions()->exists()) {
                 return $this->deny('product_voucher_used');
@@ -730,11 +739,10 @@ class VoucherPolicy
                 return $this->deny('product_sold_out');
             }
 
-            $approved = FundProviderQuery::whereApprovedForFundsFilter(
-                FundProvider::query(),
+            $approved = ProductQuery::approvedForFundsFilter(
+                Product::whereKey($voucher->product_id),
                 $voucher->fund_id,
-                'allow_products',
-                $voucher->product_id
+                filterExcludedProviders: true,
             )->pluck('organization_id');
 
             $declined = $voucher->fund->providers()

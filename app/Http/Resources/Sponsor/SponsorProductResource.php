@@ -8,6 +8,7 @@ use App\Http\Resources\MediaResource;
 use App\Http\Resources\OrganizationBasicResource;
 use App\Http\Resources\ProductCategoryResource;
 use App\Http\Resources\ProductUserDiscountResource;
+use App\Models\Enums\ProductPriceType;
 use App\Models\Fund;
 use App\Models\FundProvider;
 use App\Models\FundProviderProduct;
@@ -86,6 +87,7 @@ class SponsorProductResource extends BaseJsonResource
             'photos' => MediaResource::collection($product->photos),
             'product_category' => new ProductCategoryResource($product->product_category),
             'is_available' => $this->isAvailable($product, $fundProvider),
+            'default_payment_source' => $product->defaultPaymentSource(),
             'deals_history' => $fundProvider ? $this->getDealsHistory($product, $fundProvider) : null,
             'funds' => $this->funds ? $this->getFundData($this->funds, $product) : [],
             'monitored_changes_count' => $product->logs_monitored_field_changed->count(),
@@ -208,8 +210,13 @@ class SponsorProductResource extends BaseJsonResource
             ->latest('created_at')
             ->latest('id');
 
-        return $dealsHistoryQuery->get()->map(function (FundProviderProduct $productHistory) use ($product) {
-            $amountIdentity = $product->hasDiscountPriceType() ? null : $productHistory->price;
+        $history = $dealsHistoryQuery->get();
+        $latest = $history->first(fn (FundProviderProduct $deal) => !$deal->trashed());
+
+        return $history->map(function (FundProviderProduct $productHistory) use ($product, $latest) {
+            $amountIdentity = ProductPriceType::forProduct($product)->requiresCheckoutPrice()
+                ? null
+                : $productHistory->price;
 
             if ($amountIdentity !== null && $productHistory->isPaymentTypeSubsidy()) {
                 $amountIdentity = currency_format($productHistory->getUserPrice((float) $amountIdentity));
@@ -219,9 +226,10 @@ class SponsorProductResource extends BaseJsonResource
                 ...$productHistory->only([
                     'id', 'amount',
                     'limit_total', 'limit_total_unlimited', 'limit_per_identity', 'limit_per_identity_unlimited',
-                    'voucher_transactions_count', 'product_reservations_pending_count', 'active', 'product_id',
+                    'voucher_transactions_count', 'product_reservations_pending_count', 'product_id',
                     'payment_type', 'payment_type_locale', 'payment_source', 'allow_scanning',
                 ]),
+                'active' => $productHistory === $latest && !$productHistory->isExpired(),
                 'amount_identity' => $amountIdentity,
                 'amount_identity_locale' => $amountIdentity === null ? null : currency_format_locale($amountIdentity),
                 'amount_locale' => currency_format_locale($productHistory->amount),

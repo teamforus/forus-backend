@@ -17,6 +17,7 @@ class SponsorProductReservationResource extends BaseProductReservationResource
         'product.organization',
         'product.photos.presets',
         'voucher_transaction',
+        'fund_provider_product_with_trashed',
         'extra_payment.refunds',
         'extra_payment.refunds_active',
     ];
@@ -35,10 +36,10 @@ class SponsorProductReservationResource extends BaseProductReservationResource
 
         return [
             ...$reservation->only([
-                'id', 'state', 'state_locale', 'amount', 'code', 'amount_extra',
+                'id', 'state', 'state_locale', 'code', 'amount_extra',
                 'first_name', 'last_name', 'user_note', 'phone', 'address', 'archived',
             ]),
-            'amount_locale' => currency_format_locale($reservation->amount),
+            ...$this->settlementData($reservation),
             'expired' => $reservation->isExpired(),
             'canceled' => $reservation->isCanceled(),
             'product' => $this->productData($reservation),

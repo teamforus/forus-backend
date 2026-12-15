@@ -97,15 +97,26 @@ class StoreVoucherTransactionRequest extends BaseFormRequest
     /**
      * @param Voucher $voucher
      * @param Product|null $product
-     * @throws HttpResponseException
+     * @throws HttpResponseException|ValidationException
      * @return void
      */
     public function validatePaymentSource(Voucher $voucher, ?Product $product): void
     {
-        if ($voucher->usesExternalProductPayment($product)) {
+        if (!$voucher->supportsLegacyProductPayment($product)) {
             abort(new JsonResponse([
                 'message' => trans('validation.product_reservation.external_payment_not_supported'),
             ], 422));
+        }
+
+        $isUnpricedDiscount = $voucher->product_reservation?->hasVariablePrice() ??
+            ($product ?? $voucher->product)?->hasDiscountPriceType();
+
+        if ($isUnpricedDiscount) {
+            Validator::make($this->all(), [
+                'product_id' => 'sometimes|integer|in:' . ($voucher->product_id ?? $product?->id),
+                'amount' => 'nullable|numeric|between:0,0',
+                static::EXTRA_AMOUNT_FIELD => 'nullable|numeric|between:0,0',
+            ])->validate();
         }
     }
 

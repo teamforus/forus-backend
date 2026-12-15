@@ -134,13 +134,54 @@ class ProductReservationTest extends TestCase
      * @throws Throwable
      * @return void
      */
-    public function testDashboardCannotAcceptReservationRequiringCheckoutPrice(): void
+    public function testDashboardRejectsExternalDiscountWithSponsorContribution(): void
     {
-        [$provider, $voucher, , $approval] = $this->makeDashboardExternalOffer();
-        $reservation = $this->makeUnpricedReservation($voucher, $approval, 'discount_percentage', '20');
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_reservations' => true]);
 
-        $this->assertSame('0.00', $reservation->refresh()->amount_external);
+        [
+            'provider' => $provider,
+            'fundProvider' => $fundProvider,
+            'voucher' => $voucher,
+        ] = $this->makeCheckoutModels($fund, $this->makeIdentity());
+
+        $product = $this->makeTestProduct($provider, 0, attributes: [
+            'price_type' => Product::PRICE_TYPE_DISCOUNT_PERCENTAGE,
+            'price_discount' => 20,
+            'reservation_policy' => Product::RESERVATION_POLICY_ACCEPT,
+        ]);
+
+        $this->apiUpdateFundProvider($sponsor, $fundProvider, [
+            'enable_products' => [['id' => $product->id, 'payment_type' => 'subsidy', 'amount' => 5]],
+        ], $sponsor->identity);
+
+        $approval = $product->getFundProviderProduct($fund);
+        $balance = $voucher->amount_available;
+
+        $response = $this->makeReservationStoreRequest($voucher, $product);
+
+        $response
+            ->assertSuccessful()
+            ->assertJsonPath('data.state', 'pending')
+            ->assertJsonPath('data.checkout_price_required', true)
+            ->assertJsonStructure(['data' => ['amount_external']])
+            ->assertJsonPath('data.amount_external', null);
+
+        $reservation = $voucher->product_reservations()->sole();
+
+        $this->assertSame($approval->id, $reservation->fund_provider_product_id);
+        $this->assertSame('external', $reservation->payment_source->value);
+        $this->assertSame('0.00', $reservation->amount_external);
+        $this->assertTrue($reservation->requiresAppCheckout());
+
+        $this->withHeader('Client-Type', Implementation::FRONTEND_PROVIDER_DASHBOARD);
+
         $this->assertDashboardAcceptanceBlocked($reservation, $provider);
+
+        $this->assertNull($reservation->extra_payment);
+        $this->assertFalse($reservation->product_voucher->transactions()->exists());
+        $this->assertFalse($voucher->transactions()->exists());
+        $this->assertSame($balance, $voucher->refresh()->amount_available);
     }
 
     /**

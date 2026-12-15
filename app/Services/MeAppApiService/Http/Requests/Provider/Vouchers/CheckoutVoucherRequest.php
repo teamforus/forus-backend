@@ -3,6 +3,7 @@
 namespace App\Services\MeAppApiService\Http\Requests\Provider\Vouchers;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Modules\Voucher\Data\ProviderProductQuote;
 
 class CheckoutVoucherRequest extends BaseFormRequest
 {
@@ -22,6 +23,12 @@ class CheckoutVoucherRequest extends BaseFormRequest
      */
     protected function checkoutPriceRule(bool $required = false): array
     {
-        return [...($required ? [] : ['sometimes']), 'required', 'numeric', 'decimal:0,2', 'between:0,99999999.99'];
+        return [
+            ...($required ? [] : ['sometimes']),
+            'required',
+            'numeric',
+            'decimal:0,2',
+            'between:0,' . ProviderProductQuote::maxCheckoutPrice(),
+        ];
     }
 }

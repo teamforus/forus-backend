@@ -98,31 +98,11 @@ class FundQuery
             $query->where('organization_id', $product->sponsor_organization_id);
         }
 
-        $query->whereDoesntHave('providers.product_exclusions', static function (Builder $builder) use ($product) {
-            $builder->where('product_id', $product->id);
-        });
+        return $query->whereHas('providers', static function (Builder $query) use ($product) {
+            $query->where('organization_id', $product->organization_id);
+            $query->where('excluded', false);
 
-        return $query->where(function (Builder $builder) use ($product) {
-            $builder->where(function (Builder $builder) use ($product) {
-                $builder->whereHas('providers', static function (Builder $builder) use ($product) {
-                    $builder->where('state', FundProvider::STATE_ACCEPTED);
-                    $builder->where('allow_products', '=', true);
-                    $builder->where('excluded', false);
-
-                    $builder->whereHas('organization.products', static function (Builder $builder) use ($product) {
-                        $builder->where('products.id', $product->id);
-                    });
-                });
-            });
-
-            $builder->orWhereHas('providers', static function (Builder $builder) use ($product) {
-                $builder->where('state', FundProvider::STATE_ACCEPTED);
-                $builder->where('excluded', false);
-
-                $builder->whereHas('fund_provider_products', static function (Builder $builder) use ($product) {
-                    $builder->where('product_id', $product->id);
-                });
-            });
+            FundProviderQuery::whereProductApproved($query, $product->id);
         });
     }
 

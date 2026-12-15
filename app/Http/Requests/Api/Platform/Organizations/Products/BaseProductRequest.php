@@ -100,12 +100,13 @@ abstract class BaseProductRequest extends BaseFormRequest
     }
 
     /**
-     * @return string[]
+     * @return array
      */
     protected function reservationRules(): array
     {
         $options = implode(',', Product::RESERVATION_FIELDS_PRODUCT);
         $policies = implode(',', Product::RESERVATION_POLICIES);
+        $excludeInformational = 'exclude_if:price_type,' . Product::PRICE_TYPE_INFORMATIONAL;
         $fieldsConfigs = implode(',', Product::CUSTOM_RESERVATION_FIELDS);
 
         $noteOptions = implode(',', Product::RESERVATION_NOTE_PRODUCT_OPTIONS);
@@ -118,11 +119,11 @@ abstract class BaseProductRequest extends BaseFormRequest
         return [
             'reservation_enabled' => 'nullable|boolean',
             'reservation_fields_enabled' => 'nullable|boolean',
-            'reservation_policy' => "nullable|in:$policies",
+            'reservation_policy' => [$excludeInformational, 'nullable', "in:$policies"],
             'reservation_phone' => "nullable|in:$options",
             'reservation_address' => "nullable|in:$options",
             'reservation_birth_date' => "nullable|in:$options",
-            'reservation_extra_payments' => ['nullable', ...$extraPaymentRules],
+            'reservation_extra_payments' => [$excludeInformational, 'nullable', ...$extraPaymentRules],
             'reservation_note' => "nullable|in:$noteOptions",
             'reservation_note_text' => "nullable|required_if:reservation_note,$noteCustomOption|string|max:2000",
             'reservation_fields_config' => "nullable|in:$fieldsConfigs",

@@ -2,10 +2,13 @@
 
 namespace App\Modules\Voucher\Services;
 
+use App\Models\Enums\ProductCheckoutChannel;
 use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\ProductPriceType;
 use App\Models\Enums\VoucherTransactionPaymentMethod;
 use App\Models\FundProvider;
 use App\Models\Identity;
+use App\Models\Implementation;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Models\ProductReservation;
@@ -20,6 +23,7 @@ use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
 use App\Scopes\Builders\VoucherQuery;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -102,40 +106,20 @@ readonly class ProviderCheckoutService
 
     /**
      * @param Builder<Voucher> $query
-     * @param int|null $reservationId
      * @return array<int, int>
      */
-    public function redeemableReservationIds(Builder $query, ?int $reservationId = null): array
+    public function redeemableReservationIds(Builder $query): array
     {
-        $query->whereRelation('product', 'organization_id', $this->provider->id)
-            ->whereRelation('product_reservation', 'state', ProductReservation::STATE_PENDING)
-            ->whereDoesntHave('transactions')
-            ->with([
-                'product', 'product_reservation.product', 'product_reservation.voucher',
-                'product_reservation.extra_payment.refunds_completed',
-                'product_reservation.extra_payment.refunds_pending',
-            ]);
-
-        if ($reservationId !== null) {
-            $query->where('product_reservation_id', $reservationId);
-        }
-
-        return $query->get()->filter(function (Voucher $voucher) {
-            $reservation = $voucher->product_reservation;
-
-            return $this->canRedeemIssuedVoucher($voucher)
-                && Gate::allows('acceptProvider', [$reservation, $this->provider]);
-        })->pluck('product_reservation_id')->unique()->all();
+        return $this->redeemableReservationVouchers($query)->pluck('product_reservation_id')->unique()->all();
     }
 
     /**
      * @param Builder<Voucher> $query
-     * @param int|null $reservationId
      * @return Builder<ProductReservation>
      */
-    public function redeemableReservations(Builder $query, ?int $reservationId = null): Builder
+    public function redeemableReservations(Builder $query): Builder
     {
-        return ProductReservation::whereIntegerInRaw('id', $this->redeemableReservationIds($query, $reservationId));
+        return ProductReservation::whereIntegerInRaw('id', $this->redeemableReservationIds($query));
     }
 
     /**
@@ -157,7 +141,9 @@ readonly class ProviderCheckoutService
             throw CheckoutUnavailableException::reservation();
         }
 
-        $reservation = $this->redeemableReservations($query, $id)->first()
+        $query->where('product_reservation_id', $id);
+
+        $reservation = $this->redeemableReservationVouchers($query)->first()?->product_reservation
             ?? throw CheckoutUnavailableException::reservation();
 
         return ReservationRedemptionQuote::forReservation($reservation, $checkoutPrice);
@@ -171,36 +157,46 @@ readonly class ProviderCheckoutService
      */
     public function vouchersForProduct(Builder $query, Product $product, string $price): Builder
     {
-        $approvalRelations = [
-            'fund.providers' => function (HasMany $providers) use ($product) {
-                $providers->where('organization_id', $this->provider->id)->with([
-                    'fund_provider_products' => function (HasMany $approvals) use ($product) {
-                        $approvals
-                            ->where('product_id', $product->id)
-                            ->latest()
-                            ->latest('id')
-                            ->limit(1);
-                    },
-                ]);
-            },
-        ];
+        $approvalRelations = $this->productApprovalRelations($product);
+        $requiresPrice = ProductPriceType::forProduct($product)->requiresCheckoutPrice();
+        $vouchers = (clone $query)->with('product')->with($requiresPrice ? $approvalRelations : [])->get();
 
-        $discountOffer = $product->hasDiscountPriceType();
-        $vouchers = (clone $query)->with('product')->with($discountOffer ? $approvalRelations : [])->get();
-
-        $eligibleVouchers = $vouchers->filter(function (Voucher $voucher) use ($product, $price, $discountOffer) {
-            if (!$this->productsForVoucher($voucher)->whereKey($product->id)->exists()) {
+        $eligibleVouchers = $vouchers->filter(function (Voucher $voucher) use ($product, $price, $requiresPrice) {
+            if (!$this->isProductAvailableForVoucher($voucher, $product)) {
                 return false;
             }
 
-            if ($discountOffer) {
-                return self::quoteForProductPurchase($voucher, $product, $price)->isPayable();
-            }
-
-            return true;
+            return !$requiresPrice || self::quoteForProductPurchase($voucher, $product, $price)->hasValidPaymentSplit();
         });
 
         return $query->whereIntegerInRaw('vouchers.id', $eligibleVouchers->modelKeys())->with($approvalRelations);
+    }
+
+    /**
+     * @param Builder<Voucher> $query
+     * @param Product $product
+     * @param string $salePrice
+     * @throws Throwable
+     * @return ProviderProductQuote|null
+     */
+    public function quoteForEligibleVoucher(
+        Builder $query,
+        Product $product,
+        string $salePrice,
+    ): ?ProviderProductQuote {
+        $voucher = $query->with('product')->with($this->productApprovalRelations($product))->first();
+
+        if (!$voucher || !$this->isProductAvailableForVoucher($voucher, $product)) {
+            return null;
+        }
+
+        $quote = self::quoteForProductPurchase($voucher, $product, $salePrice);
+
+        if (ProductPriceType::forProduct($product)->requiresCheckoutPrice() && !$quote->hasValidPaymentSplit()) {
+            return null;
+        }
+
+        return $quote;
     }
 
     /**
@@ -219,16 +215,35 @@ readonly class ProviderCheckoutService
             ->sortBy([['created_at', 'desc'], ['id', 'desc']])
             ->first();
 
+        if ($approval?->isExpired()) {
+            $approval = null;
+        }
+
         return ProviderProductQuote::forVoucherChoice($voucher, $product, $approval, $price);
     }
 
     /**
      * @param Voucher $voucher
+     * @throws Throwable
      * @return Builder<Product>
      */
     public function productsForVoucher(Voucher $voucher): Builder
     {
-        $query = ProductQuery::whereNotInformational(Product::where('organization_id', $this->provider->id));
+        $query = Product::where('organization_id', $this->provider->id);
+
+        $query->where(function (Builder $products) use ($voucher) {
+            ProductQuery::whereNotInformational($products);
+
+            $products->orWhere(function (Builder $informational) use ($voucher) {
+                $informational->where('products.qr_enabled', true);
+
+                $informational->whereNotExists(
+                    Implementation::query()
+                        ->whereRelation('fund_configs', 'fund_id', $voucher->fund_id)
+                        ->whereColumn('voucher_payout_informational_product_id', 'products.id')
+                );
+            });
+        });
 
         if ($voucher->isProductType()) {
             if (!$this->canRedeemIssuedVoucher($voucher) || $voucher->transactions()->exists()) {
@@ -245,9 +260,8 @@ readonly class ProviderCheckoutService
             $voucher,
             $this->provider->id,
             checkReservationFlags: false,
-            validateLimits: $voucher->isBudgetType(),
-            allowExtraCash: true,
-            externalPriceTypes: [...Product::EXTERNAL_RESERVATION_PRICE_TYPES, ...Product::PRICE_DISCOUNT_TYPES],
+            channel: ProductCheckoutChannel::ProviderApp,
+            maxExternalAmount: ProviderProductQuote::maxCheckoutPrice(),
         );
     }
 
@@ -268,28 +282,65 @@ readonly class ProviderCheckoutService
     /**
      * @param Voucher $voucher
      * @param array $data
+     * @param Voucher|null $fundingVoucher
      * @throws CheckoutUnavailableException
-     * @return Product|null
+     * @return Product|ProductReservation|null
      */
-    public function lockPaymentProduct(Voucher $voucher, array $data): ?Product
-    {
-        $productId = $data['product_id'] ?? (isset($data['reservation_id']) ? $voucher->product_id : null);
+    public function lockPaymentTarget(
+        Voucher $voucher,
+        array $data,
+        ?Voucher $fundingVoucher,
+    ): Product|ProductReservation|null {
+        $reservationId = $data['reservation_id'] ?? null;
+        $productId = $data['product_id'] ?? ($reservationId !== null ? $voucher->product_id : null);
 
         if ($productId === null) {
             return null;
         }
 
-        return Product::where('organization_id', $this->provider->id)->lockForUpdate()->find($productId)
-            ?? throw (isset($data['reservation_id'])
+        $product = Product::where('organization_id', $this->provider->id)->lockForUpdate()->find($productId)
+            ?? throw ($reservationId !== null
                 ? CheckoutUnavailableException::reservation()
                 : CheckoutUnavailableException::product());
+
+        if ($reservationId === null) {
+            return $product;
+        }
+
+        $reservation = $voucher->product_reservation()->whereKey($reservationId)->lockForUpdate()->first();
+
+        if (!$reservation) {
+            return null;
+        }
+
+        if ($reservation->needsFundingVoucherLock()) {
+            if ($fundingVoucher?->id !== $reservation->voucher_id) {
+                return null;
+            }
+
+            $reservation->setRelation('voucher', $fundingVoucher);
+        }
+
+        $voucher->setRelation('product', $product);
+        $reservation->setRelation('product', $product);
+        $reservation->setRelation('product_voucher', $voucher);
+
+        $extraPayment = $reservation->extra_payment()->lockForUpdate()->first();
+        $reservation->setRelation('extra_payment', $extraPayment);
+
+        if ($extraPayment) {
+            $extraPayment->setRelation('refunds_completed', $extraPayment->refunds_completed()->lockForUpdate()->get());
+            $extraPayment->setRelation('refunds_pending', $extraPayment->refunds_pending()->lockForUpdate()->get());
+        }
+
+        return $reservation;
     }
 
     /**
      * @param Voucher $voucher
      * @param Builder<Voucher> $paymentVoucherQuery
      * @param array $data
-     * @param Product|null $product
+     * @param Product|ProductReservation|null $paymentTarget
      * @param int|null $voucherPassId
      * @throws Throwable
      * @return VoucherTransaction
@@ -298,42 +349,37 @@ readonly class ProviderCheckoutService
         Voucher $voucher,
         Builder $paymentVoucherQuery,
         array $data,
-        ?Product $product,
+        Product|ProductReservation|null $paymentTarget,
         ?int $voucherPassId,
     ): VoucherTransaction {
         Gate::authorize('makeTransactionThrottle', $voucher);
 
         $paymentVoucherQuery->whereKey($voucher->id);
-        $note = $data['note'] ?? null;
-        $extraAmount = $data['amount_extra'] ?? null;
-        $extraMethod = $data['amount_extra_payment_method'] ?? null;
-        $externalMethod = $data['amount_external_payment_method'] ?? null;
 
         if (isset($data['reservation_id'])) {
-            return $this->redeemReservation(
-                $paymentVoucherQuery,
-                $voucher,
-                $data['reservation_id'],
-                $data['checkout_price'] ?? null,
-                $data['amount_external'] ?? null,
-                $externalMethod,
-                $note,
-                $voucherPassId,
-            );
+            if (!$paymentTarget instanceof ProductReservation ||
+                !$paymentVoucherQuery->whereDoesntHave('transactions')->exists() ||
+                !$this->canRedeemReservation($voucher, $paymentTarget)) {
+                throw CheckoutUnavailableException::reservation();
+            }
+
+            return $this->redeemReservation($paymentTarget, $data, $voucherPassId);
         }
 
-        if ($product !== null) {
+        $note = $data['note'] ?? null;
+        $extraMethod = $data['amount_extra_payment_method'] ?? null;
+
+        if ($paymentTarget instanceof Product) {
             return $this->purchaseProduct(
                 $paymentVoucherQuery,
                 $voucher,
-                $product,
-                $data['checkout_price'] ?? null,
-                $extraAmount,
-                $data['amount_external'] ?? null,
-                $extraMethod,
-                $externalMethod,
-                $note,
-                $voucherPassId,
+                $paymentTarget,
+                checkoutPrice: $data['checkout_price'] ?? null,
+                confirmedQuote: $data['quote'],
+                extraMethod: $extraMethod,
+                externalMethod: $data['amount_external_payment_method'] ?? null,
+                note: $note,
+                voucherPassId: $voucherPassId,
             );
         }
 
@@ -342,11 +388,63 @@ readonly class ProviderCheckoutService
             $voucher,
             $data['amount'],
             $data['product_category_id'],
-            $extraAmount,
+            $data['amount_extra'] ?? null,
             $extraMethod,
             $note,
             $voucherPassId,
         );
+    }
+
+    /**
+     * @param Product $product
+     * @return array
+     */
+    private function productApprovalRelations(Product $product): array
+    {
+        return [
+            'fund.providers' => function (HasMany $providers) use ($product) {
+                $providers->where('organization_id', $this->provider->id)->with([
+                    'fund_provider_products' => function (HasMany $approvals) use ($product) {
+                        $approvals
+                            ->where('product_id', $product->id)
+                            ->latest()
+                            ->latest('id')
+                            ->limit(1);
+                    },
+                ]);
+            },
+        ];
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @param Product $product
+     * @throws Throwable
+     * @return bool
+     */
+    private function isProductAvailableForVoucher(Voucher $voucher, Product $product): bool
+    {
+        return $this->productsForVoucher($voucher)->whereKey($product->id)->exists();
+    }
+
+    /**
+     * @param Builder<Voucher> $query
+     * @return Collection<int, Voucher>
+     */
+    private function redeemableReservationVouchers(Builder $query): Collection
+    {
+        $query->whereRelation('product', 'organization_id', $this->provider->id)
+            ->whereRelation('product_reservation', 'state', ProductReservation::STATE_PENDING)
+            ->whereDoesntHave('transactions')
+            ->with([
+                'product', 'product_reservation.product', 'product_reservation.voucher.fund.fund_config',
+                'product_reservation.extra_payment.refunds_completed',
+                'product_reservation.extra_payment.refunds_pending',
+            ]);
+
+        return $query->get()->filter(function (Voucher $voucher) {
+            return $this->canRedeemReservation($voucher, $voucher->product_reservation);
+        });
     }
 
     /**
@@ -368,72 +466,106 @@ readonly class ProviderCheckoutService
         return ProductQuery::approvedForFundsFilter(
             $this->provider->products()->whereKey($product->id),
             $voucher->fund_id,
+            filterExcludedProviders: true,
         )->exists();
     }
 
     /**
-     * @param Builder<Voucher> $paymentVoucherQuery
      * @param Voucher $voucher
-     * @param int $reservationId
-     * @param string|null $checkoutPrice
-     * @param string|null $externalAmount
-     * @param string|null $externalMethod
-     * @param string|null $note
+     * @param ProductReservation $reservation
+     * @return bool
+     */
+    private function canRedeemReservation(Voucher $voucher, ProductReservation $reservation): bool
+    {
+        $fundingVoucher = $reservation->voucher;
+
+        if (!$fundingVoucher || $reservation->voucher_transaction_id !== null ||
+            !$reservation->matchesProductVoucher($voucher, $fundingVoucher) ||
+            !$fundingVoucher->isBudgetType()) {
+            return false;
+        }
+
+        if ($reservation->requiresCheckoutPrice()) {
+            if ($voucher->amount > 0 || $reservation->amount_extra > 0) {
+                return false;
+            }
+
+            if (!$reservation->usesExternalPayment() &&
+                (!$fundingVoucher->isVoucherType() || $fundingVoucher->expired)) {
+                return false;
+            }
+        }
+
+        return $this->canRedeemIssuedVoucher($voucher)
+            && Gate::allows('acceptProvider', [$reservation, $this->provider]);
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param array $data
      * @param int|null $voucherPassId
      * @throws Throwable
      * @return VoucherTransaction
      */
     private function redeemReservation(
-        Builder $paymentVoucherQuery,
-        Voucher $voucher,
-        int $reservationId,
-        ?string $checkoutPrice,
-        ?string $externalAmount,
-        ?string $externalMethod,
-        ?string $note,
+        ProductReservation $reservation,
+        array $data,
         ?int $voucherPassId,
     ): VoucherTransaction {
-        $reservation = $this->redeemableReservations($paymentVoucherQuery, $reservationId)->lockForUpdate()->first();
-
-        if ($reservation?->product_voucher?->id !== $voucher->id) {
-            throw CheckoutUnavailableException::reservation();
-        }
-
         $quote = null;
+        $externalAmount = $reservation->usesExternalPayment() ? $reservation->amount_external : null;
 
         if ($reservation->requiresCheckoutPrice()) {
-            if ($checkoutPrice === null) {
+            if (!isset($data['checkout_price'])) {
                 throw ValidationException::withMessages([
                     'checkout_price' => __('voucher_pass::validation.checkout_price_required'),
                 ]);
             }
 
-            $quote = ReservationRedemptionQuote::forReservation($reservation, $checkoutPrice);
+            $quote = ReservationRedemptionQuote::forReservation($reservation, $data['checkout_price']);
+            $externalAmount = $quote->payment->externalPayment?->amountExternal;
 
-            if ($externalAmount === null || bccomp($quote->payment->amountExternal, $externalAmount, 2) !== 0) {
-                throw ValidationException::withMessages([
-                    'amount_external' => __('voucher_pass::validation.external_amount_changed'),
-                ]);
+            $quote->payment->validateCollectionAmounts($data['amount_extra'] ?? null, $data['amount_external'] ?? null);
+        } else {
+            foreach (['checkout_price', 'amount_external'] as $field) {
+                if (isset($data[$field])) {
+                    throw ValidationException::withMessages([
+                        $field => __('validation.prohibited', ['attribute' => $field]),
+                    ]);
+                }
             }
-
-            $reservation->update([
-                'amount' => $quote->payment->amountSponsor,
-                'amount_voucher' => '0.00',
-                'amount_external' => $quote->payment->amountExternal,
-            ]);
-        } elseif ($checkoutPrice !== null || $externalAmount !== null) {
-            $field = $checkoutPrice !== null ? 'checkout_price' : 'amount_external';
-
-            throw ValidationException::withMessages([$field => __('validation.prohibited', ['attribute' => $field])]);
         }
 
-        $method = $this->paymentMethodForAmount(
+        $externalMethod = $this->paymentMethodForAmount(
             'amount_external_payment_method',
-            $externalMethod,
-            $reservation->usesExternalPayment() ? $reservation->amount_external : null,
+            $data['amount_external_payment_method'] ?? null,
+            $externalAmount,
         );
 
-        return $reservation->acceptByApp($this->identity->address, $note, $voucherPassId, $method, $quote);
+        $extraMethod = $this->paymentMethodForAmount(
+            'amount_extra_payment_method',
+            $data['amount_extra_payment_method'] ?? null,
+            $quote?->payment->extraCash,
+        );
+
+        if ($quote !== null) {
+            $reservation->update([
+                'amount' => $quote->payment->providerSettlement,
+                'amount_voucher' => $quote->payment->voucherDebit,
+                'amount_external' => $externalAmount ?? '0.00',
+            ]);
+
+            $reservation->product_voucher->update(['amount' => $quote->payment->voucherDebit]);
+        }
+
+        return $reservation->acceptByApp(
+            $this->identity->address,
+            note: $data['note'] ?? null,
+            voucherPassId: $voucherPassId,
+            externalPaymentMethod: $externalMethod,
+            quote: $quote,
+            extraPaymentMethod: $extraMethod,
+        );
     }
 
     /**
@@ -441,14 +573,12 @@ readonly class ProviderCheckoutService
      * @param Voucher $voucher
      * @param Product $product
      * @param string|null $checkoutPrice
-     * @param string|null $confirmedExtraCash
-     * @param string|null $confirmedExternal
+     * @param array $confirmedQuote
      * @param string|null $extraMethod
      * @param string|null $externalMethod
      * @param string|null $note
      * @param int|null $voucherPassId
-     * @throws CheckoutUnavailableException
-     * @throws ValidationException
+     * @throws Throwable
      * @return VoucherTransaction
      */
     private function purchaseProduct(
@@ -456,33 +586,31 @@ readonly class ProviderCheckoutService
         Voucher $voucher,
         Product $product,
         ?string $checkoutPrice,
-        ?string $confirmedExtraCash,
-        ?string $confirmedExternal,
+        array $confirmedQuote,
         ?string $extraMethod,
         ?string $externalMethod,
         ?string $note,
         ?int $voucherPassId,
     ): VoucherTransaction {
-        $price = ProviderProductQuote::priceForCheckout($product, $checkoutPrice);
-        $eligibleVoucher = $this->vouchersForProduct($paymentVoucherQuery, $product, $price)->first();
+        $salePrice = ProviderProductQuote::salePriceForProduct($product, $checkoutPrice);
+        $quote = $this->quoteForEligibleVoucher($paymentVoucherQuery, $product, $salePrice);
 
-        if (!$eligibleVoucher || (!$product->unlimited_stock && $product->countSold() >= $product->total_amount)) {
+        if (!$quote || (!$product->unlimited_stock && $product->countSold() >= $product->total_amount)) {
             throw CheckoutUnavailableException::product();
         }
 
-        $quote = self::quoteForProductPurchase($eligibleVoucher, $product, $price);
-        $quote->validateConfirmedAmounts($confirmedExtraCash, $confirmedExternal);
+        $quote->validatePurchaseQuote($confirmedQuote);
 
         $settled = bccomp($quote->providerSettlement, '0', 2) === 0 && (
-            $quote->amountExternal !== null ||
-            ($eligibleVoucher->isBudgetType() && $quote->approval?->isPaymentTypeSubsidy())
+            $quote->externalPayment !== null ||
+            ($voucher->isBudgetType() && $quote->approval?->isPaymentTypeSubsidy())
         );
 
         return $this->recordPayment($voucher, [
             'amount' => $quote->providerSettlement,
             'amount_voucher' => $quote->voucherDebit,
-            'payment_source' => $quote->paymentSource(),
-            'amount_external' => $quote->amountExternal,
+            'payment_source' => $quote->paymentSource,
+            'amount_external' => $quote->externalPayment?->amountExternal,
             'amount_extra_payment_method' => $this->paymentMethodForAmount(
                 'amount_extra_payment_method',
                 $extraMethod,
@@ -491,10 +619,10 @@ readonly class ProviderCheckoutService
             'amount_external_payment_method' => $this->paymentMethodForAmount(
                 'amount_external_payment_method',
                 $externalMethod,
-                $quote->amountExternal,
+                $quote->externalPayment?->amountExternal,
             ),
             'price_before_discount' => $checkoutPrice,
-            'price_after_discount' => $checkoutPrice !== null ? $price : null,
+            'price_after_discount' => $checkoutPrice !== null ? $salePrice : null,
             'amount_extra_cash' => bccomp($quote->extraCash, '0', 2) > 0 ? $quote->extraCash : null,
             'product_id' => $product->id,
             'fund_provider_product_id' => $quote->approval?->id,

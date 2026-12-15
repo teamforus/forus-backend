@@ -47,12 +47,12 @@ class PassProductsController extends Controller
     ): AnonymousResourceCollection {
         $checkout = $this->resolvePassCheckout($request, $pass_code);
         $product = $checkout->findProviderProductOrFail($product_id);
-        $price = ProviderProductQuote::priceForCheckout($product, $request->validated('checkout_price'));
+        $salePrice = ProviderProductQuote::salePriceForProduct($product, $request->validated('checkout_price'));
 
         return PassProductVoucherChoiceResource::queryCollection(
-            $checkout->vouchersForProduct($product, $price)->orderBy('id'),
+            $checkout->vouchersForProduct($product, $salePrice)->orderBy('id'),
             $request,
-            ['product' => $product, 'price' => $price],
+            ['product' => $product, 'price' => $salePrice],
         );
     }
 }

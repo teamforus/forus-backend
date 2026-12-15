@@ -15,8 +15,10 @@ use App\Events\Vouchers\VoucherSendToEmailEvent;
 use App\Events\VoucherTransactions\VoucherTransactionCreated;
 use App\Exports\VoucherExport;
 use App\Helpers\Number;
+use App\Models\Data\ProductExternalPayment;
 use App\Models\Data\VoucherExportData;
 use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\ProductPriceType;
 use App\Models\Enums\VoucherTransactionPaymentMethod;
 use App\Models\Traits\HasDbTokens;
 use App\Models\Traits\HasFormattedTimestamps;
@@ -991,6 +993,7 @@ class Voucher extends Model
         return $voucher->dispatchCreated(
             notifyRequesterReserved: !$productReservation,
             notifyRequesterAdded: !$productReservation,
+            notifyProviderReserved: !$productReservation?->requiresExtraPayment(),
         );
     }
 
@@ -1047,6 +1050,38 @@ class Voucher extends Model
     }
 
     /**
+     * @param int $voucherId
+     * @param int $productId
+     * @param Closure(Voucher, Product): ProductReservation $book
+     * @throws Throwable
+     * @return ProductReservation
+     */
+    public static function withReservationBookingLock(
+        int $voucherId,
+        int $productId,
+        Closure $book,
+    ): ProductReservation {
+        return DB::transaction(function () use ($voucherId, $productId, $book) {
+            $voucher = self::query()->lockForUpdate()->find($voucherId);
+            $product = Product::query()->lockForUpdate()->find($productId);
+
+            if (!$voucher || !$product) {
+                throw ValidationException::withMessages([
+                    'product_id' => __('validation.product_reservation.product_not_found'),
+                ]);
+            }
+
+            if (!$product->hasStockForVoucher($voucher)) {
+                throw ValidationException::withMessages([
+                    'product_id' => __('validation.product_reservation.product_sold_out'),
+                ]);
+            }
+
+            return $book($voucher, $product);
+        });
+    }
+
+    /**
      * @param Product $product
      * @param Employee|null $employee
      * @param array $extraData
@@ -1065,43 +1100,37 @@ class Voucher extends Model
         bool $forImmediateAcceptance = false,
     ): ProductReservation {
         $fundProviderProduct = $product->getFundProviderProduct($this->fund);
+        $paymentSource = $product->paymentSourceFor($fundProviderProduct);
+
+        $error = $product->reservationPaymentError(
+            $this->fund,
+            $fundProviderProduct,
+            $allowExternalPayment,
+            $forImmediateAcceptance,
+        );
+
+        if ($error !== null) {
+            throw ValidationException::withMessages(['product_id' => $error]);
+        }
+
+        if ($paymentSource === ProductPaymentSource::External && !$this->hasMinimumBalanceForExternalPayment()) {
+            throw ValidationException::withMessages([
+                'voucher_id' => trans('validation.product_reservation.external_payment_min_balance'),
+            ]);
+        }
 
         $user_price = $fundProviderProduct?->isPaymentTypeSubsidy()
-            ? $fundProviderProduct->user_price
+            ? $fundProviderProduct->getUserPrice($product->price)
             : null;
 
-        if ($fundProviderProduct?->payment_source === ProductPaymentSource::External) {
-            if (!$allowExternalPayment) {
-                throw ValidationException::withMessages([
-                    'product_id' => trans('validation.product_reservation.external_payment_not_supported'),
-                ]);
-            }
-
-            if (!$this->fund->allowsExternalPayments()) {
-                throw ValidationException::withMessages([
-                    'product_id' => __('validation.external_payment_disabled'),
-                ]);
-            }
-
-            if (!$product->supportsExternalReservation()) {
-                throw ValidationException::withMessages([
-                    'product_id' => trans('validation.product_reservation.external_payment_product_type'),
-                ]);
-            }
-
-            if (!$this->hasMinimumBalanceForExternalPayment()) {
-                throw ValidationException::withMessages([
-                    'voucher_id' => trans('validation.product_reservation.external_payment_min_balance'),
-                ]);
-            }
-
-            $payment = $fundProviderProduct->externalPaymentAmounts($product->price);
-
-            if ($forImmediateAcceptance && $payment->requiresCollection()) {
-                throw ValidationException::withMessages([
-                    'product_id' => __('validation.product_reservation.external_payment_not_supported'),
-                ]);
-            }
+        if (ProductPriceType::forProduct($product)->requiresCheckoutPrice()) {
+            // hold one unit and purchase slot until the provider supplies the price
+            $amount = '0.00';
+            $user_price = '0.00';
+            $extra_amount = 0;
+            $state = ProductReservation::STATE_PENDING;
+        } elseif ($paymentSource === ProductPaymentSource::External) {
+            $payment = ProductExternalPayment::forPrice($product->price, $fundProviderProduct);
 
             $amount = $payment->amountSponsor;
             $user_price = '0.00';
@@ -1136,7 +1165,7 @@ class Voucher extends Model
             'employee_id' => $employee?->id,
             'fund_provider_product_id' => $fundProviderProduct?->id,
             'amount_extra' => $extra_amount,
-            'payment_source' => $fundProviderProduct?->payment_source ?? ProductPaymentSource::Voucher,
+            'payment_source' => $paymentSource,
             'amount_external' => $payment->amountExternal ?? '0.00',
             ...Arr::only($extraData, [
                 'first_name', 'last_name', 'user_note', 'note', 'phone', 'birth_date',
@@ -1165,22 +1194,65 @@ class Voucher extends Model
 
         $reservation->makeVoucher();
 
-        ProductReservationCreated::dispatch($reservation);
+        if (!$reservation->requiresExtraPayment()) {
+            ProductReservationCreated::dispatch($reservation);
+        }
 
         return $reservation;
+    }
+
+    /**
+     * @param Product $product
+     * @param FundProviderProduct|null $approval
+     * @return bool
+     */
+    public function needsOnlineExtraPayment(Product $product, ?FundProviderProduct $approval): bool
+    {
+        return !ProductPriceType::forProduct($product)->requiresCheckoutPrice() &&
+            $product->paymentSourceFor($approval) === ProductPaymentSource::Voucher &&
+            $product->requesterPriceForApproval($approval) > $this->amount_available;
     }
 
     /**
      * @param Product|null $product
      * @return bool
      */
-    public function usesExternalProductPayment(?Product $product = null): bool
+    public function supportsLegacyProductPayment(?Product $product = null): bool
     {
-        if ($this->product_reservation) {
-            return $this->product_reservation->usesExternalPayment();
+        $product ??= $this->product;
+
+        if (!$product) {
+            return $this->isBudgetType();
         }
 
-        return ($product ?? $this->product)?->usesExternalPayment($this->fund) ?? false;
+        if ($product->isInformational()) {
+            return false;
+        }
+
+        if ($this->product_reservation_id !== null) {
+            $reservation = $this->product_reservation;
+
+            if (!$reservation || $reservation->product_id !== $product->id ||
+                $reservation->voucher_id !== $this->parent_id) {
+                return false;
+            }
+
+            if ($reservation->hasVariablePrice()) {
+                return $reservation->canAcceptUnpricedDiscount();
+            }
+
+            return !$reservation->usesExternalPayment();
+        }
+
+        $approval = $product->getFundProviderProduct($this->fund);
+        $source = $product->paymentSourceFor($approval);
+
+        if (!$product->hasDiscountPriceType()) {
+            return $source === ProductPaymentSource::Voucher;
+        }
+
+        return ProductPriceType::forProduct($product)->allowsUnpricedDiscount($source, $approval) &&
+            $this->hasMinimumBalanceForExternalPayment();
     }
 
     /**
@@ -1716,6 +1788,19 @@ class Voucher extends Model
     }
 
     /**
+     * @return bool
+     */
+    public function isFirstReportableUse(): bool
+    {
+        $reservations = $this->product_vouchers()->whereDoesntHave('product_reservation', function (Builder $query) {
+            $query->where('state', ProductReservation::STATE_WAITING);
+            $query->whereDoesntHave('extra_payment');
+        });
+
+        return $this->transactions()->count() + $reservations->count() === 1;
+    }
+
+    /**
      * @param string $scope
      * @param bool $fresh
      * @return int
@@ -1902,14 +1987,25 @@ class Voucher extends Model
     }
 
     /**
-     * @param Closure(Voucher): VoucherTransaction $payment
+     * @param Closure(Voucher, Voucher|null): VoucherTransaction $payment
+     * @param int|null $reservationId
      * @throws Throwable
      * @return VoucherTransaction
      */
-    public function withProviderPaymentLock(Closure $payment): VoucherTransaction
+    public function withProviderPaymentLock(Closure $payment, ?int $reservationId = null): VoucherTransaction
     {
-        return DB::transaction(function () use ($payment) {
-            return $payment(self::query()->lockForUpdate()->findOrFail($this->id));
+        $reservation = $reservationId !== null && $this->product_reservation_id === $reservationId
+            ? $this->product_reservation
+            : null;
+
+        // lock the funding balance before the child, including when the child was scanned directly
+        $lockParent = $reservation?->needsFundingVoucherLock() ?? false;
+
+        return DB::transaction(function () use ($payment, $lockParent) {
+            $parent = $lockParent ? $this->parent()->lockForUpdate()->first() : null;
+            $voucher = self::query()->lockForUpdate()->findOrFail($this->id);
+
+            return $payment($voucher, $parent);
         });
     }
 

@@ -8,8 +8,10 @@ use App\Events\Products\ProductSoldOut;
 use App\Events\Products\ProductUpdated;
 use App\Http\Requests\Api\Platform\Organizations\Products\BaseProductRequest;
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Data\ProductExternalPayment;
 use App\Models\Enums\ProductDiscountDisplay;
 use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\ProductPriceType;
 use App\Models\Traits\HasBookmarks;
 use App\Scopes\Builders\ProductQuery;
 use App\Services\EventLogService\Models\EventLog;
@@ -252,9 +254,11 @@ class Product extends Model
         self::PRICE_TYPE_DISCOUNT_PERCENTAGE,
     ];
 
-    public const array EXTERNAL_RESERVATION_PRICE_TYPES = [
-        self::PRICE_TYPE_FREE,
-        self::PRICE_TYPE_REGULAR,
+    public const array DEFAULT_EXTERNAL_PRICE_TYPES = self::CHECKOUT_PRICE_TYPES;
+
+    public const array CHECKOUT_PRICE_TYPES = [
+        ...self::PRICE_DISCOUNT_TYPES,
+        self::PRICE_TYPE_INFORMATIONAL,
     ];
 
     public const array PRICE_TYPES = [
@@ -564,6 +568,10 @@ class Product extends Model
         Fund $fund,
         string|bool $voucherBalance = false,
     ): bool {
+        if (ProductPriceType::forProduct($this)->requiresCheckoutPrice()) {
+            return false;
+        }
+
         if ($this->reservation_extra_payments === self::RESERVATION_EXTRA_PAYMENT_GLOBAL) {
             $allowed = $this->organization->reservation_allow_extra_payments;
         } else {
@@ -648,9 +656,10 @@ class Product extends Model
 
     /**
      * @param Voucher $voucher
+     * @param int|null $soldCount
      * @return bool
      */
-    public function hasStockForVoucher(Voucher $voucher): bool
+    public function hasStockForVoucher(Voucher $voucher, ?int $soldCount = null): bool
     {
         if ($this->unlimited_stock) {
             return true;
@@ -659,7 +668,7 @@ class Product extends Model
         // a standalone voucher needs a free unit, while a reservation uses the unit it already holds
         $reserved = $voucher->product_reservation_id === null ? $this->countReserved() : 0;
 
-        return $this->countSold() + $reserved < $this->total_amount;
+        return ($soldCount ?? $this->countSold()) + $reserved < $this->total_amount;
     }
 
     /**
@@ -719,9 +728,29 @@ class Product extends Model
             $sold_out = $totalProducts >= $this->total_amount;
             $this->update(compact('sold_out'));
 
-            if ($sold_out && $notifySoldOut) {
-                broadcast(new ProductSoldOut($this));
+            if ($notifySoldOut) {
+                $this->notifySoldOutIfReady();
             }
+        }
+    }
+
+    /**
+     * @return void
+     */
+    public function notifySoldOutIfReady(): void
+    {
+        if (!$this->sold_out) {
+            return;
+        }
+
+        $preparingPayment = $this->product_reservations()
+            ->where('state', ProductReservation::STATE_WAITING)
+            ->where('amount_extra', '>', 0)
+            ->whereDoesntHave('extra_payment')
+            ->exists();
+
+        if (!$preparingPayment) {
+            broadcast(new ProductSoldOut($this));
         }
     }
 
@@ -817,11 +846,13 @@ class Product extends Model
      */
     public function getFundProviderProduct(Fund $fund): ?FundProviderProduct
     {
-        return $this->fund_provider_products()
+        $approval = $this->fund_provider_products()
             ->whereRelation('fund_provider', ['fund_id' => $fund->id, 'organization_id' => $this->organization_id])
             ->latest()
             ->latest('id')
             ->first();
+
+        return $approval?->isExpired() ? null : $approval;
     }
 
     /**
@@ -996,6 +1027,10 @@ class Product extends Model
      */
     public function autoAcceptsReservations(): bool
     {
+        if ($this->isInformational()) {
+            return false;
+        }
+
         $reservationsEnabled = $this->reservationsEnabled();
 
         if ($reservationsEnabled && $this->reservation_policy === self::RESERVATION_POLICY_ACCEPT) {
@@ -1022,6 +1057,15 @@ class Product extends Model
     public function isInformational(): bool
     {
         return $this->price_type === self::PRICE_TYPE_INFORMATIONAL;
+    }
+
+    /**
+     * @return bool
+     */
+    public function isPayoutInformation(): bool
+    {
+        return $this->isInformational() &&
+            $this->id === Implementation::active()?->voucher_payout_informational_product_id;
     }
 
     /**
@@ -1055,9 +1099,37 @@ class Product extends Model
      */
     public function fundPrice(Fund $fund): string
     {
-        $providerProduct = $this->getFundProviderProduct($fund);
+        return $this->requesterPriceForApproval($this->getFundProviderProduct($fund));
+    }
 
-        return $providerProduct ? $providerProduct->user_price : $this->price;
+    /**
+     * @param FundProviderProduct|null $approval
+     * @return string
+     */
+    public function requesterPriceForApproval(?FundProviderProduct $approval): string
+    {
+        return $approval?->isPaymentTypeSubsidy()
+            ? currency_format($approval->getUserPrice($this->price))
+            : $this->price;
+    }
+
+    /**
+     * @return ProductPaymentSource
+     */
+    public function defaultPaymentSource(): ProductPaymentSource
+    {
+        return in_array($this->price_type, self::DEFAULT_EXTERNAL_PRICE_TYPES, true)
+            ? ProductPaymentSource::External
+            : ProductPaymentSource::Voucher;
+    }
+
+    /**
+     * @param FundProviderProduct|null $approval
+     * @return ProductPaymentSource
+     */
+    public function paymentSourceFor(?FundProviderProduct $approval): ProductPaymentSource
+    {
+        return $approval?->payment_source ?? $this->defaultPaymentSource();
     }
 
     /**
@@ -1066,15 +1138,48 @@ class Product extends Model
      */
     public function usesExternalPayment(Fund $fund): bool
     {
-        return $this->getFundProviderProduct($fund)?->payment_source === ProductPaymentSource::External;
+        return $this->paymentSourceFor($this->getFundProviderProduct($fund)) === ProductPaymentSource::External;
     }
 
     /**
-     * @return bool
+     * @param Fund $fund
+     * @param FundProviderProduct|null $approval
+     * @param bool $allowExternalPayment
+     * @param bool $forImmediateAcceptance
+     * @return string|null
      */
-    public function supportsExternalReservation(): bool
-    {
-        return in_array($this->price_type, self::EXTERNAL_RESERVATION_PRICE_TYPES, true);
+    public function reservationPaymentError(
+        Fund $fund,
+        ?FundProviderProduct $approval,
+        bool $allowExternalPayment,
+        bool $forImmediateAcceptance,
+    ): ?string {
+        $source = $this->paymentSourceFor($approval);
+        $type = ProductPriceType::forProduct($this);
+
+        if ($forImmediateAcceptance && $type->requiresCheckoutPrice() &&
+            !$type->allowsUnpricedDiscount($source, $approval)) {
+            return __('validation.product_reservation.checkout_price_required');
+        }
+
+        if ($source === ProductPaymentSource::Voucher) {
+            return null;
+        }
+
+        if (!$allowExternalPayment) {
+            return __('validation.product_reservation.external_payment_not_supported');
+        }
+
+        if (!$fund->allowsExternalPayments($this)) {
+            return __('validation.external_payment_disabled');
+        }
+
+        if ($forImmediateAcceptance && !$type->requiresCheckoutPrice() &&
+            ProductExternalPayment::forPrice($this->price, $approval)->requiresCollection()) {
+            return __('validation.product_reservation.external_payment_not_supported');
+        }
+
+        return null;
     }
 
     /**

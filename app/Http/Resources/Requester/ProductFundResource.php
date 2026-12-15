@@ -6,7 +6,9 @@ use App\Http\Resources\BaseJsonResource;
 use App\Http\Resources\ProductUserPriceResource;
 use App\Http\Resources\Small\MediaSmallResource;
 use App\Http\Resources\Traits\Products\FormatsProductPrices;
+use App\Models\Data\ProductExternalPayment;
 use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\ProductPriceType;
 use App\Models\Fund;
 use App\Models\FundProviderProduct;
 use App\Models\Product;
@@ -21,7 +23,7 @@ class ProductFundResource extends BaseJsonResource
     use FormatsProductPrices;
 
     public const array LOAD = [
-        'fund_config:fund_id,show_payment_source',
+        'fund_config:fund_id,show_payment_source,allow_reservations',
     ];
 
     public const array LOAD_NESTED = [
@@ -55,6 +57,10 @@ class ProductFundResource extends BaseJsonResource
     {
         $fund = $this->resource;
         $product = $this->product;
+        $paymentSource = $product->paymentSourceFor($this->fundProviderProduct);
+        $external = $paymentSource === ProductPaymentSource::External;
+        $paymentEnabled = !$external || $fund->allowsExternalPayments($product);
+        $requiresPrice = ProductPriceType::forProduct($product)->requiresCheckoutPrice();
 
         return [
             ...$fund->only([
@@ -67,13 +73,12 @@ class ProductFundResource extends BaseJsonResource
             'limit' => $this->limit,
             'user_price' => new ProductUserPriceResource(
                 $product,
-                $this->fundPriceLabel($product, $this->fundProviderProduct),
+                $this->fundPriceLabel($product, $paymentEnabled ? $this->fundProviderProduct : null),
             ),
-            'payment_source' => $this->fundProviderProduct?->payment_source ?? ProductPaymentSource::Voucher,
-            'external_payment_required' => $this->fundProviderProduct?->payment_source === ProductPaymentSource::External &&
-                $fund->allowsExternalPayments() &&
-                $product->supportsExternalReservation() &&
-                bccomp($this->fundProviderProduct->externalPaymentAmounts($product->price)->amountExternal, '0', 2) > 0,
+            'payment_source' => $paymentSource,
+            'checkout_price_required' => $requiresPrice && !$product->isPayoutInformation(),
+            'external_payment_required' => $external && $paymentEnabled && !$requiresPrice &&
+                ProductExternalPayment::forPrice($product->price, $this->fundProviderProduct)->requiresCollection(),
             ...$this->features,
             ...$this->makeTimestamps([
                 'end_at' => $fund->end_date,

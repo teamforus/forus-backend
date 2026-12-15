@@ -19,8 +19,8 @@ class ProviderProductQuoteTest extends TestCase
     {
         $offer = new Product(['price_type' => Product::PRICE_TYPE_DISCOUNT_FIXED, 'price_discount' => 5]);
 
-        $this->assertSame('7.00', ProviderProductQuote::priceForCheckout($offer, '12.00'));
-        $this->assertSame('0.00', ProviderProductQuote::priceForCheckout($offer, '3.00'));
+        $this->assertSame('7.00', ProviderProductQuote::salePriceForProduct($offer, '12.00'));
+        $this->assertSame('0.00', ProviderProductQuote::salePriceForProduct($offer, '3.00'));
     }
 
     /**
@@ -31,7 +31,7 @@ class ProviderProductQuoteTest extends TestCase
     {
         $offer = new Product(['price_type' => Product::PRICE_TYPE_DISCOUNT_PERCENTAGE, 'price_discount' => 50]);
 
-        $this->assertSame('5.00', ProviderProductQuote::priceForCheckout($offer, '9.99'));
+        $this->assertSame('5.00', ProviderProductQuote::salePriceForProduct($offer, '9.99'));
     }
 
     /**
@@ -47,7 +47,7 @@ class ProviderProductQuoteTest extends TestCase
             ['0.01', '0.02', false],
             ['0.02', '0.01', false],
             ['0.02', '5.01', false],
-        ] as [$balance, $extra, $payable]) {
+        ] as [$balance, $extra, $validSplit]) {
             $voucher = $this->createPartialMock(Voucher::class, ['getAmountAvailableAttribute', 'isProductType']);
             $voucher->method('getAmountAvailableAttribute')->willReturn($balance);
             $voucher->method('isProductType')->willReturn(false);
@@ -55,7 +55,7 @@ class ProviderProductQuoteTest extends TestCase
 
             $this->assertSame($balance, $quote->voucherDebit);
             $this->assertSame($extra, $quote->extraCash);
-            $this->assertSame($payable, $quote->isPayable(), "Balance $balance, extra $extra");
+            $this->assertSame($validSplit, $quote->hasValidPaymentSplit(), "Balance $balance, extra $extra");
         }
     }
 }

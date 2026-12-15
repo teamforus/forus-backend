@@ -2014,10 +2014,10 @@ class ProductFundLimitsTest extends TestCase
         foreach ($productsData as $productData) {
             $organization = $testData->makeOrganization('Provider I', $this->makeIdentity());
 
-            $product = $testData->makeProduct(
-                $organization,
-                Arr::only($productData, ['total_amount', 'unlimited_stock']),
-            );
+            $product = $testData->makeProduct($organization, [
+                ...Arr::only($productData, ['total_amount', 'unlimited_stock']),
+                'price' => 10,
+            ]);
 
             foreach ($productData['funds'] as $fundData) {
                 $fund = $this->findFund($fundData['fund_id']);

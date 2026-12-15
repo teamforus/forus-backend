@@ -33,7 +33,7 @@ class PassReservationsController extends Controller
     }
 
     /**
-     * Quote the external amount to collect for a reserved discount offer.
+     * Quote the voucher debit and any amount to collect for a reservation priced at checkout.
      *
      * @param QuoteReservationRequest $request
      * @param string $pass_code

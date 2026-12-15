@@ -3,6 +3,7 @@
 namespace Tests\Feature\AppProvider;
 
 use App\Models\Employee;
+use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
@@ -27,14 +28,54 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
             'voucher' => $voucher,
             'employee' => $employee,
         ] = $this->makeVoucherCheckout();
+
         $provider = $employee->organization;
+        $fund = $fundProvider->fund;
+        $sponsor = $fund->organization;
+        $fund->forceFill(['external_payment_min_voucher_balance' => 60])->save();
         $headers = $this->makeProviderAppHeaders($employee->identity);
         $params = ['organization_id' => $provider->id];
-        $product = $this->makeTestProduct($provider);
-        $approval = $this->approveCheckoutOffer($fundProvider, $product, [
-            'payment_source' => 'external',
+
+        $product = $this->makeTestProduct($provider, 0, attributes: [
+            'price_type' => Product::PRICE_TYPE_DISCOUNT_FIXED,
+            'price_discount' => 5,
+            'reservation_policy' => Product::RESERVATION_POLICY_REVIEW,
         ]);
-        $reservation = $this->makeUnpricedReservation($voucher, $approval, 'discount_fixed', '5');
+
+        $this->apiUpdateFundProvider($sponsor, $fundProvider, ['allow_products' => true], $sponsor->identity);
+
+        $reservation = $this->apiMakeProductReservation([
+            'voucher_id' => $voucher->id,
+            'product_id' => $product->id,
+            'first_name' => 'John',
+            'last_name' => 'Doe',
+        ], $voucher->identity);
+
+        $child = $reservation->product_voucher;
+
+        $this->assertTrue($reservation->isPending());
+        $this->assertNull($reservation->fund_provider_product_id);
+        $this->assertSame($voucher->id, $reservation->voucher_id);
+        $this->assertSame('external', $reservation->payment_source->value);
+        $this->assertSame(['60.00', 0], $this->paymentState($voucher));
+        $this->assertSame(['0.00', 0], $this->paymentState($child));
+        $this->assertSame(1, $product->countReserved());
+
+        $this->apiUpdateFundProvider($sponsor, $fundProvider, [
+            'enable_products' => [[
+                'id' => $product->id,
+                'payment_type' => 'subsidy',
+                'amount' => 3,
+                'payment_source' => 'voucher',
+            ]],
+        ], $sponsor->identity);
+
+        $this->assertSame('voucher', $product->getFundProviderProduct($fund)->payment_source->value);
+
+        $this->spendFromFundingVoucher($voucher, $provider, $headers, '1.00');
+        $this->travel(Config::get('forus.transactions.hard_limit') + 1)->seconds();
+
+        $this->assertSame(['59.00', 1], $this->paymentState($voucher));
 
         $this
             ->apiGetProviderVoucherReservations($voucher->address, $headers, $params)
@@ -48,28 +89,55 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
         $this
             ->apiQuoteProviderVoucherReservation($voucher->address, $reservation->id, $headers, $params)
             ->assertOk()
-            ->assertExactJson(['data' => ['price_after_discount' => '7.00', 'amount_external' => '7.00']]);
-
-        $id = $this
-            ->payWithVoucher($voucher->address, $headers, [
-                ...$params,
-                'reservation_id' => $reservation->id,
+            ->assertExactJson(['data' => [
+                'price_after_discount' => '7.00',
+                'user_price' => '7.00',
+                'user_price_locale' => currency_format_locale(7),
+                'payment_source' => 'external',
+                'amount_voucher' => '0.00',
+                'amount_voucher_locale' => currency_format_locale(0),
+                'amount_extra' => '0.00',
+                'amount_extra_locale' => currency_format_locale(0),
                 'amount_external' => '7.00',
-                'amount_external_payment_method' => 'card',
-            ])
-            ->assertCreated()
-            ->json('data.id');
+                'amount_external_locale' => currency_format_locale(7),
+            ]]);
 
-        $transaction = VoucherTransaction::findOrFail($id);
+        $this->assertTrue($reservation->refresh()->isPending());
+        $this->assertNull($reservation->voucher_transaction_id);
+        $this->assertSame('0.00', $reservation->amount_external);
+        $this->assertNull($reservation->extra_payment);
+
+        $response = $this->payWithVoucher($voucher->address, $headers, [
+            ...$params,
+            'reservation_id' => $reservation->id,
+            'amount_external' => '7.00',
+            'amount_external_payment_method' => 'card',
+        ]);
+
+        $transaction = $this->assertRecordedPayment($response, $child, $employee, $product);
 
         $this->assertTrue($reservation->refresh()->isAccepted());
+        $this->assertSame($transaction->id, $reservation->voucher_transaction_id);
+        $this->assertNull($reservation->fund_provider_product_id);
+        $this->assertSame('0.00', currency_format($reservation->amount));
+        $this->assertSame('0.00', $reservation->amount_voucher);
+        $this->assertSame('0.00', $reservation->amount_extra);
         $this->assertSame('7.00', $reservation->amount_external);
+        $this->assertNull($transaction->fund_provider_product_id);
+        $this->assertSame('external', $transaction->payment_source->value);
+        $this->assertNull($transaction->amount_extra_cash);
+        $this->assertNull($transaction->amount_extra_payment_method);
         $this->assertSame($reservation->amount_external, $transaction->amount_external);
         $this->assertSame('12.00', $transaction->price_before_discount);
         $this->assertSame('7.00', $transaction->price_after_discount);
         $this->assertSame('0.00', currency_format($transaction->amount));
         $this->assertSame('0.00', $transaction->amount_voucher);
         $this->assertSame('card', $transaction->amount_external_payment_method->value);
+        $this->assertSame('0.00', currency_format($child->fresh()->amount));
+        $this->assertSame(['59.00', 1], $this->paymentState($voucher));
+        $this->assertSame(['0.00', 1], $this->paymentState($child));
+        $this->assertSame(0, $product->countReserved());
+        $this->assertSame(1, $product->countSold());
     }
 
     /**
@@ -89,13 +157,16 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
         $product = $this->makeTestProduct($employee->organization);
         $approval = $this->approveCheckoutOffer($fundProvider, $product, ['payment_source' => 'external']);
         $reservation = $this->makeUnpricedReservation($voucher, $approval, 'discount_fixed', '5');
+        $before = $reservation->refresh()->getAttributes();
 
         $this->assertInvalidRedemption($employee, $reservation, $voucher, [
             'reservation_id' => $reservation->id,
             ...$pricing,
         ], $field);
 
-        $this->assertSame('0.00', $reservation->refresh()->amount_external);
+        $this->assertSame($before, $reservation->refresh()->getAttributes());
+        $this->assertNull($reservation->extra_payment);
+        $this->assertSame('0.00', $reservation->amount_external);
         $this->assertSame('0.00', currency_format($reservation->amount));
         $this->assertSame(0, $reservation->product_voucher->transactions()->count());
     }
@@ -117,7 +188,131 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
                 ['checkout_price' => 5, 'amount_external' => 0, 'amount_external_payment_method' => 'cash'],
                 'amount_external_payment_method',
             ],
+            'extra on external reservation' => [['checkout_price' => 12, 'amount_extra' => 2], 'amount_extra'],
+            'direct quote on reservation' => [
+                [
+                    'checkout_price' => 12,
+                    'amount_external' => 7,
+                    'amount_external_payment_method' => 'card',
+                    'quote' => ['amount_external' => '7.00'],
+                ],
+                'quote',
+            ],
         ];
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testInformationalReservationDebitsTheParentWhenTheChildIsScanned(): void
+    {
+        [
+            'provider' => $provider,
+            'fundProvider' => $fundProvider,
+            'voucher' => $voucher,
+            'employee' => $employee,
+        ] = $this->makeVoucherCheckout();
+
+        $headers = $this->makeProviderAppHeaders($employee->identity);
+        $params = ['organization_id' => $provider->id];
+        $sponsor = $fundProvider->fund->organization;
+
+        $product = $this->makeTestProduct($provider, 0, attributes: [
+            'price_type' => Product::PRICE_TYPE_INFORMATIONAL,
+            'unlimited_stock' => true,
+            'reservation_policy' => Product::RESERVATION_POLICY_REVIEW,
+        ]);
+
+        $this->apiUpdateFundProvider($sponsor, $fundProvider, [
+            'enable_products' => [[
+                'id' => $product->id,
+                'payment_type' => 'budget',
+                'payment_source' => 'voucher',
+            ]],
+        ], $sponsor->identity);
+
+        $approval = $product->getFundProviderProduct($voucher->fund);
+
+        $this
+            ->apiGetProviderVoucherProducts($voucher->address, $headers, $params)
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $product->id)
+            ->assertJsonPath('data.0.checkout_price_required', true);
+
+        $reservation = $this->apiMakeProductReservation([
+            'voucher_id' => $voucher->id,
+            'product_id' => $product->id,
+            'first_name' => 'John',
+            'last_name' => 'Doe',
+        ], $voucher->identity);
+
+        $child = $reservation->product_voucher;
+
+        $this->assertSame($approval->id, $reservation->fund_provider_product_id);
+        $this->assertSame('voucher', $reservation->payment_source->value);
+        $this->assertSame(1, $product->countReserved());
+
+        $this
+            ->apiGetProviderVoucherReservations($child->address, $headers, $params)
+            ->assertOk()
+            ->assertJsonStructure(['data' => [['amount_external']]])
+            ->assertJsonPath('data.0.id', $reservation->id)
+            ->assertJsonPath('data.0.checkout_price_required', true)
+            ->assertJsonPath('data.0.amount_external', null);
+
+        $params['checkout_price'] = '24.50';
+
+        $this
+            ->apiQuoteProviderVoucherReservation($child->address, $reservation->id, $headers, $params)
+            ->assertOk()
+            ->assertJsonPath('data.payment_source', 'voucher')
+            ->assertJsonPath('data.price_after_discount', '24.50')
+            ->assertJsonPath('data.user_price', '24.50')
+            ->assertJsonPath('data.amount_voucher', '24.50')
+            ->assertJsonPath('data.amount_extra', '0.00')
+            ->assertJsonPath('data.amount_external', null);
+
+        $payment = [...$params, 'reservation_id' => $reservation->id];
+        $before = $reservation->refresh()->getAttributes();
+
+        $this->assertInvalidRedemption($employee, $reservation, $voucher, [
+            ...$payment,
+            'amount_external' => '0.00',
+        ], 'amount_external');
+
+        $this->assertSame($before, $reservation->refresh()->getAttributes());
+        $this->assertSame(['60.00', 0], $this->paymentState($voucher));
+        $this->assertSame(['0.00', 0], $this->paymentState($child));
+        $this->assertSame('0.00', $reservation->amount_voucher);
+        $this->assertNull($reservation->extra_payment);
+
+        $response = $this->payWithVoucher($child->address, $headers, $payment);
+
+        $transaction = $this->assertRecordedPayment($response, $child, $employee, $product);
+
+        $this->assertTrue($reservation->refresh()->isAccepted());
+        $this->assertSame($transaction->id, $reservation->voucher_transaction_id);
+        $this->assertSame($voucher->id, $reservation->voucher_id);
+        $this->assertSame('24.50', currency_format($reservation->amount));
+        $this->assertSame('24.50', $reservation->amount_voucher);
+        $this->assertSame('0.00', $reservation->amount_extra);
+        $this->assertSame('0.00', $reservation->amount_external);
+        $this->assertSame($approval->id, $transaction->fund_provider_product_id);
+        $this->assertSame('voucher', $transaction->payment_source->value);
+        $this->assertSame('24.50', $transaction->price_before_discount);
+        $this->assertSame('24.50', $transaction->price_after_discount);
+        $this->assertSame('24.50', currency_format($transaction->amount));
+        $this->assertSame('24.50', $transaction->amount_voucher);
+        $this->assertNull($transaction->amount_external);
+        $this->assertNull($transaction->amount_extra_cash);
+        $this->assertNull($transaction->amount_external_payment_method);
+        $this->assertNull($transaction->amount_extra_payment_method);
+        $this->assertSame('24.50', currency_format($child->fresh()->amount));
+        $this->assertSame(['0.00', 1], $this->paymentState($child));
+        $this->assertSame(['35.50', 0], $this->paymentState($voucher));
+        $this->assertSame(0, $product->countReserved());
+        $this->assertSame(1, $product->countSold());
     }
 
     /**
@@ -170,10 +365,14 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
         $headers = $this->makeProviderAppHeaders($employee->identity);
         $providerParams = ['organization_id' => $employee->organization_id];
 
+        Config::set('forus.transactions.max_checkout_price', 25);
+
         $product = $this->makeTestProduct($employee->organization, 25, attributes: ['total_amount' => 1]);
         $this->approveCheckoutOffer($fundProvider, $product, ['payment_source' => 'external']);
+
         $reservation = $voucher->reserveProduct($product, allowExternalPayment: true);
 
+        Config::set('forus.transactions.max_checkout_price', 20);
         $voucher->fund->fund_config->forceFill(['show_payment_source' => false])->save();
         $product->update(['price' => 30]);
 
@@ -196,6 +395,10 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
         $this->assertSame('external', $transaction->payment_source->value);
         $this->assertSame('25.00', $transaction->amount_external);
         $this->assertSame('card', $transaction->amount_external_payment_method->value);
+        $this->assertNull($transaction->amount_extra_cash);
+        $this->assertNull($transaction->amount_extra_payment_method);
+        $this->assertNull($transaction->price_before_discount);
+        $this->assertNull($transaction->price_after_discount);
         $this->assertSame('0.00', currency_format($transaction->amount));
         $this->assertSame('0.00', $transaction->amount_voucher);
         $this->assertSame($transaction->id, $reservation->refresh()->voucher_transaction_id);

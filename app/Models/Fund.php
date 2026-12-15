@@ -7,6 +7,7 @@ use App\Events\Funds\FundUnArchivedEvent;
 use App\Http\Requests\Api\Platform\Funds\Requests\StoreFundRequestRequest;
 use App\Mail\Forus\FundStatisticsMail;
 use App\Models\Data\BankAccount;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Traits\HasFaq;
 use App\Models\Traits\HasTags;
 use App\Modules\VoucherPass\Models\VoucherPassType;
@@ -811,11 +812,14 @@ class Fund extends Model
     }
 
     /**
+     * @param Product|null $product
      * @return bool
      */
-    public function allowsExternalPayments(): bool
+    public function allowsExternalPayments(?Product $product = null): bool
     {
-        return $this->fund_config->show_payment_source ?? false;
+        return
+            $product?->defaultPaymentSource() === ProductPaymentSource::External ||
+            ($this->fund_config->show_payment_source ?? false);
     }
 
     /**

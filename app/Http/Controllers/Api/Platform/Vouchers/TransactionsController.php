@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Platform\Vouchers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Vouchers\Transactions\StoreVoucherTransactionRequest;
 use App\Http\Resources\Provider\ProviderVoucherTransactionEmployeeResource;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Models\Voucher;
@@ -61,6 +62,10 @@ class TransactionsController extends Controller
                 $request->validateBudgetPayment($voucher);
 
                 if ($product) {
+                    if (!$product->hasStockForVoucher($voucher)) {
+                        abort(422, __('validation.product_reservation.product_sold_out'));
+                    }
+
                     $amount = $product->price;
                     $organization = $product->organization;
                     $fundProviderProduct = $product->getFundProviderProduct($voucher->fund);
@@ -86,15 +91,17 @@ class TransactionsController extends Controller
                 $fundProviderProduct = $product?->getFundProviderProduct($voucher->fund);
             }
 
+            $unpriced = $product?->hasDiscountPriceType() ?? false;
             $employee = $organization->findEmployee($request->auth_address());
 
             return $voucher->makeProviderPayment($organization, $employee, [
-                'amount' => (string) $amount,
-                'amount_voucher' => $amountVoucher,
+                'amount' => $unpriced ? '0.00' : (string) $amount,
+                'amount_voucher' => $unpriced ? '0.00' : $amountVoucher,
+                'payment_source' => $unpriced ? ProductPaymentSource::External : ProductPaymentSource::Voucher,
                 'amount_extra_cash' => $amountExtraCash,
                 'product_id' => $product?->id,
                 'fund_provider_product_id' => $fundProviderProduct?->id,
-                'state' => $transactionState,
+                'state' => $unpriced ? VoucherTransaction::STATE_SUCCESS : $transactionState,
             ], $note);
         });
 

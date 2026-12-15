@@ -99,6 +99,34 @@ trait MakesProviderCheckout
     }
 
     /**
+     * @param Voucher $voucher
+     * @param Organization $provider
+     * @param array $headers
+     * @param string $amount
+     * @return void
+     */
+    protected function spendFromFundingVoucher(
+        Voucher $voucher,
+        Organization $provider,
+        array $headers,
+        string $amount,
+    ): void {
+        $this->useNextPaymentIp();
+
+        $id = $this
+            ->apiStoreProviderVoucherPayment($voucher->address, $headers, [
+                'organization_id' => $provider->id,
+                'product_category_id' => $this->makeProductCategory()->id,
+                'amount' => $amount,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.amount', $amount)
+            ->json('data.id');
+
+        $this->assertTrue($voucher->transactions()->whereKey($id)->exists());
+    }
+
+    /**
      * @param TestResponse $response
      * @param int[] $expected
      * @return void

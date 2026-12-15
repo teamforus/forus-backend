@@ -19,16 +19,19 @@ trait ResolvesProductFeatures
      */
     protected function productFundFeatures(Product $product, Fund $fund, ?FundProviderProduct $deal): array
     {
-        $externalPayment = $deal?->payment_source === ProductPaymentSource::External;
-        $paymentEnabled = !$externalPayment || $fund->allowsExternalPayments();
-        $reservationsEnabled = $paymentEnabled && $product->reservationsEnabled() &&
-            (!$externalPayment || $product->supportsExternalReservation());
+        $externalPayment = $product->paymentSourceFor($deal) === ProductPaymentSource::External;
+        $paymentEnabled = !$product->isPayoutInformation() &&
+            (!$externalPayment || $fund->allowsExternalPayments($product));
+
+        $reservationsEnabled = $paymentEnabled &&
+            $fund->fund_config->allow_reservations &&
+            $product->reservationsEnabled();
+
         $reservationsExtraPaymentEnabled = $reservationsEnabled && $product->reservationExtraPaymentsEnabled($fund);
 
         $scanningEnabled =
             $paymentEnabled &&
             $product->qr_enabled &&
-            !$product->isInformational() &&
             $product->organization->fund_providers
                 ->where('allow_budget', true)
                 ->where('fund_id', $fund->id)

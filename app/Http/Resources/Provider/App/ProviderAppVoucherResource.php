@@ -26,6 +26,10 @@ class ProviderAppVoucherResource extends BaseJsonResource
     public const array LOAD = [
         'fund.organization',
         'fund.fund_config',
+        'product_reservation.product_voucher',
+        'product_reservation.voucher',
+        'product_reservation.product',
+        'product_reservation.fund_provider_product_with_trashed.fund_provider',
     ];
 
     public const array LOAD_NESTED = [

@@ -9,6 +9,7 @@ use App\Models\Organization;
 use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\Voucher;
+use App\Scopes\Builders\ProductSubQuery;
 use App\Services\MailDatabaseLoggerService\Traits\AssertsSentEmails;
 use Carbon\Carbon;
 use Exception;
@@ -179,6 +180,87 @@ class FundProviderProductsTest extends TestCase
     }
 
     /**
+     * @throws Exception
+     * @return void
+     */
+    public function testUnlimitedOfferRequiresApprovalForTheVouchersOwnFund(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $fund = $fundProvider->fund;
+        $provider = $fundProvider->organization;
+
+        $provider->forceFill(['reservations_enabled' => true])->save();
+        $fund->update(['external_payment_min_voucher_balance' => 5]);
+        $fund->fund_config->forceFill(['allow_reservations' => true, 'show_payment_source' => false])->save();
+
+        $unrelatedFund = $this->makeTestFund(
+            $fund->organization,
+            fundData: ['external_payment_min_voucher_balance' => 5],
+            fundConfigsData: ['allow_reservations' => true, 'show_payment_source' => false],
+            implementation: $fund->fund_config->implementation,
+        );
+
+        $product = $this->makeTestProduct($provider, 0, attributes: [
+            'price_type' => Product::PRICE_TYPE_DISCOUNT_FIXED,
+            'price_discount' => 5,
+            'unlimited_stock' => true,
+            'total_amount' => 0,
+            'reservation_policy' => Product::RESERVATION_POLICY_REVIEW,
+        ]);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted', products: true);
+
+        $owner = $this->makeIdentity();
+        $voucher = $this->makeTestVoucher($fund, $owner, amount: 10);
+        $unrelated = $this->makeTestVoucher($unrelatedFund, $owner, amount: 10);
+        $headers = $this->makeWebshopHeaders($owner, $fund);
+
+        /** @var Product $stats */
+        $stats = ProductSubQuery::appendReservationStats(
+            ['voucher_id' => $unrelated->id],
+            Product::query()->whereKey($product->id),
+        )->sole();
+
+        $this->assertFalse($product->fund_provider_products()->exists());
+        $this->assertNull($stats['limit_available']);
+        $this->assertNull($stats['limit_total_available']);
+        $this->assertTrue($unrelated->hasMinimumBalanceForExternalPayment());
+        $this->assertFalse($unrelated->expired);
+
+        $vouchers = $this
+            ->apiGetWebshopVouchersRequest($headers, [
+                'product_id' => $product->id,
+                'type' => 'regular',
+                'state' => 'active',
+            ])
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->collect('data')
+            ->keyBy('id');
+
+        $this->assertTrue($vouchers[$voucher->id]['query_product']['reservable']);
+        $this->assertFalse($vouchers[$unrelated->id]['query_product']['reservable']);
+
+        $this->assertSame('10.00', $unrelated->fresh()->amount_available);
+        $this->assertSame(0, $product->countReserved());
+        $this->assertSame(0, $product->countSold());
+
+        $this
+            ->makeReservationStoreRequest($unrelated, $product)
+            ->assertUnprocessable()
+            ->assertOnlyJsonValidationErrors('product_id');
+
+        $this->assertFalse($product->product_reservations()->withTrashed()->exists());
+        $this->assertFalse($product->voucher_transactions()->exists());
+        $this->assertFalse($unrelated->product_vouchers()->exists());
+        $this->assertFalse($unrelated->transactions()->exists());
+        $this->assertSame('10.00', $unrelated->fresh()->amount_available);
+        $this->assertSame('10.00', $voucher->fresh()->amount_available);
+        $this->assertSame(0, $product->countReserved());
+        $this->assertSame(0, $product->countSold());
+    }
+
+    /**
      * @return void
      */
     public function testWebshopCannotReserveAnExternalOfferAfterTheFundDisablesExternalPayments(): void
@@ -323,6 +405,7 @@ class FundProviderProductsTest extends TestCase
     public function testDiscountProductHistoryDoesNotShowNegativeRequesterPrice(): void
     {
         $fundProvider = $this->setupFundProvider();
+        $fundProvider->fund->fund_config->forceFill(['show_payment_source' => false])->save();
         $sponsor = $fundProvider->fund->organization->identity;
         $provider = $fundProvider->organization;
         $regular = $this->makeTestProduct($provider, 25);
@@ -340,6 +423,8 @@ class FundProviderProductsTest extends TestCase
         $this
             ->apiGetSponsorFundProviderProductRequest($fundProvider, $discount, $sponsor)
             ->assertOk()
+            ->assertJsonPath('data.default_payment_source', 'external')
+            ->assertJsonPath('data.deals_history.0.payment_source', 'external')
             ->assertJsonStructure(['data' => ['deals_history' => [['amount_identity', 'amount_identity_locale']]]])
             ->assertJsonPath('data.deals_history.0.amount_identity', null)
             ->assertJsonPath('data.deals_history.0.amount_identity_locale', null);
@@ -347,8 +432,172 @@ class FundProviderProductsTest extends TestCase
         $this
             ->apiGetSponsorFundProviderProductRequest($fundProvider, $regular, $sponsor)
             ->assertOk()
+            ->assertJsonPath('data.default_payment_source', 'voucher')
+            ->assertJsonPath('data.deals_history.0.payment_source', 'voucher')
             ->assertJsonPath('data.deals_history.0.amount_identity', '20.00')
             ->assertJsonPath('data.deals_history.0.amount_identity_locale', currency_format_locale(20));
+    }
+
+    /**
+     * @throws Exception
+     * @return void
+     */
+    public function testDiscountVoucherSourceSurvivesEditsAndReapproval(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $fund = $fundProvider->fund;
+        $fund->fund_config->forceFill(['show_payment_source' => true])->save();
+        $this->freezeTime();
+
+        $product = $this->makeTestProduct($fundProvider->organization, 0, attributes: [
+            'price_type' => Product::PRICE_TYPE_DISCOUNT_FIXED,
+            'price_discount' => 5,
+        ]);
+
+        $offer = $this->productData($product->id, 'budget', total: 2);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted', products: false, enable: [$offer]);
+
+        $original = $product->getFundProviderProduct($fund);
+
+        $this->assertSame('external', $original->payment_source->value);
+
+        $this->updateFundProvider($fundProvider, enable: [[...$offer, 'payment_source' => 'voucher']]);
+
+        $override = $product->getFundProviderProduct($fund);
+
+        $this->assertSame('voucher', $override->payment_source->value);
+        $this->assertSoftDeleted($original);
+
+        $fund->fund_config->forceFill(['show_payment_source' => false])->save();
+
+        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'budget', total: 3)]);
+
+        $latest = $product->getFundProviderProduct($fund);
+
+        $this->assertSame('voucher', $latest->payment_source->value);
+        $this->assertSame(3, $latest->limit_total);
+        $this->assertSoftDeleted($override);
+
+        $this->updateFundProvider($fundProvider, disable: [$product->id]);
+
+        $this->assertSoftDeleted($latest);
+        $this->assertNull($product->getFundProviderProduct($fund));
+
+        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'budget')]);
+
+        $restored = $product->fund_provider_products()->sole();
+
+        $this->assertSame($latest->id, $restored->id);
+        $this->assertSame('voucher', $restored->payment_source->value);
+        $this->assertSame(3, $restored->limit_total);
+        $this->assertSame(3, $product->fund_provider_products()->withTrashed()->count());
+        $this->assertSame('external', $original->refresh()->payment_source->value);
+        $this->assertSame('voucher', $override->refresh()->payment_source->value);
+        $this->assertSame(2, $override->limit_total);
+    }
+
+    /**
+     * @return void
+     */
+    public function testQuickApprovalClearsOnlyExpiredDeadlines(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $fund = $fundProvider->fund;
+        $product = $this->makeTestProduct($fundProvider->organization);
+        $deadline = Carbon::today()->addDays(3);
+        $replacement = Carbon::today()->addWeek();
+        $offer = $this->productData($product->id, 'budget', expireAt: $deadline);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted', products: false, enable: [$offer]);
+        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'budget', total: 3)]);
+
+        $approval = $product->getFundProviderProduct($fund);
+
+        $this->assertSame(3, $approval->limit_total);
+        $this->assertSame($deadline->toDateString(), $approval->expire_at->toDateString());
+
+        $extended = $this->productData($product->id, 'budget', expireAt: $replacement);
+
+        $this->updateFundProvider($fundProvider, enable: [$extended]);
+
+        $expiring = $product->getFundProviderProduct($fund);
+
+        $this->assertSame($replacement->toDateString(), $expiring->expire_at->toDateString());
+
+        $this->travelTo($replacement->copy()->addDay());
+        $this->artisan('forus.action.expiration:check');
+
+        $this->assertSoftDeleted($expiring);
+        $this->assertNull($product->getFundProviderProduct($fund));
+
+        $this->updateFundProvider($fundProvider, enable: [$this->productData($product->id, 'budget')]);
+
+        $renewed = $product->getFundProviderProduct($fund);
+
+        $this->assertNotNull($renewed);
+        $this->assertNotSame($expiring->id, $renewed->id);
+        $this->assertNull($renewed->expire_at);
+        $this->assertSame($replacement->toDateString(), $expiring->refresh()->expire_at->toDateString());
+        $this->assertFalse($fundProvider->refresh()->allow_products);
+    }
+
+    /**
+     * @throws Exception
+     * @return void
+     */
+    public function testGlobalDiscountAutoAcceptsAtTheMinimumVoucherBalance(): void
+    {
+        $fundProvider = $this->setupFundProvider();
+        $fund = $fundProvider->fund;
+        $fund->forceFill(['external_payment_min_voucher_balance' => 5])->save();
+        $fund->fund_config->forceFill(['allow_reservations' => true, 'show_payment_source' => false])->save();
+        $fundProvider->organization->forceFill(['reservations_enabled' => true])->save();
+
+        $product = $this->makeTestProduct($fundProvider->organization, 0, attributes: [
+            'price_type' => Product::PRICE_TYPE_DISCOUNT_FIXED,
+            'price_discount' => 5,
+            'reservation_policy' => Product::RESERVATION_POLICY_ACCEPT,
+        ]);
+
+        $this->updateFundProvider($fundProvider, state: 'accepted', products: true);
+
+        $belowMinimum = $this->setupVoucher($fundProvider, 4.99);
+        $voucher = $this->setupVoucher($fundProvider, 5);
+
+        $this
+            ->makeReservationStoreRequest($belowMinimum, $product)
+            ->assertUnprocessable()
+            ->assertOnlyJsonValidationErrors([
+                'product_id' => __('validation.product_reservation.external_payment_min_balance'),
+            ]);
+
+        $this->assertFalse($belowMinimum->product_reservations()->exists());
+        $this->assertFalse($belowMinimum->product_vouchers()->exists());
+        $this->assertFalse($belowMinimum->transactions()->exists());
+        $this->assertSame('4.99', $belowMinimum->refresh()->amount_available);
+
+        $reservation = $this->makeProductReservation($voucher, $product, assertSuccess: true);
+
+        $this->assertTrue($reservation->isAccepted());
+        $this->assertSame('external', $reservation->payment_source->value);
+        $this->assertNull($reservation->fund_provider_product_id);
+        $this->assertSame(Product::PRICE_TYPE_DISCOUNT_FIXED, $reservation->price_type);
+        $this->assertSame('5.00', $reservation->price_discount);
+        $this->assertNull($reservation->extra_payment);
+        $this->assertFalse($voucher->transactions()->exists());
+        $this->assertSame('5.00', $voucher->refresh()->amount_available);
+
+        $transaction = $reservation->product_voucher->transactions()->sole();
+
+        $this->assertSame($reservation->voucher_transaction_id, $transaction->id);
+        $this->assertSame('external', $transaction->payment_source->value);
+        $this->assertSame('0.00', $transaction->amount);
+        $this->assertSame('0.00', $transaction->amount_voucher);
+        $this->assertNull($transaction->amount_external);
+        $this->assertNull($transaction->amount_external_payment_method);
+        $this->assertNull($transaction->price_before_discount);
+        $this->assertNull($transaction->price_after_discount);
     }
 
     /**
@@ -362,15 +611,13 @@ class FundProviderProductsTest extends TestCase
         $voucherWith20 = $this->setupVoucher($fundProvider, 20);
         $voucherWith70 = $this->setupVoucher($fundProvider, 70);
 
-        $this->updateFundProvider($fundProvider, state: 'accepted', enable: [
+        $this->updateFundProvider($fundProvider, state: 'accepted', products: false, enable: [
             $this->productData($product->id, 'subsidy', amount: 80),
         ]);
 
-        $earlierApproval = $fundProvider->fund_provider_products()->firstOrFail();
-        $earlierApproval
-            ->replicate()
-            ->forceFill(['amount' => 30, 'created_at' => $earlierApproval->created_at])
-            ->save();
+        $earlierApproval = $product->getFundProviderProduct($fundProvider->fund);
+        $latestApproval = $earlierApproval->replicate();
+        $latestApproval->forceFill(['amount' => 30, 'created_at' => $earlierApproval->created_at])->save();
 
         $this->assertMeAppProviderVoucherProductsAccess($voucherWith20, $provider, $product, accessible: false);
 
@@ -379,6 +626,19 @@ class FundProviderProductsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.id', $product->id)
             ->assertJsonPath('data.0.price_user', '70.00');
+
+        $implementation = $fundProvider->fund->fund_config->implementation;
+
+        $this->assertWebshopProductsListVisibility($implementation, $product, true);
+
+        $latestApproval->update(['expire_at' => now()->subDay()]);
+
+        $this->assertTrue($latestApproval->refresh()->isExpired());
+        $this->assertFalse($earlierApproval->refresh()->isExpired());
+        $this->assertSame(2, $fundProvider->fund_provider_products()->where('product_id', $product->id)->count());
+        $this->assertNull($product->getFundProviderProduct($fundProvider->fund));
+        $this->assertWebshopProductsListVisibility($implementation, $product, false);
+        $this->assertMeAppProviderVoucherProductsAccess($voucherWith70, $provider, $product, accessible: false);
     }
 
     /**

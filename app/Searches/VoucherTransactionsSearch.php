@@ -110,7 +110,7 @@ class VoucherTransactionsSearch extends BaseSearch
             $builder->where('amount', '>=', $amount_min);
         }
 
-        if ($amount_max = $this->getFilter('amount_max')) {
+        if (($amount_max = $this->getFilter('amount_max')) !== null) {
             $builder->where('amount', '<=', $amount_max);
         }
 

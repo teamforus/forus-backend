@@ -3,6 +3,9 @@
 namespace App\Http\Resources;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\ProductPriceType;
+use App\Models\Fund;
 use App\Models\Product;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
@@ -117,30 +120,47 @@ class VoucherResource extends BaseJsonResource
         $expire_at = $voucher->calcExpireDateForProduct($product);
         $reservable_expire_at = $expire_at?->format('Y-m-d');
         $allow_reservations = $voucher->fund->fund_config->allow_reservations;
-        $reservable_enabled = $allow_reservations && $product->reservationsEnabled();
 
-        $has_amount = $voucher->amount_available >= $product->fundPrice($voucher->fund);
-        $extra_payment_possible = $product->reservationExtraPaymentsEnabled($voucher->fund, $voucher->amount_available);
+        $reservable_enabled = $allow_reservations &&
+            !$product->isPayoutInformation() &&
+            $product->reservationsEnabled();
 
-        if ($product->usesExternalPayment($voucher->fund)) {
+        $approval = $product->getFundProviderProduct($voucher->fund);
+
+        $priceUser = ProductPriceType::forProduct($product)->requiresCheckoutPrice()
+            ? null
+            : $product->requesterPriceForApproval($approval);
+
+        $amountExtra = '0.00';
+
+        if ($product->paymentSourceFor($approval) === ProductPaymentSource::External) {
             $has_amount = BaseFormRequest::createFrom(request())->isWebshop() &&
-                $voucher->fund->allowsExternalPayments() &&
-                $product->supportsExternalReservation() &&
+                $voucher->fund->allowsExternalPayments($product) &&
                 $voucher->hasMinimumBalanceForExternalPayment();
-            $extra_payment_possible = false;
+        } elseif ($priceUser === null) {
+            $has_amount = true;
+        } else {
+            $balance = $voucher->amount_available;
+            $has_amount = $balance >= $priceUser;
+
+            if (!$has_amount && $product->reservationExtraPaymentsEnabled($voucher->fund, $balance)) {
+                $amountExtra = bcsub($priceUser, $balance, 2);
+            }
         }
 
-        $reservable_count = isset($product['limit_available']) && is_numeric($product['limit_available'])
-            ? (int) $product['limit_available']
-            : null;
+        $limitAvailable = $product['limit_available'];
+        $limitTotalAvailable = $product['limit_total_available'];
 
-        $reservable = (
-            $reservable_count === null ||
-            (FundQuery::whereProductsAreApprovedAndActiveFilter($voucher->fund, $product)->exists() && $reservable_count > 0)
-        );
+        $reservable = $reservable_enabled && ($has_amount || $amountExtra > 0) &&
+            !$product->sold_out && !$product->expired &&
+            ($limitAvailable === null || $limitAvailable > 0) &&
+            ($limitTotalAvailable === null || $limitTotalAvailable > 0) &&
+            FundQuery::whereProductsAreApprovedAndActiveFilter(Fund::whereKey($voucher->fund_id), $product)->exists();
 
         return [
-            'reservable' => $reservable_enabled && $reservable && ($has_amount || $extra_payment_possible),
+            'reservable' => $reservable,
+            'price_user' => $reservable ? $priceUser : null,
+            'amount_extra' => $reservable ? $amountExtra : '0.00',
             'reservable_expire_at' => $reservable_expire_at,
             'reservable_expire_at_locale' => format_date_locale($reservable_expire_at ?? null),
         ];

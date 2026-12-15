@@ -17,20 +17,26 @@ class VoucherProductQuoteResource extends MobileBaseJsonResource
      */
     public function toArray(Request $request): array
     {
+        return [
+            ...$this->priceFields(),
+            'quote' => $this->resource->confirmation(),
+        ];
+    }
+
+    /**
+     * @return array
+     */
+    public function priceFields(): array
+    {
         $quote = $this->resource;
+        $amountExternal = $quote->externalPayment?->amountExternal;
 
         return [
-            'user_price' => $quote->requesterPrice,
+            ...$quote->confirmation(),
             'user_price_locale' => currency_format_locale($quote->requesterPrice),
-            'payment_source' => $quote->paymentSource(),
-            'amount_voucher' => $quote->voucherDebit,
             'amount_voucher_locale' => currency_format_locale($quote->voucherDebit),
-            'amount_extra' => $quote->extraCash,
             'amount_extra_locale' => currency_format_locale($quote->extraCash),
-            'amount_external' => $quote->amountExternal,
-            'amount_external_locale' => $quote->amountExternal === null
-                ? null
-                : currency_format_locale($quote->amountExternal),
+            'amount_external_locale' => $amountExternal === null ? null : currency_format_locale($amountExternal),
         ];
     }
 }

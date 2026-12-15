@@ -37,6 +37,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
@@ -93,21 +95,7 @@ class ProductReservationsController extends Controller
     ): ProviderProductReservationResource {
         $this->authorize('createProvider', [ProductReservation::class, $organization]);
 
-        $product = Product::find($request->input('product_id'));
-        $voucher = Voucher::findByAddressOrPhysicalCard($request->input('number'));
-        $employee = $organization->findEmployee($request->auth_address());
-
-        $reservation = $voucher->reserveProduct(
-            $product,
-            $employee,
-            extraData: $request->only([
-                'note',
-            ]),
-            allowExternalPayment: $request->isDashboard(),
-            forImmediateAcceptance: true,
-        );
-
-        $reservation->acceptProvider($employee);
+        $reservation = $this->bookAndAccept($request, $organization, $request->validated());
 
         return ProviderProductReservationResource::create($reservation);
     }
@@ -131,34 +119,16 @@ class ProductReservationsController extends Controller
         $reservations = $request->input('reservations');
         $employee = $organization->findEmployee($request->auth_address());
 
-        $index = 0;
         $createdItems = [];
         $errorsItems = [];
 
         $event = $employee?->logCsvUpload($employee::EVENT_UPLOADED_RESERVATIONS, $file, $reservations);
 
-        while (count($reservations) > $index) {
-            $slice = array_slice($reservations, $index++, 1, true);
-            $item = array_slice($slice, 0, 1)[0];
-            $validator = $request->validateRows($slice);
-
-            if ($validator->passes()) {
-                $product = Product::find(Arr::get($item, 'product_id'));
-                $voucher = Voucher::findByAddressOrPhysicalCard(Arr::get($item, 'number'));
-
-                $reservation = $voucher->reserveProduct(
-                    $product,
-                    $employee,
-                    extraData: Arr::only($item, [
-                        'note',
-                    ]),
-                    allowExternalPayment: $request->isDashboard(),
-                    forImmediateAcceptance: true,
-                );
-
-                $createdItems[] = $reservation->acceptProvider($employee)->id;
-            } else {
-                $errorsItems[] = $validator->messages()->toArray();
+        foreach ($reservations as $index => $item) {
+            try {
+                $createdItems[] = $this->bookAndAccept($request, $organization, $item, $index)->id;
+            } catch (ValidationException $exception) {
+                $errorsItems["reservations.$index"] = $exception->validator->errors()->all();
             }
         }
 
@@ -172,9 +142,7 @@ class ProductReservationsController extends Controller
 
         return [
             'reserved' => $reserved,
-            'errors' => array_reduce($errorsItems, function ($array, $item) {
-                return array_merge($array, $item);
-            }, []),
+            'errors' => $errorsItems,
         ];
     }
 
@@ -391,7 +359,7 @@ class ProductReservationsController extends Controller
             $this->authorize('fetchExtraPayment', [$productReservation, $organization]);
             $productReservation->fetchExtraPayment($request->employee($organization));
 
-            $this->authorize('refundExtraPayment', [$productReservation, $organization]);
+            $this->authorize('refundExtraPayment', [$productReservation->refresh(), $organization]);
 
             $productReservation->refundExtraPayment(
                 $request->employee($organization),
@@ -564,5 +532,60 @@ class ProductReservationsController extends Controller
         $this->authorize('exportProviderMessage', [$productReservation, $message, $organization]);
 
         return $message->toPdf()->download('email.pdf');
+    }
+
+    /**
+     * @param StoreProductReservationRequest|StoreProductReservationBatchRequest $request
+     * @param Organization $organization
+     * @param array $item
+     * @param int|null $index
+     * @throws Throwable
+     * @return ProductReservation
+     */
+    private function bookAndAccept(
+        StoreProductReservationRequest|StoreProductReservationBatchRequest $request,
+        Organization $organization,
+        array $item,
+        ?int $index = null,
+    ): ProductReservation {
+        $voucherId = Voucher::findByPhysicalCard($item['number'])?->id;
+
+        if (!$voucherId) {
+            throw ValidationException::withMessages(['number' => __('validation.exists', ['attribute' => 'number'])]);
+        }
+
+        return Voucher::withReservationBookingLock(
+            $voucherId,
+            $item['product_id'],
+            function (Voucher $voucher, Product $product) use ($request, $organization, $item, $index) {
+                if ($request instanceof StoreProductReservationBatchRequest) {
+                    $this->authorize('createProviderBatch', [ProductReservation::class, $organization]);
+                    $request->validateRows([$index => $item])->validate();
+                } else {
+                    $this->authorize('createProvider', [ProductReservation::class, $organization]);
+                    Validator::make($item, $request->rules())->validate();
+                }
+
+                if (Voucher::findByPhysicalCard($item['number'])?->id !== $voucher->id) {
+                    throw ValidationException::withMessages([
+                        'number' => __('validation.exists', ['attribute' => 'number']),
+                    ]);
+                }
+
+                $employee = $organization->findEmployee($request->auth_address());
+
+                $reservation = $voucher->reserveProduct(
+                    $product,
+                    $employee,
+                    extraData: Arr::only($item, [
+                        'note',
+                    ]),
+                    allowExternalPayment: $request->isDashboard(),
+                    forImmediateAcceptance: true,
+                );
+
+                return $reservation->acceptProvider($employee);
+            },
+        );
     }
 }

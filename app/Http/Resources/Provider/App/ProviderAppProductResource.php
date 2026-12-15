@@ -7,7 +7,9 @@ use App\Http\Resources\MediaResource;
 use App\Http\Resources\OrganizationBasicResource;
 use App\Http\Resources\ProductCategoryResource;
 use App\Http\Resources\ProductResource;
+use App\Models\Data\ProductExternalPayment;
 use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\ProductPriceType;
 use App\Models\FundProviderProduct;
 use App\Models\Product;
 use App\Models\Voucher;
@@ -41,18 +43,35 @@ class ProviderAppProductResource extends ProductResource
      */
     public function toArray(Request $request): array
     {
-        $data = $this->baseFields($this->resource);
-        $fundProviderProduct = $this->resource->getFundProviderProduct($this->voucher->fund);
+        $product = $this->resource;
+        $reservation = $this->voucher->product_reservation;
+
+        $fundProviderProduct = $reservation
+            ? $reservation->fund_provider_product_with_trashed
+            : $product->getFundProviderProduct($this->voucher->fund);
+
+        if ($reservation) {
+            $product = clone $product;
+
+            $product->forceFill($reservation->only([
+                'price', 'price_type', 'price_discount',
+            ]));
+        }
 
         if ($fundProviderProduct) {
             return [
-                ...$this->toArrayFundProviderProduct($fundProviderProduct),
+                ...$this->toArrayFundProviderProduct($fundProviderProduct, $product),
                 ...$this->reservationPaymentData($fundProviderProduct),
             ];
         }
 
+        $data = $this->baseFields($product);
+
         return [
             ...$data,
+            ...$product->hasDiscountPriceType() ? $product->only([
+                'price_type', 'price_discount',
+            ]) : [],
             ...$this->resource->only([
                 'description', 'product_category_id', ...self::SCANNING_AND_RESERVATION_FIELDS,
             ]),
@@ -61,9 +80,11 @@ class ProviderAppProductResource extends ProductResource
             'organization' => new OrganizationBasicResource($this->resource->organization),
             'description_html' => $this->resource->description_html,
             'price_user' => currency_format(0),
-            'price_user_locale' => 'Gratis',
+            'price_user_locale' => $product->hasDiscountPriceType() ? $product->price_locale : 'Gratis',
             'sponsor_subsidy' => Arr::get($data, 'price'),
-            'sponsor_subsidy_locale' => Arr::get($data, 'price_locale'),
+            'sponsor_subsidy_locale' => $product->hasDiscountPriceType()
+                ? currency_format_locale(0)
+                : Arr::get($data, 'price_locale'),
             ...$this->reservationPaymentData(null),
         ];
     }
@@ -72,12 +93,12 @@ class ProviderAppProductResource extends ProductResource
      * Transform the resource into an array.
      *
      * @param FundProviderProduct $fundProviderProduct
+     * @param Product $product
      * @return array
      */
-    public function toArrayFundProviderProduct(FundProviderProduct $fundProviderProduct): array
+    public function toArrayFundProviderProduct(FundProviderProduct $fundProviderProduct, Product $product): array
     {
-        $product = $fundProviderProduct->product;
-        $fund = $fundProviderProduct->fund_provider->fund;
+        $fund = $this->voucher->fund;
         $payment_required = $product->price_type === $product::PRICE_TYPE_REGULAR;
 
         $price = $product->price;
@@ -117,12 +138,22 @@ class ProviderAppProductResource extends ProductResource
             return [];
         }
 
-        $payment = $deal?->payment_source === ProductPaymentSource::External
-            ? $deal->externalPaymentAmounts($this->resource->price)
+        $paymentSource = $this->resource->paymentSourceFor($deal);
+        $requiresPrice = ProductPriceType::forProduct($this->resource)->requiresCheckoutPrice();
+
+        $payment = $paymentSource === ProductPaymentSource::External && !$requiresPrice
+            ? ProductExternalPayment::forPrice($this->resource->price, $deal)
             : null;
 
         return [
-            'payment_source' => $deal?->payment_source ?? ProductPaymentSource::Voucher,
+            'payment_source' => $paymentSource,
+            'checkout_price_required' => $requiresPrice,
+            'acceptable' => $this->resource->reservationPaymentError(
+                $this->voucher->fund,
+                $deal,
+                allowExternalPayment: true,
+                forImmediateAcceptance: true,
+            ) === null,
             ...$payment ? [
                 'price_user' => $payment->amountExternal,
                 'price_user_locale' => currency_format_locale($payment->amountExternal),

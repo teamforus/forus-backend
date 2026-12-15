@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Platform\Provider\Vouchers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Provider\Vouchers\Products\IndexProductsRequest;
 use App\Http\Resources\Provider\App\ProviderAppProductResource;
+use App\Models\Enums\ProductCheckoutChannel;
 use App\Models\Permission;
 use App\Models\Product;
 use App\Models\Voucher;
@@ -12,6 +13,7 @@ use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Throwable;
 
 class ProductsController extends Controller
 {
@@ -20,7 +22,7 @@ class ProductsController extends Controller
      *
      * @param IndexProductsRequest $request
      * @param Voucher $voucher
-     * @throws AuthorizationException
+     * @throws AuthorizationException|Throwable
      * @return AnonymousResourceCollection
      */
     public function index(
@@ -50,7 +52,9 @@ class ProductsController extends Controller
             $voucher,
             $organizationQuery->select('id'),
             $checkForReservableFlag,
-            externalPriceTypes: $allowExternalReservations ? Product::EXTERNAL_RESERVATION_PRICE_TYPES : [],
+            channel: $allowExternalReservations
+                ? ProductCheckoutChannel::DashboardReservation
+                : ProductCheckoutChannel::LegacyProvider,
         );
 
         // Product approved to be bought by target voucher

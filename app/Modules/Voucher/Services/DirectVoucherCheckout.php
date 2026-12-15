@@ -138,17 +138,17 @@ final readonly class DirectVoucherCheckout
             throw CheckoutUnavailableException::product();
         }
 
-        $price = ProviderProductQuote::priceForCheckout($product, $checkoutPrice);
+        $salePrice = ProviderProductQuote::salePriceForProduct($product, $checkoutPrice);
         $voucherQuery = Voucher::whereKey($this->voucher->id);
-        $eligibleVoucher = $this->providerCheckout->vouchersForProduct($voucherQuery, $product, $price)->first();
+        $quote = $this->providerCheckout->quoteForEligibleVoucher($voucherQuery, $product, $salePrice);
 
-        if (!$eligibleVoucher) {
+        if (!$quote) {
             $this->ensureHasAvailableActions();
 
             throw CheckoutUnavailableException::product();
         }
 
-        return ProviderCheckoutService::quoteForProductPurchase($eligibleVoucher, $product, $price);
+        return $quote;
     }
 
     /**
@@ -197,17 +197,22 @@ final readonly class DirectVoucherCheckout
      */
     private function submitPaymentWithLock(array $data): VoucherTransaction
     {
-        return $this->voucher->withProviderPaymentLock(function (Voucher $scannedVoucher) use ($data) {
-            $reservationId = $data['reservation_id'] ?? null;
+        $reservationId = $data['reservation_id'] ?? null;
+
+        return $this->voucher->withProviderPaymentLock(function (
+            Voucher $scannedVoucher,
+            ?Voucher $fundingVoucher,
+        ) use ($data, $reservationId) {
             $paymentVoucherQuery = $this->paymentVoucherQuery($scannedVoucher, $reservationId);
             $paymentVoucher = $scannedVoucher;
 
             if ($reservationId !== null && $scannedVoucher->isBudgetType()) {
+                $fundingVoucher = $scannedVoucher;
                 $paymentVoucher = (clone $paymentVoucherQuery)->lockForUpdate()->first()
                     ?? throw CheckoutUnavailableException::reservation();
             }
 
-            $product = $this->providerCheckout->lockPaymentProduct($paymentVoucher, $data);
+            $paymentTarget = $this->providerCheckout->lockPaymentTarget($paymentVoucher, $data, $fundingVoucher);
             $checkout = $this->providerCheckout->reauthorizeProvider();
 
             if ($paymentVoucher->isNot($scannedVoucher)) {
@@ -218,10 +223,10 @@ final readonly class DirectVoucherCheckout
                 $paymentVoucher,
                 $checkout->eligibleVouchers($paymentVoucherQuery),
                 $data,
-                $product,
+                $paymentTarget,
                 voucherPassId: null,
             );
-        });
+        }, $reservationId);
     }
 
     /**
