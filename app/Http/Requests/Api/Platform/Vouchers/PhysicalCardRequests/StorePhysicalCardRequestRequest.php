@@ -4,13 +4,12 @@ namespace App\Http\Requests\Api\Platform\Vouchers\PhysicalCardRequests;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Voucher;
-use App\Models\VoucherToken;
 use Illuminate\Validation\Rule;
 
 /**
  * @property ?Voucher $voucher
  * @property ?Voucher $voucher_number_or_address
- * @property ?VoucherToken $voucher_token_address
+ * @property ?Voucher $voucher_token_address
  */
 class StorePhysicalCardRequestRequest extends BaseFormRequest
 {
@@ -31,7 +30,7 @@ class StorePhysicalCardRequestRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $voucher = $this->voucher ?: $this->voucher_number_or_address ?: $this->voucher_token_address?->voucher;
+        $voucher = $this->voucher ?: $this->voucher_number_or_address ?: $this->voucher_token_address;
 
         return [
             'address' => 'required|street_name',

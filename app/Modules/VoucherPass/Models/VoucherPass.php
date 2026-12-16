@@ -19,6 +19,7 @@ use Random\RandomException;
 
 /**
  * @property int $id
+ * @property int|null $voucher_pass_type_id
  * @property int $organization_id
  * @property string|null $external_id
  * @property int $owner_identity_id
@@ -26,6 +27,8 @@ use Random\RandomException;
  * @property string $code
  * @property string $print_label
  * @property string $state
+ * @property bool $deactivated_by_owner
+ * @property-read string $state_locale
  * @property bool $print_requested
  * @property int|null $employee_id
  * @property Carbon|null $created_at
@@ -34,7 +37,7 @@ use Random\RandomException;
  * @property-read Identity $owner_identity
  * @property-read Identity $target_identity
  * @property-read Employee|null $employee
- * @property-read Collection<int, VoucherPassType> $types
+ * @property-read VoucherPassType|null $type
  * @property-read Collection<int, Fund> $explicit_funds
  */
 class VoucherPass extends Model implements DCPOrderable
@@ -44,12 +47,20 @@ class VoucherPass extends Model implements DCPOrderable
     public const string STATE_ACTIVE = 'active';
     public const string STATE_DEACTIVATED = 'deactivated';
 
-    protected $fillable = [
-        'organization_id', 'external_id', 'owner_identity_id', 'target_identity_id', 'code',
-        'print_label', 'state', 'print_requested', 'employee_id',
+    public const array STATES = [
+        self::STATE_ACTIVE,
+        self::STATE_DEACTIVATED,
     ];
 
-    protected $casts = ['print_requested' => 'boolean'];
+    protected $fillable = [
+        'organization_id', 'external_id', 'owner_identity_id', 'target_identity_id', 'code',
+        'print_label', 'state', 'print_requested', 'employee_id', 'voucher_pass_type_id',
+    ];
+
+    protected $casts = [
+        'deactivated_by_owner' => 'boolean',
+        'print_requested' => 'boolean',
+    ];
 
     protected $perPage = 10;
 
@@ -97,16 +108,11 @@ class VoucherPass extends Model implements DCPOrderable
     }
 
     /**
-     * @return BelongsToMany
+     * @return BelongsTo
      */
-    public function types(): BelongsToMany
+    public function type(): BelongsTo
     {
-        return $this->belongsToMany(
-            VoucherPassType::class,
-            'voucher_pass_type_links',
-            'voucher_pass_id',
-            'voucher_pass_type_id',
-        );
+        return $this->belongsTo(VoucherPassType::class, 'voucher_pass_type_id');
     }
 
     /**
@@ -115,6 +121,26 @@ class VoucherPass extends Model implements DCPOrderable
     public function explicit_funds(): BelongsToMany
     {
         return $this->belongsToMany(Fund::class, 'voucher_pass_funds', 'voucher_pass_id', 'fund_id');
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function effectiveFundIds(): array
+    {
+        $funds = $this->explicit_funds;
+
+        if ($funds->isEmpty() && $this->type?->organization_id === $this->organization_id) {
+            $funds = $this->type->funds;
+        }
+
+        return $funds
+            ->where('organization_id', $this->organization_id)
+            ->pluck('id')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
     }
 
     /**
@@ -147,6 +173,22 @@ class VoucherPass extends Model implements DCPOrderable
     public function dcpPrintCode(): string
     {
         return $this->code;
+    }
+
+    /**
+     * @return string
+     */
+    public function effectiveState(): string
+    {
+        return $this->deactivated_by_owner ? self::STATE_DEACTIVATED : $this->state;
+    }
+
+    /**
+     * @return string
+     */
+    public function getStateLocaleAttribute(): string
+    {
+        return trans('states.voucher_passes.' . $this->state);
     }
 
     /**

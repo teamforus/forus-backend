@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Http\Responses\AuthorizationJsonResponse;
+use App\Models\Enums\ProductCheckoutChannel;
 use App\Models\Fund;
 use App\Models\FundPhysicalCardType;
 use App\Models\FundProvider;
@@ -401,6 +402,20 @@ class VoucherPolicy
     /**
      * @param Identity $identity
      * @param Voucher $voucher
+     * @return Response|bool
+     */
+    public function availableForProviderReservation(Identity $identity, Voucher $voucher): Response|bool
+    {
+        if (!$voucher->isBudgetType()) {
+            return Response::deny('Dit tegoed heeft geen budget.');
+        }
+
+        return $this->checkBaseVoucherProviderAvailability($voucher);
+    }
+
+    /**
+     * @param Identity $identity
+     * @param Voucher $voucher
      * @param int $product_id
      * @return Response|bool
      * @noinspection PhpUnused
@@ -451,7 +466,7 @@ class VoucherPolicy
             return $voucherAvailable;
         }
 
-        if (VoucherQuery::whereProductVouchersCanBeScannedForFundBy(
+        if (VoucherQuery::whereProductVouchersScannableByLegacyProvider(
             builder: $voucher->product_vouchers()->getQuery(),
             identity_address: $identity->address,
             fund_id: $voucher->fund_id,
@@ -466,13 +481,19 @@ class VoucherPolicy
     /**
      * @param Identity $identity
      * @param Voucher $voucher
+     * @param bool $dashboardReservation
      * @return bool|Response
      * @noinspection PhpUnused
      */
     public function viewRegularVoucherAvailableProductsAsProvider(
         Identity $identity,
-        Voucher $voucher
+        Voucher $voucher,
+        bool $dashboardReservation = false,
     ): Response|bool {
+        if ($dashboardReservation && !$voucher->isBudgetType()) {
+            return $this->deny('no_available_products');
+        }
+
         // Check basic voucher availability by state and relations
         if (($voucherAvailable = $this->checkBaseVoucherProviderAvailability($voucher)) !== true) {
             return $voucherAvailable;
@@ -483,7 +504,15 @@ class VoucherPolicy
             OrganizationQuery::whereHasPermissions($builder, $identity->address, Permission::SCAN_VOUCHERS);
         });
 
-        if (ProductQuery::whereAvailableForVoucher($products, $voucher, null, false)->doesntExist()) {
+        if (ProductQuery::whereAvailableForVoucher(
+            $products,
+            $voucher,
+            null,
+            false,
+            channel: $dashboardReservation
+                ? ProductCheckoutChannel::DashboardReservation
+                : ProductCheckoutChannel::LegacyProvider,
+        )->doesntExist()) {
             return $this->deny('no_available_products');
         }
 
@@ -516,6 +545,14 @@ class VoucherPolicy
         Voucher $voucher,
         int $product_id = null
     ): Response|bool {
+        $product = $voucher->isBudgetType() && $product_id ? Product::find($product_id) : null;
+
+        if (!$voucher->supportsLegacyProductPayment($product)) {
+            return $this->deny([
+                'message' => trans('validation.product_reservation.external_payment_not_supported'),
+            ]);
+        }
+
         // Check basic voucher availability by state and relations
         if (($voucherAvailable = $this->checkBaseVoucherProviderAvailability($voucher)) !== true) {
             return $voucherAvailable;
@@ -524,7 +561,13 @@ class VoucherPolicy
         $applied = $voucher->fund->providers()->pluck('organization_id');
         $providers = OrganizationQuery::queryByIdentityPermissions($identity->address, Permission::SCAN_VOUCHERS);
         $providers = $providers->pluck('id');
-        extract($this->getVoucherProvidersLists($voucher, $product_id));
+        $providerLists = $this->getVoucherProvidersLists($voucher, $product_id);
+
+        if ($providerLists instanceof Response) {
+            return $providerLists;
+        }
+
+        extract($providerLists);
 
         // None of identity organizations applied to the fund
         if ($providers->intersect($applied)->count() === 0) {
@@ -555,6 +598,10 @@ class VoucherPolicy
         }
 
         if ($voucher->isProductType()) {
+            if ($approved->isEmpty()) {
+                return $this->deny('no_available_products');
+            }
+
             // Product vouchers should not have transactions
             if ($voucher->transactions()->exists()) {
                 return $this->deny('product_voucher_used');
@@ -688,16 +735,14 @@ class VoucherPolicy
                 return $this->deny('product_no_longer_available');
             }
 
-            if (!$voucher->product->unlimited_stock &&
-                ($voucher->product->countSold() >= $voucher->product->total_amount)) {
+            if (!$voucher->product->hasStockForVoucher($voucher)) {
                 return $this->deny('product_sold_out');
             }
 
-            $approved = FundProviderQuery::whereApprovedForFundsFilter(
-                FundProvider::query(),
+            $approved = ProductQuery::approvedForFundsFilter(
+                Product::whereKey($voucher->product_id),
                 $voucher->fund_id,
-                'allow_products',
-                $voucher->product_id
+                filterExcludedProviders: true,
             )->pluck('organization_id');
 
             $declined = $voucher->fund->providers()

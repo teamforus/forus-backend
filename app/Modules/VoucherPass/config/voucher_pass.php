@@ -16,7 +16,7 @@ return [
             'required' => true,
             'normalize' => 'bsn',
         ],
-        'type_names' => [
+        'type_name' => [
             'column' => 'pas_type',
             'required' => false,
         ],

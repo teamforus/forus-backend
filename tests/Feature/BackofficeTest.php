@@ -81,6 +81,36 @@ class BackofficeTest extends TestCase
     }
 
     /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testReservationReportsFirstUseWhileAnotherPaymentIsBeingPrepared(): void
+    {
+        $fund = $this->makeAndSetupBackofficeTestFund('fund_001', self::generateTestBackofficeCredentials());
+        $identity = $this->makeIdentity();
+        $identity->setBsnRecord($this->randomFakeBsn());
+        $voucher = $fund->makeVoucher($identity, amount: '20.00');
+
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity());
+        $paidProduct = $this->makeTestProduct($provider, 30);
+        $freeProduct = $this->makeTestProduct($provider, 0, attributes: ['price_type' => Product::PRICE_TYPE_FREE]);
+
+        $this->addProductToFund($fund, $paidProduct, false);
+        $this->addProductToFund($fund, $freeProduct, false);
+
+        $waiting = $voucher->reserveProduct($paidProduct, hasExtraPayment: true);
+
+        $this->assertTrue($waiting->requiresExtraPayment());
+        $this->assertNull($waiting->extra_payment);
+        $this->assertFalse($voucher->backoffice_log_first_use()->exists());
+
+        $this->makeProductReservationRequest($voucher, $freeProduct)->assertSuccessful();
+
+        $this->assertSame(2, $voucher->usedCount());
+        $this->assertSame(1, $voucher->backoffice_log_first_use()->count());
+    }
+
+    /**
      * Tests the complete logs happy flow for vouchers created via voucher generator.
      *
      * @throws Throwable

@@ -73,7 +73,6 @@ Route::group([], static function () {
 Route::group(['middleware' => ['api.auth']], static function () {
     Route::group(['prefix' => '/identity'], static function () {
         Route::get('/', 'Api\IdentityController@getPublic');
-        Route::delete('/', 'Api\IdentityController@destroy');
         Route::resource('emails', 'Api\Identity\IdentityEmailsController')
             ->only('index', 'show', 'store', 'destroy')
             ->parameter('emails', 'identity_email');

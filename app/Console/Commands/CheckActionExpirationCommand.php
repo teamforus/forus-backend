@@ -2,8 +2,12 @@
 
 namespace App\Console\Commands;
 
-use App\Models\FundProviderProduct;
+use App\Models\FundProvider;
+use App\Scopes\Builders\FundProviderProductQuery;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class CheckActionExpirationCommand extends Command
 {
@@ -34,14 +38,30 @@ class CheckActionExpirationCommand extends Command
     /**
      * Execute the console command.
      *
+     * @throws Throwable
      * @return void
      */
     public function handle(): void
     {
-        $provider_products = FundProviderProduct::where('expire_at', '<', now())->get();
+        $providerIds = FundProvider::whereHas('fund_provider_products', function (Builder $query) {
+            FundProviderProductQuery::whereExpired($query);
+        })->pluck('id');
 
-        foreach ($provider_products as $provider_product) {
-            $provider_product->fund_provider->declineProducts([$provider_product->product_id]);
+        foreach ($providerIds as $providerId) {
+            DB::transaction(function () use ($providerId) {
+                $provider = FundProvider::query()->lockForUpdate()->find($providerId);
+
+                if (!$provider) {
+                    return;
+                }
+
+                $products = $provider->fund_provider_products();
+                $productIds = FundProviderProductQuery::whereExpired($products)->pluck('product_id');
+
+                if ($productIds->isNotEmpty()) {
+                    $provider->declineProducts($productIds->all());
+                }
+            });
         }
     }
 }
