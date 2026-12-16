@@ -3,11 +3,13 @@
 namespace App\Http\Requests\Api\Platform\Organizations\Products;
 
 use App\Http\Requests\BaseFormRequest;
+use App\Models\Enums\ProductDiscountDisplay;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Models\ReservationField;
 use App\Rules\EanCodeRule;
 use App\Rules\MediaUidRule;
+use App\Rules\ProductOriginalPriceRule;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Validation\Rule;
 
@@ -61,6 +63,19 @@ abstract class BaseProductRequest extends BaseFormRequest
             'description' => ['required', ...$this->markdownRules(5, 2500)],
             'alternative_text' => 'nullable|between:2,500',
             'price' => 'required_if:price_type,regular|numeric|min:.2',
+            'price_discounted' => [
+                'sometimes', 'required', 'boolean',
+                ...$priceType !== Product::PRICE_TYPE_REGULAR ? [Rule::in([false, 0, '0'])] : [],
+            ],
+            'price_original' => [
+                'nullable',
+                'numeric',
+                'decimal:0,2',
+                'min:0',
+                'max:99999999.99',
+                new ProductOriginalPriceRule($updatedProduct),
+            ],
+            'price_discount_display' => ['sometimes', 'required', Rule::enum(ProductDiscountDisplay::class)],
             'media_uids' => 'nullable|array|max:5',
             'media_uids.*' => ['nullable', new MediaUidRule('product_photo', $updatedProduct)],
             'price_type' => ['required', Rule::in($updatedProduct ? [$updatedProduct->price_type] : Product::PRICE_TYPES)],
@@ -85,12 +100,13 @@ abstract class BaseProductRequest extends BaseFormRequest
     }
 
     /**
-     * @return string[]
+     * @return array
      */
     protected function reservationRules(): array
     {
         $options = implode(',', Product::RESERVATION_FIELDS_PRODUCT);
         $policies = implode(',', Product::RESERVATION_POLICIES);
+        $excludeInformational = 'exclude_if:price_type,' . Product::PRICE_TYPE_INFORMATIONAL;
         $fieldsConfigs = implode(',', Product::CUSTOM_RESERVATION_FIELDS);
 
         $noteOptions = implode(',', Product::RESERVATION_NOTE_PRODUCT_OPTIONS);
@@ -103,11 +119,11 @@ abstract class BaseProductRequest extends BaseFormRequest
         return [
             'reservation_enabled' => 'nullable|boolean',
             'reservation_fields_enabled' => 'nullable|boolean',
-            'reservation_policy' => "nullable|in:$policies",
+            'reservation_policy' => [$excludeInformational, 'nullable', "in:$policies"],
             'reservation_phone' => "nullable|in:$options",
             'reservation_address' => "nullable|in:$options",
             'reservation_birth_date' => "nullable|in:$options",
-            'reservation_extra_payments' => ['nullable', ...$extraPaymentRules],
+            'reservation_extra_payments' => [$excludeInformational, 'nullable', ...$extraPaymentRules],
             'reservation_note' => "nullable|in:$noteOptions",
             'reservation_note_text' => "nullable|required_if:reservation_note,$noteCustomOption|string|max:2000",
             'reservation_fields_config' => "nullable|in:$fieldsConfigs",

@@ -7,8 +7,10 @@ use App\Events\Funds\FundUnArchivedEvent;
 use App\Http\Requests\Api\Platform\Funds\Requests\StoreFundRequestRequest;
 use App\Mail\Forus\FundStatisticsMail;
 use App\Models\Data\BankAccount;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Traits\HasFaq;
 use App\Models\Traits\HasTags;
+use App\Modules\VoucherPass\Models\VoucherPassType;
 use App\Rules\FundRequests\BaseFundRequestRule;
 use App\Scopes\Builders\FundProviderQuery;
 use App\Scopes\Builders\FundQuery;
@@ -78,6 +80,7 @@ use Throwable;
  * @property bool $public
  * @property bool $criteria_editable_after_start
  * @property string|null $notification_amount
+ * @property string $external_payment_min_voucher_balance
  * @property \Illuminate\Support\Carbon|null $notified_at
  * @property \Illuminate\Support\Carbon|null $start_date
  * @property \Illuminate\Support\Carbon|null $end_date
@@ -154,6 +157,7 @@ use Throwable;
  * @property-read Collection|\App\Models\PrevalidationRequest[] $prevalidation_requests
  * @property-read int|null $prevalidation_requests_count
  * @property-read Collection|\App\Models\Voucher[] $product_vouchers
+ * @property-read Collection<int, VoucherPassType> $voucher_pass_types
  * @property-read int|null $product_vouchers_count
  * @property-read Collection|\App\Models\Product[] $products
  * @property-read int|null $products_count
@@ -293,7 +297,8 @@ class Fund extends Model
      */
     protected $fillable = [
         'organization_id', 'state', 'name', 'description', 'description_text', 'start_date',
-        'end_date', 'notification_amount', 'fund_id', 'notified_at', 'public', 'external',
+        'end_date', 'notification_amount', 'external_payment_min_voucher_balance',
+        'fund_id', 'notified_at', 'public', 'external',
         'default_validator_employee_id', 'auto_requests_validation', 'how_it_works', 'how_it_works_text',
         'criteria_editable_after_start', 'archived', 'description_short',
         'request_btn_text', 'external_link_text', 'external_link_url', 'faq_title',
@@ -302,6 +307,13 @@ class Fund extends Model
 
     protected $hidden = [
         'fund_config', 'fund_formulas',
+    ];
+
+    /**
+     * @var array
+     */
+    protected $attributes = [
+        'external_payment_min_voucher_balance' => '0.00',
     ];
 
     protected $casts = [
@@ -314,6 +326,7 @@ class Fund extends Model
         'external_page' => 'boolean',
         'auto_requests_validation' => 'boolean',
         'criteria_editable_after_start' => 'boolean',
+        'external_payment_min_voucher_balance' => 'decimal:2',
     ];
 
     /**
@@ -343,6 +356,19 @@ class Fund extends Model
     public function products(): BelongsToMany
     {
         return $this->belongsToMany(Product::class, 'fund_products');
+    }
+
+    /**
+     * @return BelongsToMany
+     */
+    public function voucher_pass_types(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            VoucherPassType::class,
+            'voucher_pass_type_funds',
+            'fund_id',
+            'voucher_pass_type_id',
+        );
     }
 
     /**
@@ -783,6 +809,17 @@ class Fund extends Model
     public function isConfigured(): bool
     {
         return $this->fund_config->is_configured ?? false;
+    }
+
+    /**
+     * @param Product|null $product
+     * @return bool
+     */
+    public function allowsExternalPayments(?Product $product = null): bool
+    {
+        return
+            $product?->defaultPaymentSource() === ProductPaymentSource::External ||
+            ($this->fund_config->show_payment_source ?? false);
     }
 
     /**
@@ -1497,6 +1534,7 @@ class Fund extends Model
      * @param int|null $limitMultiplier
      * @param bool $dispatchCreated
      * @param bool $isMainVoucher
+     * @throws Throwable
      * @return Voucher|null
      */
     public function makeVoucher(
@@ -1533,7 +1571,7 @@ class Fund extends Model
             return null;
         }
 
-        $voucher = Voucher::create([
+        $voucher = Voucher::createWithAddresses([
             'number' => Voucher::makeUniqueNumber(),
             'identity_id' => $identity?->id,
             'amount' => $amount,
@@ -1559,6 +1597,7 @@ class Fund extends Model
      * @param BankAccount $bankAccount
      * @param array $voucherFields
      * @param array $transactionFields
+     * @throws Throwable
      * @return VoucherTransaction|null
      */
     public function makePayout(
@@ -1594,6 +1633,7 @@ class Fund extends Model
      * @param ?Identity $identity
      * @param array $voucherFields
      * @param Carbon|null $expireAt
+     * @throws Throwable
      * @return Voucher[]
      */
     public function makeFundFormulaProductVouchers(
@@ -1640,6 +1680,7 @@ class Fund extends Model
      * @param Carbon|null $expireAt
      * @param float|null $price
      * @param bool $dispatchCreated
+     * @throws Throwable
      * @return Voucher
      */
     public function makeProductVoucher(
@@ -1650,7 +1691,7 @@ class Fund extends Model
         float $price = null,
         bool $dispatchCreated = true,
     ): Voucher {
-        $voucher = Voucher::create([
+        $voucher = Voucher::createWithAddresses([
             'number' => Voucher::makeUniqueNumber(),
             'amount' => $price ?: Product::findOrFail($productId)->price,
             'fund_id' => $this->id,

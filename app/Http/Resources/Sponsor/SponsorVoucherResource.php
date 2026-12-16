@@ -19,7 +19,6 @@ class SponsorVoucherResource extends BaseJsonResource
      * @var array
      */
     public const array LOAD = [
-        'token_without_confirmation',
         'transactions.voucher.fund.logo.presets',
         'transactions.provider.logo.presets',
         'transactions.product.photos.presets',
@@ -53,7 +52,6 @@ class SponsorVoucherResource extends BaseJsonResource
     public function toArray(Request $request): array
     {
         $voucher = $this->resource;
-        $address = $voucher->token_without_confirmation->address ?? null;
         $physical_cards = $voucher->physical_cards->first();
         $bsn_enabled = $voucher->fund->organization->bsn_enabled;
         $amount_available = $voucher->amount_available_cached;
@@ -86,7 +84,7 @@ class SponsorVoucherResource extends BaseJsonResource
             'identity_bsn' => $identity_bsn ?? null,
             'identity_email' => $identity_email ?? null,
             'relation_bsn' => $bsn_enabled ? $voucher->voucher_relation->bsn ?? null : null,
-            'address' => $address ?? null,
+            'address' => $voucher->address,
             'fund' => array_merge($voucher->fund->only('id', 'name', 'organization_id', 'state', 'type'), [
                 'url_webshop' => $voucher->fund->fund_config->implementation->url_webshop ?? null,
                 'show_subsidies' => $voucher->fund->fund_config->show_subsidies ?? false,

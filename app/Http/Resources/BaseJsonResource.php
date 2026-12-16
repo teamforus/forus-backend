@@ -121,15 +121,16 @@ class BaseJsonResource extends JsonResource
         Request|int|null $request = null,
         array $attributes = []
     ): AnonymousResourceCollection {
-        if (!$request || $request instanceof Request) {
-            $request = ($request ?: request())->input('per_page');
-        }
+        $paginationRequest = $request instanceof Request ? $request : request();
 
         static::withMorphCollection($query)
             ->with(static::load())
             ->withCount(static::load_count());
 
-        $collection = self::collection($query->paginate(is_numeric($request) ? $request : null));
+        $collection = self::collection($query->paginate(
+            perPage: self::resolvePerPage($paginationRequest, is_int($request) ? $request : null),
+            page: self::resolvePage($paginationRequest),
+        ));
 
         $collection->collection->map(function (self $resource) use ($attributes) {
             $resource->setAttributes($attributes);
@@ -316,6 +317,29 @@ class BaseJsonResource extends JsonResource
     protected function makeTimestamps(array $dates, bool $dateOnly = false, string $format = null): array
     {
         return static::makeTimestampsStatic($dates, $dateOnly, $format);
+    }
+
+    /**
+     * @param Request $request
+     * @return int
+     */
+    private static function resolvePage(Request $request): int
+    {
+        return filter_var($request->input('page'), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1],
+        ]) ?: 1;
+    }
+
+    /**
+     * @param Request $request
+     * @param int|null $override
+     * @return int|null
+     */
+    private static function resolvePerPage(Request $request, ?int $override): ?int
+    {
+        return filter_var($override ?? $request->input('per_page'), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1],
+        ]) ?: null;
     }
 
     /**

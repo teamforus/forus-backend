@@ -30,7 +30,7 @@ class SearchProvidersRequest extends BaseFormRequest
             'q' => 'nullable|string',
             'fund_id' => $this->fundIdRules($this->implementation()),
             'fund_ids' => 'nullable|array|max:50',
-            'fund_ids.*' => 'nullable|exists:funds,id',
+            'fund_ids.*' => 'nullable|integer',
             'postcode' => 'nullable|string|max:100',
             'distance' => 'nullable|integer|max:1000',
             'order_by' => 'nullable|in:created_at,name',
