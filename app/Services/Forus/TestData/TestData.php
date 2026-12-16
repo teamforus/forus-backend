@@ -39,6 +39,8 @@ use App\Models\RecordType;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
 use App\Modules\DCP\Models\DCPConnection;
+use App\Modules\MobileReviewAccount\Models\MobileReviewAccount;
+use App\Modules\MobileReviewAccount\Services\MobileReviewAccountService;
 use App\Modules\RequesterImport\Models\RequesterImportRow;
 use App\Modules\RequesterImport\Services\RequesterImportProfileSyncService;
 use App\Modules\VoucherPass\Models\VoucherPass;
@@ -62,6 +64,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Kalnoy\Nestedset\Collection as NestedsetCollection;
@@ -1452,6 +1455,40 @@ class TestData
                 $fund->makeFundFormulaMultipleVouchers($identity, voucherFields: compact('note'));
             }
         }
+    }
+
+    /**
+     * @param Identity $baseIdentity
+     * @return MobileReviewAccount[]
+     */
+    public function makeMobileReviewAccounts(Identity $baseIdentity): array
+    {
+        if (!MobileReviewAccountService::enabled()) {
+            return [];
+        }
+
+        $accounts = $this->config('mobile_review_accounts', []);
+        $accountsCreated = [];
+
+        foreach ([
+            'requesters' => MobileReviewAccount::APP_TYPE_REQUESTER,
+            'providers' => MobileReviewAccount::APP_TYPE_PROVIDER,
+        ] as $group => $appType) {
+            foreach ($accounts[$group] ?? [] as $account) {
+                if (blank($account['password'] ?? null)) {
+                    continue;
+                }
+
+                $accountsCreated[] = MobileReviewAccount::create([
+                    'identity_id' => $baseIdentity->id,
+                    'app_type' => $appType,
+                    'email' => MobileReviewAccount::normalizeEmail($account['email']),
+                    'password_hash' => Hash::make($account['password']),
+                ]);
+            }
+        }
+
+        return $accountsCreated;
     }
 
     /**

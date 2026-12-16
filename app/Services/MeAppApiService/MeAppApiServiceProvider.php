@@ -2,6 +2,7 @@
 
 namespace App\Services\MeAppApiService;
 
+use App\Modules\MobileReviewAccount\Services\MobileReviewAccountService;
 use App\Services\MeAppApiService\Enums\RateLimiterName;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -69,6 +70,16 @@ class MeAppApiServiceProvider extends ServiceProvider
                 $settings['attempts'],
             )->by($request->ip()));
         }
+
+        RateLimiter::for(RateLimiterName::AuthReview->value, static function (Request $request): Limit {
+            if (!MobileReviewAccountService::enabled()) {
+                return Limit::none();
+            }
+
+            $settings = Config::get('me-app-api.throttles.auth_review');
+
+            return Limit::perMinutes($settings['decay_minutes'], $settings['attempts'])->by($request->ip());
+        });
 
         foreach ([
             RateLimiterName::AuthRedirect->value => Config::get('me-app-api.throttles.auth_redirect'),

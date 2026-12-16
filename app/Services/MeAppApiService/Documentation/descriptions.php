@@ -429,6 +429,24 @@ return [
                     ],
                 ],
             ],
+            'v1.identity.proxy.review-exchange' => [
+                'description' => 'For app store review only. Exchanges reviewer credentials for an access token '
+                    . 'without email confirmation. Available only when reviewer authentication is enabled.',
+                'request' => [
+                    'fields' => [
+                        'email' => 'Email address of the review account for this app.',
+                        'password' => 'Review password',
+                    ],
+                ],
+                'responses' => [
+                    200 => [
+                        'description' => 'The reviewer is signed in.',
+                        'fields' => ['access_token' => $sessionToken],
+                    ],
+                    401 => ['description' => 'The credentials are invalid or the account cannot sign in to this app.'],
+                    404 => ['description' => 'Reviewer sign-in is disabled.'],
+                ],
+            ],
             'v1.identity.proxy.email.exchange' => [
                 'description' => 'Exchange the token from a sign-in email for an access token for authenticated requests.',
                 'responses' => [

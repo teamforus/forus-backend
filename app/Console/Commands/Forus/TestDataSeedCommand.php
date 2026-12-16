@@ -118,6 +118,10 @@ class TestDataSeedCommand extends BaseCommand
         $testData->success('✓ Physical cards attached!');
         $testData->separator();
 
+        $testData->info('⇾ Making mobile review accounts!');
+        $accounts = $testData->makeMobileReviewAccounts($baseIdentity);
+        $testData->success('✓ ' . count($accounts) . ' mobile review accounts created!');
+
         $testData->enableEmails();
         $testData->info("\nTestData - time: " . round(microtime(true) - $startTime, 2) . ' seconds');
     }

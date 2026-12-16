@@ -67,6 +67,7 @@ readonly class MobileOperationTransformer implements OperationTransformer
             'mobile.*.v1.identity.proxy.code',
             'mobile.*.v1.identity.proxy.token',
             'mobile.*.v1.identity.proxy.check-token',
+            'mobile.*.v1.identity.proxy.review-exchange',
             'mobile.*.v1.identity.proxy.email.redirect',
             'mobile.*.v1.identity.proxy.email.exchange',
             'mobile.*.v1.identity.proxy.confirmation.redirect',
@@ -146,6 +147,7 @@ readonly class MobileOperationTransformer implements OperationTransformer
         }
 
         if (in_array(ApiAuthMiddleware::class, $middleware, true)) {
+            $operation->setAttribute('requires_session', true);
             $operation->addResponse(Response::make(401)->setContent('application/json', Schema::fromType(
                 (new AnyOf())->setItems([
                     (new ObjectType())->addProperty('message', (new StringType())->enum([
@@ -193,6 +195,12 @@ readonly class MobileOperationTransformer implements OperationTransformer
             }
 
             $operation->addResponse(Response::make(403)->setContent('application/json', Schema::fromType($error)));
+        }
+
+        if ($route->named('mobile.*.v1.identity.proxy.review-exchange')) {
+            $operation->addResponse(Response::make(404)->setContent('application/json', Schema::fromType(
+                (new ObjectType())->addProperty('message', new StringType())->setRequired(['message']),
+            )));
         }
 
         if ($route->named('mobile.*.v1.identity.proxy.check-token')) {

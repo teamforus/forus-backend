@@ -947,6 +947,13 @@ return [
                     ],
                 ]),
             ],
+            'v1.identity.proxy.review-exchange' => [
+                'request' => ['application/json' => [
+                    'Reviewer sign-in' => ['email' => 'reviewer@example.org', 'password' => 'example-password'],
+                ]],
+                'responses' => $inlineResponse(['Reviewer session' => ['access_token' => $accessToken]])
+                    + $inlineResponse(['Invalid credentials' => ['message' => trans('auth.failed', [], 'nl')]], 401),
+            ],
             'v1.identity.proxy.email.exchange' => [
                 'responses' => $inlineResponse([
                     'Exchanged token' => [

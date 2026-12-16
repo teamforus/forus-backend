@@ -54,6 +54,10 @@ Route::prefix('identity')->name('identity.')->group(static function () use ($cli
             ->name('email.redirect')
             ->withoutMiddleware($clientMiddleware);
 
+        // exchange reviewer credentials for an access token
+        Route::post('review-exchange', [MobileIdentityController::class, 'reviewExchange'])
+            ->middleware('throttle:' . RateLimiterName::AuthReview->value)->name('review-exchange');
+
         // exchange an email login token for an access token
         Route::get('email/exchange/{emailToken}', [IdentityController::class, 'emailTokenExchange'])
             ->middleware('throttle:' . RateLimiterName::AuthExchange->value)

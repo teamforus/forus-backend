@@ -98,9 +98,14 @@ class DocumentationText implements DocumentTransformer
             foreach ($path->operations as $operation) {
                 $name = $operation->getAttribute('mobile_route_name');
                 $operationValues = [...$values, ...$operation->getAttribute('documentation_values', [])];
+                $responses = $this->catalog->section('responses');
+
+                if (!$operation->getAttribute('requires_session')) {
+                    unset($responses[401]);
+                }
 
                 $this->applyOperation($operation, [
-                    'responses' => $this->catalog->section('responses'),
+                    'responses' => $responses,
                     'response_headers' => $this->catalog->section('response_headers'),
                 ], $operationValues, 'defaults', false);
 
