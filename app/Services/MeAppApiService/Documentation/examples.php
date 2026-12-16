@@ -241,6 +241,12 @@ $budgetVoucher = [
 
 $voucherExamples = [
     'Budget voucher' => $budgetVoucher,
+    'External voucher' => [
+        ...$budgetVoucher,
+        'external' => true,
+        'address' => null,
+        'product_vouchers' => [],
+    ],
     'Product voucher' => [
         ...$budgetVoucher,
         'id' => $childVoucher['id'],
@@ -1080,7 +1086,10 @@ return [
                 ],
             ],
             'IndexFundsRequest' => [
-                'examples' => ['Funds with approved providers' => ['has_providers' => 1]],
+                'examples' => [
+                    'Funds with approved providers' => ['has_providers' => 1],
+                    'Funds in your wallet' => ['in_wallet' => 1],
+                ],
             ],
             'IndexProductCategoriesRequest' => [
                 'examples' => ['Categories with available offers' => ['used' => 1]],

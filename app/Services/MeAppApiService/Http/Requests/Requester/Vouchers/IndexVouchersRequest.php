@@ -8,6 +8,14 @@ use Illuminate\Support\Arr;
 class IndexVouchersRequest extends LegacyIndexVouchersRequest
 {
     /**
+     * @return bool
+     */
+    public function onlyInternalVouchers(): bool
+    {
+        return false;
+    }
+
+    /**
      * @return array
      */
     public function rules(): array

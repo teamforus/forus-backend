@@ -21,6 +21,7 @@ class IndexFundsRequest extends BaseFormRequest
     {
         return [
             'has_providers' => 'boolean',
+            'in_wallet' => 'boolean',
             'page' => $this->pageRule(),
             'per_page' => $this->perPageRule(),
         ];

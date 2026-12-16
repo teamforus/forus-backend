@@ -679,8 +679,8 @@ return [
             ],
             'v1.vouchers.index' => [
                 'description' => implode(' ', [
-                    'List vouchers issued to you. Use a voucher’s `number` to open its details, view its transactions',
-                    'or email it to yourself. Vouchers shared through a pass are available in that pass’s voucher list.',
+                    'List internal and external vouchers issued to you. Use the voucher’s `number` to open its details.',
+                    'Vouchers shared through a pass are available in that pass’s voucher list.',
                 ]),
                 'responses' => $paginationResponse(),
                 'parameters' => [
@@ -712,7 +712,7 @@ return [
             ],
             'v1.vouchers.send-email' => [
                 'description' => implode(' ', [
-                    'Send the voucher to the email address linked to your account.',
+                    'Send an internal voucher to the email address linked to your account.',
                     'Use the voucher’s `number` in the URL.',
                 ]),
             ],
@@ -785,11 +785,17 @@ return [
                 'description' => implode(' ', [
                     'List active funds for the product catalog’s fund filter. By default, only funds with providers',
                     'are included. Pass the selected IDs in `fund_ids` when listing products.',
+                    'When using `in_wallet=1`, hide the entire fund filter group if `meta.total` is zero.',
                 ]),
                 'responses' => $paginationResponse(),
                 'parameters' => [
                     'query' => [
                         'has_providers' => 'Use 1 for funds with approved providers or 0 for funds without them.',
+                        'in_wallet' => implode(' ', [
+                            'Use 1 to show only funds for which you have an active, unexpired voucher of your own',
+                            'or access to one through an active pass shared with you. A pass alone is insufficient.',
+                            'Guests receive an empty list. Omit this parameter or use 0 to skip this filter.',
+                        ]),
                     ],
                 ],
             ],
@@ -1226,8 +1232,11 @@ return [
                     'number' => 'Voucher number for display.',
                     'expired' => 'True once either the voucher expiry date or the fund end date has passed.',
                     'deactivated' => 'True if the voucher has been deactivated and can no longer be used for payments.',
-                    'external' => 'True if the fund uses an external voucher system.',
-                    'address' => 'Voucher identifier encoded in the QR code that a provider scans.',
+                    'external' => 'True if the voucher uses an external system and cannot be redeemed through Forus.',
+                    'address' => implode(' ', [
+                        'Voucher identifier for the QR code. This is `null` for external vouchers or when the fund',
+                        'hides QR codes. Do not display a QR code when this value is `null`.',
+                    ]),
                     'type' => '`regular` for a budget voucher, or `product` for a voucher tied to a specific product.',
                     'used' => implode(' ', [
                         'For a `regular` voucher, true when its available balance is zero.',

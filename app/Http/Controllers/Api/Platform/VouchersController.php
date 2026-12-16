@@ -32,7 +32,7 @@ class VouchersController extends Controller
             ->where('identity_id', $request->auth_id())
             ->whereDoesntHave('product_reservation');
 
-        if ($request->isMeApp()) {
+        if ($request->onlyInternalVouchers()) {
             $query->whereHas('fund', static fn (Builder $fund) => FundQuery::whereUsesInternalVouchers($fund));
         }
 

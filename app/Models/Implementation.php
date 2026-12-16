@@ -88,6 +88,7 @@ use Throwable;
  * @property bool $show_provider_map
  * @property bool $show_office_map
  * @property WebshopWalletMode $webshop_wallet_mode
+ * @property bool $webshop_fund_filter_in_wallet
  * @property bool $show_voucher_map
  * @property bool $show_product_map
  * @property bool $show_fund_image_list
@@ -349,6 +350,7 @@ class Implementation extends Model
         'digid_saml_context' => 'json',
         'show_voucher_map' => 'boolean',
         'webshop_wallet_mode' => WebshopWalletMode::class,
+        'webshop_fund_filter_in_wallet' => 'boolean',
         'show_product_map' => 'boolean',
         'show_fund_image_list' => 'boolean',
         'show_fund_partners_page' => 'boolean',
@@ -655,9 +657,9 @@ class Implementation extends Model
     }
 
     /**
-     * @return Builder
+     * @return Builder|Fund
      */
-    public static function activeFundsQuery(): Builder
+    public static function activeFundsQuery(): Builder|Fund
     {
         return ImplementationQuery::queryFundsByState('active');
     }
@@ -946,7 +948,9 @@ class Implementation extends Model
             'entra_dashboard_login_available' => $configKey === 'dashboard' &&
                 resolve(IdentityProviderAccessService::class)->isLoginConfigured(),
             ...($configKey === self::FRONTEND_WEBSHOP ? [
+                'has_provider_sign_up' => self::hasProviderSignUp(),
                 'webshop_wallet_mode' => $implementation->webshop_wallet_mode?->value ?? WebshopWalletMode::VouchersOnly->value,
+                'webshop_fund_filter_in_wallet' => $implementation->webshop_fund_filter_in_wallet ?? false,
                 'auth_page' => $implementation->authPageConfig(),
             ] : []),
             'digid' => $digidAvailable,
@@ -1029,6 +1033,18 @@ class Implementation extends Model
     public static function hasInternalFunds(): bool
     {
         return FundQuery::whereIsInternal(self::activeFundsQuery())->exists();
+    }
+
+    /**
+     * @return bool
+     */
+    public static function hasProviderSignUp(): bool
+    {
+        return self::activeFundsQuery()
+            ->where('archived', false)
+            ->where('external', false)
+            ->whereRelation('fund_config', 'allow_provider_sign_up', true)
+            ->exists();
     }
 
     /**

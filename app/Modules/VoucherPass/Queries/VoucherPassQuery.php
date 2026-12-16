@@ -2,7 +2,6 @@
 
 namespace App\Modules\VoucherPass\Queries;
 
-use App\Models\Fund;
 use App\Models\ProductReservation;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
@@ -50,7 +49,7 @@ class VoucherPassQuery
         $query = Voucher::query()
             ->where('identity_id', $pass->owner_identity_id)
             ->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER)
-            ->whereIn('fund_id', self::fundsQuery($pass)->select('funds.id'));
+            ->whereExists(self::coveringPassesQuery()->whereKey($pass->id));
 
         if (!$includeReservations) {
             $query->whereDoesntHave('product_reservation');
@@ -81,24 +80,40 @@ class VoucherPassQuery
     }
 
     /**
-     * @param VoucherPass $pass
-     * @return Builder<Fund>
+     * @param Builder<Voucher> $vouchers
+     * @param int $identityId
+     * @return Builder<Voucher>
      */
-    private static function fundsQuery(VoucherPass $pass): Builder
+    public static function whereVouchersSharedWith(Builder $vouchers, int $identityId): Builder
     {
-        $explicitFunds = $pass->explicit_funds()->select('funds.id')->getQuery();
+        $passes = self::coveringPassesQuery()->where('target_identity_id', $identityId);
 
-        return Fund::query()
-            ->where('funds.organization_id', $pass->organization_id)
-            ->where(function (Builder $query) use ($explicitFunds, $pass) {
-                $query->whereIn('funds.id', $explicitFunds);
+        self::whereEffectiveState($passes, VoucherPass::STATE_ACTIVE);
 
-                $query->orWhere(function (Builder $query) use ($explicitFunds, $pass) {
-                    $query->whereNotExists($explicitFunds);
+        return $vouchers->whereExists($passes);
+    }
 
-                    $query->whereHas('voucher_pass_types', function (Builder $query) use ($pass) {
-                        $query->where('voucher_pass_types.organization_id', $pass->organization_id);
-                        $query->whereKey($pass->voucher_pass_type_id);
+    /**
+     * @return Builder<VoucherPass>
+     */
+    private static function coveringPassesQuery(): Builder
+    {
+        $matchingFund = static function (Builder $query) {
+            $query->whereColumn('funds.id', 'vouchers.fund_id');
+            $query->whereColumn('funds.organization_id', 'voucher_passes.organization_id');
+        };
+
+        return VoucherPass::query()
+            ->whereColumn('voucher_passes.owner_identity_id', 'vouchers.identity_id')
+            ->where(function (Builder $query) use ($matchingFund) {
+                $query->whereHas('explicit_funds', $matchingFund);
+
+                $query->orWhere(function (Builder $query) use ($matchingFund) {
+                    $query->whereDoesntHave('explicit_funds');
+
+                    $query->whereHas('type', function (Builder $query) use ($matchingFund) {
+                        $query->whereColumn('voucher_pass_types.organization_id', 'voucher_passes.organization_id');
+                        $query->whereHas('funds', $matchingFund);
                     });
                 });
             });

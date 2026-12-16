@@ -4,6 +4,7 @@ namespace Tests\Feature\AppRequester;
 
 use App\Events\Vouchers\VoucherSendToEmailEvent;
 use App\Models\FundConfig;
+use App\Models\Implementation;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
@@ -55,7 +56,7 @@ class RequesterVoucherTest extends TestCase
      * @throws Throwable
      * @return void
      */
-    public function testRequesterAppListsOnlyVouchersFromFundsUsingInternalVouchers(): void
+    public function testRequesterAppListsExternalVouchersWhileLegacyAppsExcludeThem(): void
     {
         $requester = $this->makeIdentity();
         $sponsor = $this->makeTestOrganization($this->makeIdentity());
@@ -69,10 +70,28 @@ class RequesterVoucherTest extends TestCase
         ]);
 
         $internalVoucher = $this->makeTestVoucher($internalFund, $requester, amount: 100);
-        $this->makeTestVoucher($externalFund, $requester, amount: 100);
+        $externalVoucher = $this->makeTestVoucher($externalFund, $requester, amount: 100);
+        $headers = $this->makeRequesterAppHeaders($requester);
+
+        $response = $this->apiGetRequesterAppVouchers($headers, [])->assertOk()->assertJsonPath('meta.total', 2);
+        $vouchers = $response->collect('data')->keyBy('id');
+
+        $this->assertFalse($vouchers[$internalVoucher->id]['external']);
+        $this->assertSame($internalVoucher->address, $vouchers[$internalVoucher->id]['address']);
+        $this->assertTrue($vouchers[$externalVoucher->id]['external']);
+        $this->assertNull($vouchers[$externalVoucher->id]['address']);
+
+        $filters = ['in_wallet' => 1, 'has_providers' => 0];
+        $webshopHeaders = $this->makeWebshopHeaders($requester, $externalFund);
+
+        $mobileFunds = $this->apiGetRequesterAppFunds($headers, $filters)->assertOk();
+        $webshopFunds = $this->apiGetWebshopFundsRequest($filters, $webshopHeaders)->assertOk();
+
+        $this->assertContains($externalFund->id, $mobileFunds->collect('data')->pluck('id'));
+        $this->assertContains($externalFund->id, $webshopFunds->collect('data')->pluck('id'));
 
         $this
-            ->apiGetRequesterAppVouchers($this->makeRequesterAppHeaders($requester), [])
+            ->apiGetWebshopVouchersRequest([...$headers, 'Client-Type' => Implementation::ME_APP_IOS])
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('meta.total', 1)

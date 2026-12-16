@@ -45,7 +45,7 @@ class VoucherResource extends MobileBaseJsonResource
         $voucher = $this->resource;
 
         return [
-            'address' => $voucher->address,
+            'address' => $voucher->isInternal() && $voucher->fund->fund_config->show_qr_code ? $voucher->address : null,
             ...$this->getSharedFields($voucher),
             ...$this->getOptionalFields($voucher),
         ];

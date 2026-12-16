@@ -103,6 +103,10 @@ readonly class MobileOperationTransformer implements OperationTransformer
                 $type->default(1);
             }
 
+            if ($route->named('mobile.requester.v1.funds.index') && $parameter->name === 'in_wallet') {
+                $type->default(0);
+            }
+
             $parameter->setSchema(Schema::fromType($type));
         }
 

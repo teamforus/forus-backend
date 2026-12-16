@@ -34,7 +34,7 @@ class SearchProductsRequest extends BaseFormRequest
             'per_page' => 'nullable|numeric|max:1000',
             'fund_id' => 'nullable|exists:funds,id',
             'fund_ids' => 'nullable|array|max:50',
-            'fund_ids.*' => 'nullable|exists:funds,id',
+            'fund_ids.*' => 'nullable|integer',
             'product_category_id' => 'nullable|exists:product_categories,id',
             'product_category_ids' => 'nullable|array|max:50',
             'product_category_ids.*' => 'nullable|exists:product_categories,id',

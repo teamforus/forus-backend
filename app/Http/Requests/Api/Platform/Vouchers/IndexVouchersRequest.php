@@ -18,6 +18,14 @@ class IndexVouchersRequest extends BaseFormRequest
     }
 
     /**
+     * @return bool
+     */
+    public function onlyInternalVouchers(): bool
+    {
+        return $this->isMeApp();
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array

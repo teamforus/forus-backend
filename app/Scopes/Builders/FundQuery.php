@@ -6,11 +6,38 @@ use App\Models\Fund;
 use App\Models\FundConfig;
 use App\Models\FundProvider;
 use App\Models\Product;
+use App\Models\Voucher;
+use App\Modules\VoucherPass\Queries\VoucherPassQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
 class FundQuery
 {
+    /**
+     * @param Builder|Relation|Fund $query
+     * @param int|null $identityId
+     * @return Builder|Relation|Fund
+     */
+    public static function whereInWallet(Builder|Relation|Fund $query, ?int $identityId): Builder|Relation|Fund
+    {
+        if ($identityId === null) {
+            return $query->whereIn('funds.id', []);
+        }
+
+        $vouchers = VoucherQuery::whereNotExpiredAndActive(Voucher::query())
+            ->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER)
+            ->whereDoesntHave('product_reservation')
+            ->select('vouchers.fund_id');
+
+        $owned = (clone $vouchers)->where('identity_id', $identityId);
+        $shared = VoucherPassQuery::whereVouchersSharedWith($vouchers, $identityId);
+
+        return $query->where(function (Builder $query) use ($owned, $shared) {
+            $query->whereIn('funds.id', $owned);
+            $query->orWhereIn('funds.id', $shared);
+        });
+    }
+
     /**
      * @param Builder|Relation|Fund $query
      * @return Builder|Relation|Fund
