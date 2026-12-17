@@ -49,6 +49,7 @@ class IdentitiesController extends Controller
         $this->authorize('indexSponsorIdentities', [$organization]);
 
         $query = IdentityQuery::relatedToOrganization(Identity::query(), $organization->id);
+        $fundId = $request->input('fund_id');
 
         $search = new IdentitiesSearch([
             ...$request->only([
@@ -60,7 +61,13 @@ class IdentitiesController extends Controller
             'organization_id' => $organization->id,
         ], $query);
 
-        return SponsorIdentityResource::queryCollection($search->query(), $request, [
+        $query = IdentityQuery::appendOrganizationCountFields(
+            $search->query(),
+            $organization->id,
+            $fundId ? (int) $fundId : null,
+        );
+
+        return SponsorIdentityResource::queryCollection($query, $request, [
             'detailed' => true,
             'organization' => $organization,
         ]);

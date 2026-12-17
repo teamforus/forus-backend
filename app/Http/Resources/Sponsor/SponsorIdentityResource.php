@@ -226,7 +226,7 @@ class SponsorIdentityResource extends BaseJsonResource
     }
 
     /**
-     * Use IdentityQuery's addVouchersCountFields to load these columns.
+     * Use IdentityQuery's appendVouchersCountFields or appendOrganizationCountFields to load these columns.
      *
      * @param Identity $identity
      * @return array
@@ -236,6 +236,7 @@ class SponsorIdentityResource extends BaseJsonResource
         return [
             ...$identity->only([
                 'count_vouchers', 'count_vouchers_active', 'count_vouchers_active_with_balance',
+                'count_reimbursements',
             ]),
         ];
     }

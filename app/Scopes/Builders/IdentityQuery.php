@@ -7,7 +7,10 @@ use App\Models\FundRequest;
 use App\Models\Identity;
 use App\Models\IdentityEmail;
 use App\Models\Profile;
+use App\Models\Reimbursement;
+use App\Models\Voucher;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
 class IdentityQuery
@@ -37,6 +40,35 @@ class IdentityQuery
             'count_vouchers_active' => VoucherQuery::whereNotExpiredAndActive(clone $vouchersQuery),
             'count_vouchers_active_with_balance' => VoucherQuery::whereHasBalanceIsActiveAndNotExpired(clone $vouchersQuery),
         ]);
+    }
+
+    /**
+     * @param Builder|Relation|Identity $builder
+     * @param int $organizationId
+     * @param int|null $fundId
+     * @return Builder|Relation|Identity
+     */
+    public static function appendOrganizationCountFields(
+        Builder|Relation|Identity $builder,
+        int $organizationId,
+        ?int $fundId = null,
+    ): Builder|Relation|Identity {
+        $whereFund = function (Builder $builder) use ($organizationId, $fundId) {
+            $builder->where('organization_id', $organizationId);
+
+            if ($fundId) {
+                $builder->where('id', $fundId);
+            }
+        };
+
+        return $builder->afterQuery(fn (Collection $identities) => $identities->loadCount([
+            'vouchers as count_vouchers' => fn (Builder $builder) => VoucherQuery::whereVisibleToSponsor($builder)
+                ->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER)
+                ->whereHas('fund', $whereFund),
+            'reimbursements as count_reimbursements' => fn (Builder $builder) => $builder
+                ->where('reimbursements.state', '!=', Reimbursement::STATE_DRAFT)
+                ->whereHas('voucher.fund', $whereFund),
+        ]));
     }
 
     /**
