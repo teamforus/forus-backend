@@ -4,6 +4,7 @@ namespace App\Http\Resources\Sponsor;
 
 use App\Http\Resources\BaseJsonResource;
 use App\Models\FundRequest;
+use App\Models\FundRequestRecord;
 use App\Models\Identity;
 use App\Models\Organization;
 use App\Models\Profile;
@@ -209,6 +210,7 @@ class SponsorIdentityResource extends BaseJsonResource
             'name' => $record->record_type?->name,
             'timestamp' => $record->created_at?->timestamp,
             ...$forSponsor ? [
+                'source_type' => static::getProfileRecordSourceType($record),
                 'employee' => $record->employee ? [
                     'id' => $record->employee?->id,
                     'email' => $record->employee?->identity?->email,
@@ -223,6 +225,21 @@ class SponsorIdentityResource extends BaseJsonResource
         return $groups
             ?->map(fn (Collection $group) => $group->sortByDesc('timestamp')->values())
             ?->toArray() ?: [];
+    }
+
+    /**
+     * @param ProfileRecord $record
+     * @return string
+     */
+    public static function getProfileRecordSourceType(ProfileRecord $record): string
+    {
+        return match (true) {
+            $record->source === ProfileRecord::SOURCE_ENTRA => 'entra',
+            $record->source === ProfileRecord::SOURCE_REQUESTER_IMPORT => 'requester_import',
+            $record->origin_type === Relation::getMorphAlias(FundRequestRecord::class) => 'fund_request',
+            (bool) $record->employee_id => 'employee',
+            default => 'requester',
+        };
     }
 
     /**
