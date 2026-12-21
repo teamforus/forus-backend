@@ -10,6 +10,7 @@ use App\Services\MeAppApiService\Documentation\Inference\BaseJsonResourceInferen
 use App\Services\MeAppApiService\Documentation\Inference\BooleanExpressionInference;
 use App\Services\MeAppApiService\Documentation\Inference\ContainerResolveInference;
 use App\Services\MeAppApiService\Documentation\Inference\EmptyObjectCastInference;
+use App\Services\MeAppApiService\Documentation\Inference\ModelScalarListInference;
 use App\Services\MeAppApiService\Documentation\Inference\ResourcePropertyInference;
 use App\Services\MeAppApiService\Documentation\Inference\TranslatedAttributeInference;
 use App\Services\MeAppApiService\Documentation\Inference\TranslatedColumnsInference;
@@ -46,14 +47,22 @@ class ScrambleServiceProvider extends ServiceProvider
             return;
         }
 
-        Scramble::ignoreDefaultRoutes();
-        Gate::define('viewApiDocs', fn (?Identity $identity = null): bool => !$this->app->isProduction());
+        $docsEnabled = !$this->app->isProduction() && Config::get('me-app-api.docs_enabled');
+
+        Scramble::configure()->expose(false);
+
+        if (!$docsEnabled) {
+            Config::set('scramble.dev_tools.enabled', false);
+        }
+
+        Gate::define('viewApiDocs', static fn (?Identity $identity = null): bool => $docsEnabled);
 
         Scramble::registerExtension(ArraySpreadInference::class);
         Scramble::registerExtension(BaseJsonResourceInference::class);
         Scramble::registerExtension(BooleanExpressionInference::class);
         Scramble::registerExtension(ContainerResolveInference::class);
         Scramble::registerExtension(EmptyObjectCastInference::class);
+        Scramble::registerExtension(ModelScalarListInference::class);
         Scramble::registerExtension(ResourcePropertyInference::class);
         Scramble::registerExtension(TranslatedAttributeInference::class);
         Scramble::registerExtension(TranslatedColumnsInference::class);
@@ -105,7 +114,7 @@ class ScrambleServiceProvider extends ServiceProvider
                     DocumentationExamples::class,
                 ]);
 
-            if (!$this->app->isProduction()) {
+            if ($docsEnabled) {
                 Scramble::registerUiRoute("docs/mobile/$appKey", $appKey);
                 Scramble::registerJsonSpecificationRoute("docs/mobile/$appKey.json", $appKey);
             }

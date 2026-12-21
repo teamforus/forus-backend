@@ -15,6 +15,7 @@ use Dedoc\Scramble\Support\Generator\Reference;
 use Dedoc\Scramble\Support\Generator\RequestBodyObject;
 use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\Schema;
+use Dedoc\Scramble\Support\Generator\Types\ObjectType;
 use Illuminate\Support\Facades\Config;
 
 class DocumentationText implements DocumentTransformer
@@ -97,9 +98,14 @@ class DocumentationText implements DocumentTransformer
             foreach ($path->operations as $operation) {
                 $name = $operation->getAttribute('mobile_route_name');
                 $operationValues = [...$values, ...$operation->getAttribute('documentation_values', [])];
+                $responses = $this->catalog->section('responses');
+
+                if (!$operation->getAttribute('requires_session')) {
+                    unset($responses[401]);
+                }
 
                 $this->applyOperation($operation, [
-                    'responses' => $this->catalog->section('responses'),
+                    'responses' => $responses,
                     'response_headers' => $this->catalog->section('response_headers'),
                 ], $operationValues, 'defaults', false);
 
@@ -181,6 +187,10 @@ class DocumentationText implements DocumentTransformer
                 continue;
             }
 
+            if (!$strict && $response instanceof Response && $response->code >= 400) {
+                $this->describeErrorFields($response, $values);
+            }
+
             $responses[(string) $resolved->code] = [$index, $resolved];
             $this->targets["responses.$resolved->code"] = true;
 
@@ -215,6 +225,32 @@ class DocumentationText implements DocumentTransformer
             $response = clone $response;
             $this->applyContent($response, $text, $values, "$path.responses.$code");
             $operation->responses[$index] = $response;
+        }
+    }
+
+    /**
+     * @param Response $response
+     * @param array $values
+     * @return void
+     */
+    private function describeErrorFields(Response $response, array $values): void
+    {
+        if (!isset($response->content['application/json'])) {
+            return;
+        }
+
+        $schema = $response->getContent('application/json');
+
+        if (!$schema instanceof Schema || !$schema->type instanceof ObjectType) {
+            return;
+        }
+
+        foreach ($this->catalog->section('error_fields') as $name => $text) {
+            $property = $schema->type->properties[$name] ?? null;
+
+            if ($property && $property->description === '') {
+                $property->setDescription($this->catalog->render($text, $values, "error_fields.$name"));
+            }
         }
     }
 

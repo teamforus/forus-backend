@@ -2,6 +2,7 @@
 
 namespace App\Models\Enums;
 
+use App\Models\FundProviderProduct;
 use App\Models\Product;
 
 enum ProductPriceType: string
@@ -19,5 +20,25 @@ enum ProductPriceType: string
     public static function forProduct(Product $product): self
     {
         return self::from($product->price_type);
+    }
+
+    /**
+     * @return bool
+     */
+    public function requiresCheckoutPrice(): bool
+    {
+        return in_array($this->value, Product::CHECKOUT_PRICE_TYPES, true);
+    }
+
+    /**
+     * @param ProductPaymentSource $source
+     * @param FundProviderProduct|null $approval
+     * @return bool
+     */
+    public function allowsUnpricedDiscount(ProductPaymentSource $source, ?FundProviderProduct $approval): bool
+    {
+        return in_array($this->value, Product::PRICE_DISCOUNT_TYPES, true) &&
+            $source === ProductPaymentSource::External &&
+            (!$approval?->isPaymentTypeSubsidy() || bccomp($approval->amount ?? '0', '0', 2) === 0);
     }
 }

@@ -20,7 +20,6 @@ class IndexProductCategoriesRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'parent_id' => 'nullable|integer|exists:product_categories,id',
             'used' => 'boolean',
             'page' => $this->pageRule(),
             'per_page' => $this->perPageRule(1000),

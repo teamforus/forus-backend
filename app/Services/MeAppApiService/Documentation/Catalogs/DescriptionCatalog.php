@@ -23,7 +23,8 @@ class DescriptionCatalog
 
         foreach ($catalog as $scope => $section) {
             $this->checkKeys($section, [
-                'info', 'fragments', 'parameters', 'responses', 'response_headers', 'endpoints', 'schemas',
+                'info', 'fragments', 'parameters', 'responses', 'response_headers', 'error_fields',
+                'endpoints', 'schemas',
             ], $scope);
 
             foreach ($section as $name => $entries) {
@@ -33,6 +34,7 @@ class DescriptionCatalog
 
         $this->entries = array_replace_recursive($catalog['shared'] ?? [], $catalog[$consumer] ?? []);
         $this->checkKeys($this->section('fragments'), ['token_state'], 'fragments');
+        $this->checkKeys($this->section('error_fields'), ['message', 'error', 'errors'], 'error_fields');
 
         foreach ($this->section('fragments') as $name => $text) {
             $this->render($text, [], "fragments.$name");

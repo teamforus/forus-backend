@@ -153,14 +153,7 @@ class ProductPolicy
             return false;
         }
 
-        $builder = Product::query();
-        $builder = ProductQuery::whereCanBeReservedFilter($builder);
-        $builder = ProductQuery::approvedForFundsAndActiveFilter($builder, $voucher->fund_id);
-
-        // check validity
-        return $builder
-            ->where('id', '=', $product->id)
-            ->exists();
+        return ProductQuery::approvedForFundsAndActiveFilter(Product::whereKey($product->id), $voucher->fund_id)->exists();
     }
 
     /**

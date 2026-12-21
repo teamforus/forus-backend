@@ -6,6 +6,8 @@ use Illuminate\Support\Env;
 $attemptsMultiplier = (int) Env::get('ME_APP_THROTTLE_ATTEMPTS_MULTIPLIER', 1);
 
 return [
+    'docs_enabled' => Env::get('MOBILE_API_DOCS_ENABLED', false) === true,
+    'review_enabled' => Env::get('MOBILE_API_REVIEW_ENABLED', false) === true,
     'throttles' => [
         'attempts_multiplier' => $attemptsMultiplier,
         'auth_email' => [
@@ -23,6 +25,10 @@ return [
         'auth_exchange' => [
             'attempts' => (int) Env::get('ME_APP_THROTTLE_AUTH_EXCHANGE_ATTEMPTS', 60) * $attemptsMultiplier,
             'decay_minutes' => (int) Env::get('ME_APP_THROTTLE_AUTH_EXCHANGE_DECAY_MINUTES', 1),
+        ],
+        'auth_review' => [
+            'attempts' => (int) Env::get('ME_APP_THROTTLE_AUTH_REVIEW_ATTEMPTS', 5) * $attemptsMultiplier,
+            'decay_minutes' => (int) Env::get('ME_APP_THROTTLE_AUTH_REVIEW_DECAY_MINUTES', 1),
         ],
         'auth_poll' => [
             'attempts' => (int) Env::get('ME_APP_THROTTLE_AUTH_POLL_ATTEMPTS', 120) * $attemptsMultiplier,

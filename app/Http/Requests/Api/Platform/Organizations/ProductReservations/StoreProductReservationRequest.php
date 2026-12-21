@@ -4,10 +4,9 @@ namespace App\Http\Requests\Api\Platform\Organizations\ProductReservations;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Organization;
-use App\Models\Permission;
+use App\Models\ProductReservation;
 use App\Models\Voucher;
 use App\Rules\ProductReservations\ProductIdToReservationRule;
-use App\Scopes\Builders\OrganizationQuery;
 use App\Traits\ThrottleWithMeta;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,9 +34,7 @@ class StoreProductReservationRequest extends BaseFormRequest
 
         $this->throttleWithKey('to_many_attempts', $this, 'provider_reservation_store');
 
-        return
-            $this->isAuthenticated() &&
-            $this->organization->identityCan($this->identity(), Permission::SCAN_VOUCHERS);
+        return Gate::allows('createProvider', [ProductReservation::class, $this->organization]);
     }
 
     /**
@@ -47,27 +44,25 @@ class StoreProductReservationRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $voucher = Voucher::findByAddressOrPhysicalCard($this->input('number'));
-
-        $sponsorIsValid = OrganizationQuery::whereHasPermissionToScanVoucher(
-            Organization::query(),
-            $this->auth_address(),
-            $voucher
-        )->where('organizations.id', $this->organization->id)->exists();
-
-        $addressIsValid = Gate::allows('useAsProvider', $voucher);
+        $number = $this->input('number');
+        $voucher = is_string($number) || is_int($number) ? Voucher::findByPhysicalCard((string) $number) : null;
+        $canReserve = $voucher && Gate::allows('availableForProviderReservation', $voucher);
 
         return [
             'number' => [
                 'required',
-                'exists:physical_cards,code',
-                ...($sponsorIsValid && $addressIsValid) ? [] : ['in:'],
+                ...$canReserve ? [] : [Rule::in([])],
             ],
             'product_id' => [
-                'bail',
-                'required',
-                Rule::exists('products', 'id')->where('organization_id', $this->getRouteOrganization()->id),
-                new ProductIdToReservationRule($voucher?->id),
+                'bail', 'required', 'integer',
+                Rule::exists('products', 'id')->where('organization_id', $this->organization->id),
+                ...$canReserve ? [
+                    new ProductIdToReservationRule(
+                        $voucher->id,
+                        allowExternalPayment: $this->isDashboard(),
+                        forImmediateAcceptance: true,
+                    ),
+                ] : [],
             ],
             'note' => 'nullable|string|max:2000',
         ];

@@ -3,20 +3,16 @@
 namespace App\Http\Resources;
 
 use App\Http\Requests\BaseFormRequest;
-use App\Models\Product;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
-use App\Scopes\Builders\FundQuery;
-use App\Scopes\Builders\ProductSubQuery;
 use App\Services\EventLogService\Models\EventLog;
-use Exception;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Collection as SupportCollection;
 
 /**
- * @property Voucher $resource
+ * @property-read Voucher $resource
  */
 class VoucherResource extends BaseJsonResource
 {
@@ -25,7 +21,6 @@ class VoucherResource extends BaseJsonResource
      */
     public const array LOAD = [
         'logs',
-        'token_with_confirmation',
         'last_transaction',
         'transactions',
         'product_vouchers.fund',
@@ -59,7 +54,6 @@ class VoucherResource extends BaseJsonResource
      * Transform the resource into an array.
      *
      * @param Request $request
-     * @throws Exception
      * @return array
      */
     public function toArray(Request $request): array
@@ -69,7 +63,7 @@ class VoucherResource extends BaseJsonResource
 
         return [
             ...$voucher->only([
-                'id', 'number', 'returnable',
+                'id', 'number', 'returnable', 'address',
                 'requester_payouts_count', 'expired', 'deactivated', 'type', 'external',
             ]),
             ...$this->getBaseFields($voucher),
@@ -86,57 +80,14 @@ class VoucherResource extends BaseJsonResource
             'last_transaction_at_locale' => $voucher->last_transaction ? format_date_locale(
                 $voucher->last_transaction->created_at
             ) : null,
-            'address' => $voucher->token_with_confirmation->address,
             'timestamp' => $voucher->created_at->timestamp,
             'fund' => $this->getFundResource($voucher),
             'physical_card' => new PhysicalCardResource($physicalCard),
             'product_vouchers' => $this->getProductVouchers($voucher->product_vouchers),
-            'query_product' => $this->queryProduct($voucher, $request->get('product_id')),
             'voucher_payout_partial_amounts' => $voucher->getPayoutPartialAmounts(),
             'voucher_payout_partial_amounts_label_type' => $voucher->getPayoutPartialAmountsLabelType(),
             'voucher_payout_has_valid_records' => $voucher->identityHasValidRecordsForPayout(),
             ...$this->getRecords($voucher),
-        ];
-    }
-
-    /**
-     * @param Voucher $voucher
-     * @param int|null $product_id
-     * @throws Exception
-     * @return array|null
-     */
-    public function queryProduct(Voucher $voucher, ?int $product_id = null): ?array
-    {
-        /** @var Product|null $product */
-        $product = $product_id ? ProductSubQuery::appendReservationStats([
-            'voucher_id' => $voucher->id,
-        ], Product::whereId($product_id))->first() : null;
-
-        if (!$product) {
-            return null;
-        }
-
-        $expire_at = $voucher->calcExpireDateForProduct($product);
-        $reservable_expire_at = $expire_at?->format('Y-m-d');
-        $allow_reservations = $voucher->fund->fund_config->allow_reservations;
-        $reservable_enabled = $allow_reservations && $product->reservationsEnabled();
-
-        $has_amount = $voucher->amount_available >= $product->fundPrice($voucher->fund);
-        $extra_payment_possible = $product->reservationExtraPaymentsEnabled($voucher->fund, $voucher->amount_available);
-
-        $reservable_count = isset($product['limit_available']) && is_numeric($product['limit_available'])
-            ? (int) $product['limit_available']
-            : null;
-
-        $reservable = (
-            $reservable_count === null ||
-            (FundQuery::whereProductsAreApprovedAndActiveFilter($voucher->fund, $product)->exists() && $reservable_count > 0)
-        );
-
-        return [
-            'reservable' => $reservable_enabled && $reservable && ($has_amount || $extra_payment_possible),
-            'reservable_expire_at' => $reservable_expire_at,
-            'reservable_expire_at_locale' => format_date_locale($reservable_expire_at ?? null),
         ];
     }
 

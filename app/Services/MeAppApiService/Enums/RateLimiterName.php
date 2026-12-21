@@ -8,6 +8,7 @@ enum RateLimiterName: string
     case AuthCreate = 'mobile-auth-create';
     case AuthApprove = 'mobile-auth-approve';
     case AuthExchange = 'mobile-auth-exchange';
+    case AuthReview = 'mobile-auth-review';
     case AuthPoll = 'mobile-auth-poll';
     case AuthRedirect = 'mobile-auth-redirect';
     case IdentityRead = 'mobile-identity-read';

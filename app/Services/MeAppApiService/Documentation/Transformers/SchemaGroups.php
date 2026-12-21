@@ -31,7 +31,7 @@ class SchemaGroups implements DocumentTransformer
             $group = match (true) {
                 is_a($class, FormRequest::class, true) => 'Requests',
                 is_a($class, JsonResource::class, true) => 'Resources',
-                enum_exists($class) => 'Enums',
+                enum_exists($class), $schema->type->enum !== [] => 'Enums',
                 default => null,
             };
 

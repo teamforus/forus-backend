@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Identity;
 use App\Models\Implementation;
+use App\Models\ImplementationSocialMedia;
 use App\Models\Organization;
 use App\Models\Permission;
 use Illuminate\Auth\Access\HandlesAuthorization;
@@ -81,11 +82,27 @@ class ImplementationPolicy
         Implementation $implementation,
         Organization $organization
     ): bool {
-        if (!$this->checkIntegrity($implementation, $organization)) {
-            return false;
-        }
+        return $this->canManageCMS($identity, $implementation, $organization);
+    }
 
-        return $organization->identityCan($identity, Permission::MANAGE_IMPLEMENTATION_CMS);
+    /**
+     * Determine whether the user can manage the implementation's social media record.
+     *
+     * @param Identity $identity
+     * @param Implementation $implementation
+     * @param Organization $organization
+     * @param ImplementationSocialMedia $socialMedia
+     * @return bool
+     * @noinspection PhpUnused
+     */
+    public function updateCMSSocialMedia(
+        Identity $identity,
+        Implementation $implementation,
+        Organization $organization,
+        ImplementationSocialMedia $socialMedia,
+    ): bool {
+        return $socialMedia->implementation_id === $implementation->id &&
+            $this->canManageCMS($identity, $implementation, $organization);
     }
 
     /**
@@ -189,6 +206,18 @@ class ImplementationPolicy
         }
 
         return $organization->identityCan($identity, Permission::MANAGE_IMPLEMENTATION) && $organization->allow_pre_checks;
+    }
+
+    /**
+     * @param Identity $identity
+     * @param Implementation $implementation
+     * @param Organization $organization
+     * @return bool
+     */
+    private function canManageCMS(Identity $identity, Implementation $implementation, Organization $organization): bool
+    {
+        return $this->checkIntegrity($implementation, $organization) &&
+            $organization->identityCan($identity, Permission::MANAGE_IMPLEMENTATION_CMS);
     }
 
     /**

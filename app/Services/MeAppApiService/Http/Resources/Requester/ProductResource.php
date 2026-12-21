@@ -3,6 +3,8 @@
 namespace App\Services\MeAppApiService\Http\Resources\Requester;
 
 use App\Http\Requests\BaseFormRequest;
+
+use App\Http\Resources\ProductUserDiscountResource;
 use App\Http\Resources\ProductUserPriceResource;
 use App\Http\Resources\Small\MediaSmallResource;
 use App\Http\Resources\Traits\Products\FormatsProductPrices;
@@ -12,7 +14,6 @@ use App\Models\Implementation;
 use App\Models\Product;
 use App\Services\MeAppApiService\Http\Resources\MobileBaseJsonResource;
 use App\Services\MeAppApiService\Http\Resources\Shared\ProductCategoryResource;
-use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -42,7 +43,6 @@ class ProductResource extends MobileBaseJsonResource
 
     /**
      * @param Request $request
-     * @throws Exception
      * @return array
      */
     public function toArray(Request $request): array
@@ -59,13 +59,14 @@ class ProductResource extends MobileBaseJsonResource
     {
         $baseRequest = BaseFormRequest::createFrom($request);
         $minimumPriceFields = $this->minimumPriceFields($product, $this->fundsQuery());
-        $funds = $this->getProductFunds($baseRequest, $product);
+        $funds = $this->getProductFunds($product);
 
         return [
             ...$this->baseFields($product),
             ...$this->productFeatures($funds),
             'bookmarked' => $product->isBookmarkedBy($baseRequest->identity()),
             'user_price' => new ProductUserPriceResource($product, $minimumPriceFields['price_min_locale']),
+            'user_discount' => ProductUserDiscountResource::forProduct($product),
             'photos' => MediaSmallResource::collection($product->photos),
             'product_category' => $product->product_category
                 ? new ProductCategoryResource($product->product_category)

@@ -54,6 +54,10 @@ Route::prefix('identity')->name('identity.')->group(static function () use ($cli
             ->name('email.redirect')
             ->withoutMiddleware($clientMiddleware);
 
+        // exchange reviewer credentials for an access token
+        Route::post('review-exchange', [MobileIdentityController::class, 'reviewExchange'])
+            ->middleware('throttle:' . RateLimiterName::AuthReview->value)->name('review-exchange');
+
         // exchange an email login token for an access token
         Route::get('email/exchange/{emailToken}', [IdentityController::class, 'emailTokenExchange'])
             ->middleware('throttle:' . RateLimiterName::AuthExchange->value)
@@ -77,6 +81,13 @@ Route::middleware('api.auth')->group(static function (): void {
         // read identity details
         Route::get('/', [MobileIdentityController::class, 'show'])
             ->middleware('throttle:' . RateLimiterName::IdentityRead->value)->name('show');
+
+        // submit a request to delete the signed-in account
+        Route::post('deletion-requests', [MobileIdentityController::class, 'requestDeletion'])
+            ->name('deletion-requests.store');
+
+        // sign out of the current session
+        Route::delete('proxy', [IdentityController::class, 'proxyDestroy'])->name('proxy.destroy');
     });
 
     // register device token for push notifications

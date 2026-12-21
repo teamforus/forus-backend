@@ -29,12 +29,10 @@ class ProductReservationsSearch extends BaseSearch
         /** @var Builder|Relation|ProductReservation $builder */
         $builder = parent::query();
 
-        if ($this->hasFilter('q') && $this->getFilter('q')) {
-            $builder = ProductReservationQuery::whereQueryFilter(
-                $builder,
-                $this->getFilter('q'),
-                $this->getFilter('q_type')
-            );
+        $q = $this->getFilter('q');
+
+        if ($q !== null && $q !== '') {
+            $builder = ProductReservationQuery::whereQueryFilter($builder, $q, $this->getFilter('q_type'));
         }
 
         if ($this->hasFilter('state')) {
@@ -104,52 +102,25 @@ class ProductReservationsSearch extends BaseSearch
         $orderBy = $this->getFilter('order_by', 'created_at');
         $orderDir = $this->getFilter('order_dir', 'desc');
 
-        if ($orderBy === 'product') {
-            return $builder->orderBy(
-                Product::query()
-                    ->whereColumn('products.id', 'product_id')
-                    ->select('name')
-                    ->take(1),
-                $orderDir
-            );
-        }
+        $column = match ($orderBy) {
+            'product' => Product::query()
+                ->whereColumn('products.id', 'product_id')
+                ->select('name')
+                ->take(1),
+            'transaction_id', 'transaction_state' => VoucherTransaction::query()
+                ->whereColumn('voucher_transactions.id', 'voucher_transaction_id')
+                ->select($orderBy === 'transaction_id' ? 'id' : 'state')
+                ->take(1),
+            'provider' => Organization::query()
+                ->whereHas('products', function (Builder $builder) {
+                    $builder->whereColumn('products.id', 'product_id');
+                })
+                ->select('name')
+                ->take(1),
+            'customer' => 'first_name',
+            default => $orderBy,
+        };
 
-        if ($orderBy === 'transaction_id') {
-            return $builder->orderBy(
-                VoucherTransaction::query()
-                    ->whereColumn('voucher_transactions.id', 'voucher_transaction_id')
-                    ->select('id')
-                    ->take(1),
-                $orderDir
-            );
-        }
-
-        if ($orderBy === 'transaction_state') {
-            return $builder->orderBy(
-                VoucherTransaction::query()
-                    ->whereColumn('voucher_transactions.id', 'voucher_transaction_id')
-                    ->select('state')
-                    ->take(1),
-                $orderDir
-            );
-        }
-
-        if ($orderBy == 'provider') {
-            return $builder->orderBy(
-                Organization::query()
-                    ->whereHas('products', function (Builder $builder) {
-                        $builder->whereColumn('products.id', 'product_id');
-                    })
-                    ->select('name')
-                    ->take(1),
-                $orderDir
-            );
-        }
-
-        if ($orderBy == 'customer') {
-            return $builder->orderBy('first_name', $orderDir);
-        }
-
-        return $builder->orderBy($orderBy, $orderDir);
+        return $builder->orderBy($column, $orderDir)->orderBy('product_reservations.id', $orderDir);
     }
 }

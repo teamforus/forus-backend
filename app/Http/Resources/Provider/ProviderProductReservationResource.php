@@ -15,6 +15,8 @@ class ProviderProductReservationResource extends ProductReservationResource
     public const array LOAD = [
         ...parent::LOAD,
         'product.organization.fund_providers',
+        'product_voucher',
+        'fund_provider_product_with_trashed.fund_provider',
     ];
 
     /**
@@ -43,7 +45,9 @@ class ProviderProductReservationResource extends ProductReservationResource
 
         return [
             ...parent::toArray($request),
+            ...$this->settlementData($reservation),
             ...$reservation->only('invoice_number', 'accepted_note'),
+            'checkout_price_required' => $reservation->requiresCheckoutPrice(),
             'acceptable' => $reservation->isAcceptable(),
             'rejectable' => $reservation->isCancelableByProvider(),
             'archivable' => $reservation->isArchivable(),

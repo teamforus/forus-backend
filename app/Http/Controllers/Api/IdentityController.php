@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Identity\IdentityAuthorizeCodeRequest;
 use App\Http\Requests\Api\Identity\IdentityAuthorizeTokenRequest;
-use App\Http\Requests\Api\Identity\IdentityDestroyRequest;
 use App\Http\Requests\Api\Identity\IdentityStoreShared2FATokenRequest;
 use App\Http\Requests\Api\IdentityAuthorizationEmailRedirectRequest;
 use App\Http\Requests\Api\IdentityStoreRequest;
@@ -13,13 +12,11 @@ use App\Http\Requests\Api\IdentityStoreValidateEmailRequest;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Resources\IdentityResource;
 use App\Mail\Auth\IdentityProviderLoginMail;
-use App\Mail\Forus\IdentityDestroyRequestMail;
 use App\Models\Identity;
 use App\Models\IdentityProxy;
 use App\Models\Implementation;
 use App\Services\IdentityProviderService\Services\IdentityProviderSessionService;
 use App\Services\MeAppApiService\MeAppApiService;
-use App\Traits\ThrottleWithMeta;
 use Exception;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -34,8 +31,6 @@ use Throwable;
 
 class IdentityController extends Controller
 {
-    use ThrottleWithMeta;
-
     /**
      * @param IdentityProviderSessionService $sessionService
      */
@@ -48,7 +43,6 @@ class IdentityController extends Controller
      *
      * @param BaseFormRequest $request
      * @return IdentityResource|array
-     * @noinspection PhpUnused
      */
     public function getPublic(BaseFormRequest $request): IdentityResource|array
     {
@@ -59,8 +53,8 @@ class IdentityController extends Controller
      * Start email authentication.
      *
      * @param IdentityStoreRequest $request
+     * @throws Throwable
      * @return JsonResponse
-     * @noinspection PhpUnused
      */
     public function store(IdentityStoreRequest $request): JsonResponse
     {
@@ -72,7 +66,6 @@ class IdentityController extends Controller
      *
      * @param IdentityStoreValidateEmailRequest $request
      * @return JsonResponse
-     * @noinspection PhpUnused
      */
     public function storeValidateEmail(IdentityStoreValidateEmailRequest $request): JsonResponse
     {
@@ -100,7 +93,6 @@ class IdentityController extends Controller
      * @param string $exchangeToken
      * @throws Exception
      * @return View|RedirectResponse
-     * @noinspection PhpUnused
      */
     public function emailConfirmationRedirect(
         IdentityAuthorizationEmailRedirectRequest $request,
@@ -159,7 +151,6 @@ class IdentityController extends Controller
      *
      * @param BaseFormRequest $request
      * @param string $exchangeToken
-     * @noinspection PhpUnused
      * @throws Throwable
      * @return JsonResponse
      */
@@ -176,8 +167,8 @@ class IdentityController extends Controller
      * Compatibility alias for email authentication start.
      *
      * @param IdentityStoreRequest $request
+     * @throws Throwable
      * @return JsonResponse
-     * @noinspection PhpUnused
      */
     public function proxyAuthorizationEmailToken(
         IdentityStoreRequest $request
@@ -192,7 +183,6 @@ class IdentityController extends Controller
      * @param IdentityAuthorizationEmailRedirectRequest $request
      * @param string $emailToken
      * @return View|RedirectResponse
-     * @noinspection PhpUnused
      */
     public function emailTokenRedirect(
         IdentityAuthorizationEmailRedirectRequest $request,
@@ -241,7 +231,6 @@ class IdentityController extends Controller
      *
      * @param BaseFormRequest $request
      * @param string $emailToken
-     * @noinspection PhpUnused
      * @throws Throwable
      * @return JsonResponse
      */
@@ -289,7 +278,6 @@ class IdentityController extends Controller
      * Make new pin code authorization request.
      *
      * @return \Illuminate\Http\JsonResponse
-     * @noinspection PhpUnused
      */
     public function proxyAuthorizationCode(): JsonResponse
     {
@@ -307,7 +295,6 @@ class IdentityController extends Controller
      * @param IdentityAuthorizeCodeRequest $request
      * @throws Throwable
      * @return \Illuminate\Http\JsonResponse
-     * @noinspection PhpUnused
      */
     public function proxyAuthorizeCode(IdentityAuthorizeCodeRequest $request): JsonResponse
     {
@@ -331,7 +318,6 @@ class IdentityController extends Controller
      * Make new auth token (qr-code) authorization request.
      *
      * @return \Illuminate\Http\JsonResponse
-     * @noinspection PhpUnused
      */
     public function proxyAuthorizationToken(): JsonResponse
     {
@@ -350,7 +336,6 @@ class IdentityController extends Controller
      * @throws NotFoundHttpException
      * @throws Throwable
      * @return \Illuminate\Http\JsonResponse
-     * @noinspection PhpUnused
      */
     public function proxyAuthorizeToken(IdentityAuthorizeTokenRequest $request): JsonResponse
     {
@@ -377,7 +362,6 @@ class IdentityController extends Controller
      * @param BaseFormRequest $request
      * @throws Throwable
      * @return \Illuminate\Http\JsonResponse
-     * @noinspection PhpUnused
      */
     public function proxyAuthorizationShortToken(BaseFormRequest $request): JsonResponse
     {
@@ -409,7 +393,6 @@ class IdentityController extends Controller
      *
      * @param string $shortToken
      * @return \Illuminate\Http\JsonResponse
-     * @noinspection PhpUnused
      */
     public function proxyExchangeAuthorizationShortToken(string $shortToken): JsonResponse
     {
@@ -425,7 +408,6 @@ class IdentityController extends Controller
      *
      * @param BaseFormRequest $request
      * @return \Illuminate\Http\JsonResponse
-     * @noinspection PhpUnused
      */
     public function checkToken(BaseFormRequest $request): JsonResponse
     {
@@ -447,7 +429,6 @@ class IdentityController extends Controller
      *
      * @param BaseFormRequest $request
      * @return JsonResponse
-     * @noinspection PhpUnused
      */
     public function proxyDestroy(BaseFormRequest $request): JsonResponse
     {
@@ -457,32 +438,8 @@ class IdentityController extends Controller
     }
 
     /**
-     * @param IdentityDestroyRequest $request
-     * @throws \App\Exceptions\AuthorizationJsonException
-     * @return JsonResponse
-     */
-    public function destroy(IdentityDestroyRequest $request): JsonResponse
-    {
-        $this->maxAttempts = Config::get('forus.throttles.identity_destroy.attempts', 10);
-        $this->decayMinutes = Config::get('forus.throttles.identity_destroy.decay', 10);
-        $this->throttleWithKey('to_many_attempts', $request, 'delete_identity');
-
-        if ($email = Config::get('forus.notification_mails.identity_destroy', false)) {
-            $request->notification_repo()->sendSystemMail(
-                $email,
-                new IdentityDestroyRequestMail([
-                    'email' => $request->identity()?->email ?: 'Identity has no email!',
-                    'address' => $request->identity()?->address,
-                    'comment' => $request->input('comment'),
-                ])
-            );
-        }
-
-        return new JsonResponse();
-    }
-
-    /**
      * @param IdentityStoreRequest $request
+     * @throws Throwable
      * @return JsonResponse
      */
     protected function sendEmailAuthStart(IdentityStoreRequest $request): JsonResponse

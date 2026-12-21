@@ -43,10 +43,11 @@ class IndexTransactionsRequest extends BaseFormRequest
             'q' => 'nullable|string',
             'state' => Rule::in(VoucherTransaction::STATES),
             'fund_state' => Rule::in(Fund::STATES),
-            'from' => 'date:Y-m-d',
-            'to' => 'date:Y-m-d',
+            'from' => 'sometimes|date_format:Y-m-d',
+            'to' => 'sometimes|date_format:Y-m-d',
             'amount_min' => 'numeric|min:0',
             'amount_max' => 'numeric|min:0',
+            'page' => $this->pageRule(),
             'per_page' => $this->perPageRule(),
             ...$this->orderByRules(...array_diff(VoucherTransaction::SORT_BY_FIELDS, ['payment_type', 'relation'])),
         ];

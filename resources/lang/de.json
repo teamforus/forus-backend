@@ -1534,7 +1534,7 @@
     "throttles.physical_cards.to_many_attempts.title": "Zu viele Versuche!",
     "throttles.prevalidations.not_found.message": "Sie haben einen falschen oder gebrauchten Aktivierungscode eingegeben. Dies ist Ihr :attempts Versuch von :max_attempts, nach dem Sie für :decay_minutes Minuten gesperrt werden.",
     "throttles.prevalidations.not_found.title": "Sie haben einen Kredit für diesen Fonds!",
-    "throttles.prevalidations.to_many_attempts.message": "Sie haben dreimal den falschen Aktivierungscode eingegeben, bitte versuchen Sie es in :available_in_min Minuten erneut.",
+    "throttles.prevalidations.to_many_attempts.message": "Sie haben :max_attempts Mal den falschen Aktivierungscode eingegeben, bitte versuchen Sie es in :available_in_min Minuten erneut.",
     "throttles.prevalidations.to_many_attempts.title": "Zu viele Versuche!",
     "throttles.prevalidations.used.message": "Dieser Code wurde bereits verwendet. Dies ist Ihr :attempts Versuch von :max_attempts, nach dem Sie für :decay_minutes Minuten gesperrt werden.",
     "throttles.prevalidations.used.title": "Gebraucht!",

@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Traits\Products;
 
 use App\Http\Resources\Requester\ProductFundResource;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Fund;
 use App\Models\FundProviderProduct;
 use App\Models\Product;
@@ -18,10 +19,18 @@ trait ResolvesProductFeatures
      */
     protected function productFundFeatures(Product $product, Fund $fund, ?FundProviderProduct $deal): array
     {
-        $reservationsEnabled = $product->reservationsEnabled();
+        $externalPayment = $product->paymentSourceFor($deal) === ProductPaymentSource::External;
+        $paymentEnabled = !$product->isPayoutInformation() &&
+            (!$externalPayment || $fund->allowsExternalPayments($product));
+
+        $reservationsEnabled = $paymentEnabled &&
+            $fund->fund_config->allow_reservations &&
+            $product->reservationsEnabled();
+
         $reservationsExtraPaymentEnabled = $reservationsEnabled && $product->reservationExtraPaymentsEnabled($fund);
 
         $scanningEnabled =
+            $paymentEnabled &&
             $product->qr_enabled &&
             $product->organization->fund_providers
                 ->where('allow_budget', true)
@@ -32,7 +41,7 @@ trait ResolvesProductFeatures
         return [
             'feature_scanning_enabled' => $scanningEnabled,
             'feature_reservations_enabled' => $reservationsEnabled,
-            'feature_reservation_extra_payments_enabled' => $reservationsExtraPaymentEnabled,
+            'feature_reservation_extra_payments_enabled' => !$externalPayment && $reservationsExtraPaymentEnabled,
         ];
     }
 

@@ -27,7 +27,7 @@ class IndexProductRequest extends BaseFormRequest
             'source' => 'nullable|in:sponsor,provider,archive',
             'unlimited_stock' => 'nullable|boolean',
             ...$this->sortableResourceRules(100, [
-                'id', 'name', 'stock_amount', 'price', 'expire_at',
+                'id', 'name', 'stock_amount', 'price', 'discount', 'expire_at',
             ]),
         ];
     }

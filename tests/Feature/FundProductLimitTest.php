@@ -11,9 +11,10 @@ use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\Role;
 use App\Models\Voucher;
+use App\Scopes\Builders\ProductSubQuery;
+use Exception;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 use Tests\Traits\MakesProductReservations;
 use Tests\Traits\MakesTestFundProductLimits;
@@ -281,6 +282,7 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCountsReservationsWithinFundOnly(): void
@@ -301,7 +303,7 @@ class FundProductLimitTest extends TestCase
         $productB = $this->createProductForReservation($provider, [$fundA]);
         $otherFundProduct = $this->createProductForReservation($provider, [$fundB]);
 
-        $this->makeFundProductLimit($fundA, FundProductLimit::SCOPE_ALL_EXCEPT_SELECTED, 1);
+        $this->makeFundProductLimit($fundA);
 
         $this->createReservation($voucherB, $otherFundProduct);
         $this->createReservation($voucherA, $productA);
@@ -348,11 +350,8 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
-     * The reservation lock checks the fund product limits again inside the transaction (the request validation can
-     * be passed by two reservations at the same time).
-     * Create fund product limit scope ONLY_SELECTED with products (A,B) and limit 1, reserve product A
-     * Assert product B is refused inside the lock and the callback isn't called
-     * Assert product A (reserved already) and product C (not in the limit) are allowed.
+     * Product B passes preflight, but another booking consumes its fund allowance before submission.
+     *
      * @throws Throwable
      * @return void
      */
@@ -363,7 +362,7 @@ class FundProductLimitTest extends TestCase
 
         $voucher = $fund->makeVoucher($fund->organization->identity, [
             'state' => Voucher::STATE_ACTIVE,
-        ], amount: 10000);
+        ], amount: 10000, limitMultiplier: 2);
 
         $provider = $this->makeTestProviderOrganization($this->makeIdentity());
         $productA = $this->createProductForReservation($provider, [$fund]);
@@ -371,32 +370,27 @@ class FundProductLimitTest extends TestCase
         $productC = $this->createProductForReservation($provider, [$fund]);
 
         $this->makeFundProductLimit($fund, FundProductLimit::SCOPE_ONLY_SELECTED, 1, [$productA->id, $productB->id]);
+
+        $headers = $this->makeWebshopHeaders($organization->identity, $fund);
+        $fields = $this->reservationFields($productB, $voucher);
+
+        $this->apiValidateReservationFieldsRequest($fields, $headers)->assertSuccessful();
         $this->createReservation($voucher, $productA);
 
-        $callbackCalled = false;
+        $this
+            ->apiStoreProductReservationRequest($fields, $headers)
+            ->assertUnprocessable()
+            ->assertOnlyJsonValidationErrors([
+                'product_id' => __('validation.product_reservation.no_identity_stock'),
+            ]);
 
-        try {
-            $voucher->transactionWithReservationLock($productB, function () use (&$callbackCalled) {
-                $callbackCalled = true;
-            });
+        $this->assertDatabaseMissing('product_reservations', [
+            'voucher_id' => $voucher->id,
+            'product_id' => $productB->id,
+        ]);
 
-            $this->fail('The reservation of a product with a reached fund product limit is not refused.');
-        } catch (ValidationException $e) {
-            $this->assertSame([
-                'product_id' => [__('validation.product_reservation.no_identity_stock')],
-            ], $e->errors());
-        }
-
-        $this->assertFalse($callbackCalled, 'The callback is called for a reached fund product limit.');
-
-        foreach ([$productA, $productC] as $product) {
-            $result = $voucher->transactionWithReservationLock(
-                $product,
-                fn (Voucher $lockedVoucher, Product $lockedProduct) => [$lockedVoucher->id, $lockedProduct->id],
-            );
-
-            $this->assertSame([$voucher->id, $product->id], $result);
-        }
+        $this->createReservation($voucher, $productA);
+        $this->createReservation($voucher, $productC);
     }
 
     /**
@@ -406,6 +400,7 @@ class FundProductLimitTest extends TestCase
      * Assert product B available to reserve and reserve it
      * Assert product C available to reserve and reserve it
      * Assert product D is not available to reserve.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseScopeAllExceptSelected(): void
@@ -437,6 +432,7 @@ class FundProductLimitTest extends TestCase
      * Reserve products A and B
      * Assert product A can still be reserved again because it is already counted
      * Assert product C is not available because it would add a third distinct product.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseScopeAllExceptSelectedAllowsRepeatReservation(): void
@@ -469,6 +465,7 @@ class FundProductLimitTest extends TestCase
      * Assert product B is not available to reserve (as it’s part of limit #2)
      * Assert product C is not available to reserve (as it’s part of limit #2)
      * Assert product D is available to reserve (as part of limits #1).
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseTwoLimits(): void
@@ -513,6 +510,7 @@ class FundProductLimitTest extends TestCase
      * Assert product B is not available to reserve (as it’s part of limit #2)
      * Assert product C is not available to reserve (as it’s part of limit #2)
      * Assert product D is available to reserve (as part of limits #1).
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseTwoDifferentScopes(): void
@@ -592,6 +590,7 @@ class FundProductLimitTest extends TestCase
      * Assert product C not available to reserve (as part of limit 2)
      * Deactivate limit 1
      * Assert product B is available to reserve.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseLimitDeactivate(): void
@@ -687,6 +686,121 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
+     * Two €40 products share a €100 limit. Reserving one leaves room for one unit of the other.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testProductAvailabilityReflectsRemainingAmountLimit(): void
+    {
+        $organization = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($organization);
+        $voucher = $fund->makeVoucher(
+            $organization->identity,
+            ['state' => Voucher::STATE_ACTIVE],
+            amount: 200,
+            limitMultiplier: 3,
+        );
+
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity());
+        $product1 = $this->createProductForReservation($provider, [$fund], 40);
+        $product2 = $this->createProductForReservation($provider, [$fund], 40);
+
+        $this->makeFundProductLimit(
+            $fund,
+            FundProductLimit::SCOPE_ONLY_SELECTED,
+            100,
+            [$product1->id, $product2->id],
+            FundProductLimit::LIMIT_BY_AMOUNT,
+        );
+
+        $headers = $this->makeWebshopHeaders($organization->identity, $fund);
+        $options = fn () => $this->apiGetReservationOptionsRequest($product2->id, $headers)->assertOk();
+
+        $options()->assertJsonPath('data.vouchers.0.remaining_uses', 2);
+
+        $this->createReservation($voucher, $product1);
+        $options()->assertJsonPath('data.vouchers.0.remaining_uses', 1);
+
+        $this->createReservation($voucher, $product2);
+        $options()->assertJsonPath('data.vouchers', []);
+        $this->assertSame(0, $this->getProductFundLimitAvailable($organization->identity, $fund, $product2));
+
+        $this
+            ->makeReservationStoreRequest($voucher, $product2)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.product_id.0', __('validation.product_reservation.no_identity_stock'));
+    }
+
+    /**
+     * Two €30 vouchers cannot pay for one €40 product when extra payments are disabled.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testProductAvailabilityRequiresOneVoucherWithSufficientBalance(): void
+    {
+        $organization = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($organization);
+        $voucher1 = $fund->makeVoucher($organization->identity, ['state' => Voucher::STATE_ACTIVE], amount: 30);
+        $voucher2 = $fund->makeVoucher($organization->identity, ['state' => Voucher::STATE_ACTIVE], amount: 30);
+
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity());
+        $product = $this->createProductForReservation($provider, [$fund], 40);
+        $product->update(['reservation_extra_payments' => Product::RESERVATION_EXTRA_PAYMENT_NO]);
+
+        foreach ([$voucher1, $voucher2] as $voucher) {
+            $this
+                ->makeReservationStoreRequest($voucher, $product)
+                ->assertUnprocessable()
+                ->assertJsonPath('errors.product_id.0', __('validation.product_reservation.not_enough_voucher_funds'));
+        }
+
+        $headers = $this->makeWebshopHeaders($organization->identity, $fund);
+
+        $this->apiGetReservationOptionsRequest($product->id, $headers)->assertOk()->assertJsonPath('data.vouchers', []);
+    }
+
+    /**
+     * The same voucher must have enough balance and remaining product allowance.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testProductAvailabilityRequiresBalanceAndAllowanceOnTheSameVoucher(): void
+    {
+        $organization = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($organization);
+        $voucher1 = $fund->makeVoucher($organization->identity, ['state' => Voucher::STATE_ACTIVE], amount: 100);
+        $voucher2 = $fund->makeVoucher($organization->identity, ['state' => Voucher::STATE_ACTIVE], amount: 30);
+
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity());
+        $product1 = $this->createProductForReservation($provider, [$fund], 40);
+        $product2 = $this->createProductForReservation($provider, [$fund], 40);
+        $product2->update(['reservation_extra_payments' => Product::RESERVATION_EXTRA_PAYMENT_NO]);
+
+        $this->makeFundProductLimit($fund, FundProductLimit::SCOPE_ONLY_SELECTED, 1, [$product1->id, $product2->id]);
+        $this->createReservation($voucher1, $product1);
+
+        $this
+            ->makeReservationStoreRequest($voucher1, $product2)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.product_id.0', __('validation.product_reservation.no_identity_stock'));
+
+        $this
+            ->makeReservationStoreRequest($voucher2, $product2)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.product_id.0', __('validation.product_reservation.not_enough_voucher_funds'));
+
+        $headers = $this->makeWebshopHeaders($organization->identity, $fund);
+
+        $this
+            ->apiGetReservationOptionsRequest($product2->id, $headers)
+            ->assertOk()
+            ->assertJsonPath('data.vouchers', []);
+    }
+
+    /**
      * Make products A (20), B (30), C (20) and D (40) out of the limit
      * Create fund product limit by amount scope ONLY_SELECTED and products (A,B,C) with limit 50
      * Reserve product A two times (40)
@@ -771,6 +885,7 @@ class FundProductLimitTest extends TestCase
      * Assert product B is not available to reserve with voucher #1
      * Assert product B is available to reserve with voucher #2 (limits are applied per voucher)
      * Assert product A is not available to reserve with voucher #2.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseTwoVouchers(): void
@@ -802,11 +917,12 @@ class FundProductLimitTest extends TestCase
      * Make voucher #1 for identity and 3 products (A,B,C)
      * Create fund product limit scope ONLY_SELECTED and products (A,B,C) with limit 1
      * Reserve product A with voucher #1
-     * Assert product C has no limit available for the fund on the product details page
+     * Assert the first voucher has no remaining allowance for product C
      * Make voucher #2 for the same identity in the same fund
      * Assert product C has limit available for the fund (voucher #2 can still be used)
      * Reserve product B with voucher #2
      * Assert product C has no limit available for the fund (both vouchers reached the limit).
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseTwoVouchersProductFunds(): void
@@ -848,7 +964,8 @@ class FundProductLimitTest extends TestCase
      * Reserve product #2 with voucher #2
      * Assert product #1 is not available with voucher #1 (product allowance reached)
      * Assert product #1 is not available with voucher #2 (fund product limit reached)
-     * Assert product #1 has no limit available for the fund on the product details page.
+     * Assert product #1 has no limit available for the fund across both vouchers.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitAvailabilityRequiresVoucherWithRemainingProductAllowance(): void
@@ -921,13 +1038,15 @@ class FundProductLimitTest extends TestCase
      * @param Identity $identity
      * @param Fund $fund
      * @param Product $product
+     * @throws Exception
      * @return int|null
      */
     protected function getProductFundLimitAvailable(Identity $identity, Fund $fund, Product $product): ?int
     {
-        $response = $this->apiGetProductRequest($product, $identity)->assertSuccessful();
-
-        return collect($response->json('data.funds'))->firstWhere('id', $fund->id)['limit'] ?? null;
+        return ProductSubQuery::appendReservationStats([
+            'identity_id' => $identity->id,
+            'fund_id' => $fund->id,
+        ], Product::whereKey($product->id))->value('limit_available');
     }
 
     /**

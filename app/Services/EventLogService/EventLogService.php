@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\Fund;
 use App\Models\FundConfig;
 use App\Models\FundPeriod;
+use App\Models\FundProvider;
 use App\Models\FundRequest;
 use App\Models\FundRequestClarification;
 use App\Models\FundRequestRecord;
@@ -50,6 +51,7 @@ class EventLogService implements IEventLogService
             'fund_top_up_transaction' => fn () => $this->fundTopUpTransactionMeta($model),
             'sponsor' => fn () => $this->sponsorMeta($model),
             'provider' => fn () => $this->providerMeta($model),
+            'fund_provider' => fn () => $this->fundProviderMeta($model),
             'product' => fn () => $this->productMeta($model),
             'voucher' => fn () => $this->voucherMeta($model),
             'organization' => fn () => $this->organizationMeta($model),
@@ -196,6 +198,18 @@ class EventLogService implements IEventLogService
     }
 
     /**
+     * @param FundProvider $fundProvider
+     * @return array
+     */
+    protected function fundProviderMeta(FundProvider $fundProvider): array
+    {
+        return $this->keyPrepend([
+            'id' => $fundProvider->id,
+            'state' => $fundProvider->state,
+        ], 'fund_provider_');
+    }
+
+    /**
      * @param Organization $provider
      * @return array
      */
@@ -292,6 +306,7 @@ class EventLogService implements IEventLogService
             'id' => $transaction->id,
             'amount' => currency_format($transaction->amount),
             'amount_locale' => currency_format_locale($transaction->amount),
+            'amount_voucher' => $transaction->amount_voucher,
             'iban_to' => $transaction->iban_to,
             'iban_from' => $transaction->iban_from,
             'initiator' => $transaction->initiator,

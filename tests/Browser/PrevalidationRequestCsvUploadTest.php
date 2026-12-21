@@ -1136,6 +1136,8 @@ class PrevalidationRequestCsvUploadTest extends DuskTestCase
             ),
         ])->filter(fn (RecordType $recordType) => $recordType->wasRecentlyCreated);
 
+        record_types_cached(reset: true);
+
         $criteria = [[
             'step' => 'Step #1',
             'title' => 'Prefill last name',

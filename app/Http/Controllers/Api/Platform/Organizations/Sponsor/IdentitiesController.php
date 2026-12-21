@@ -311,7 +311,9 @@ class IdentitiesController extends Controller
     ): AnonymousResourceCollection {
         $this->authorize('viewAnyIdentityNoteAsSponsor', [$organization, $identity]);
 
-        return NoteResource::queryCollection($identity->notes(), $request);
+        return NoteResource::queryCollection($identity->notes()->where([
+            'employee_id' => $request->employee($organization)->id,
+        ]), $request);
     }
 
     /**

@@ -12,7 +12,6 @@ use App\Scopes\Builders\EmployeeQuery;
 use App\Scopes\Builders\IdentityQuery;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
-use Illuminate\Database\Eloquent\Builder;
 
 class OrganizationPolicy
 {
@@ -113,9 +112,8 @@ class OrganizationPolicy
         Organization $organization,
         Organization $provider
     ): bool {
-        return $organization->whereHas('funds.providers', function (Builder $builder) use ($provider) {
-            $builder->where('organization_id', $provider->id);
-        })->exists() && $this->listSponsorProviders($identity, $organization);
+        return $this->listSponsorProviders($identity, $organization)
+            && $organization->funds()->whereRelation('providers', 'organization_id', $provider->id)->exists();
     }
 
     /**
@@ -221,6 +219,7 @@ class OrganizationPolicy
         return
             $this->organizationHasAccessToSponsorIdentity($organization, $sponsorIdentity) &&
             $organization->identityCan($identity, [Permission::MANAGE_IDENTITIES]) &&
+            $profileBankAccount->profile->organization_id === $organization->id &&
             $profileBankAccount->profile->identity_id === $sponsorIdentity->id;
     }
 

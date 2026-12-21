@@ -79,7 +79,7 @@ class ImplementationSocialMediaController extends Controller
     ): ImplementationSocialMediaResource {
         $this->authorize('show', $organization);
         $this->authorize('view', [$implementation, $organization]);
-        $this->authorize('updateCMS', [$implementation, $organization]);
+        $this->authorize('updateCMSSocialMedia', [$implementation, $organization, $socialMedia]);
 
         return ImplementationSocialMediaResource::create($socialMedia);
     }
@@ -102,7 +102,7 @@ class ImplementationSocialMediaController extends Controller
     ): ImplementationSocialMediaResource {
         $this->authorize('show', $organization);
         $this->authorize('view', [$implementation, $organization]);
-        $this->authorize('updateCMS', [$implementation, $organization]);
+        $this->authorize('updateCMSSocialMedia', [$implementation, $organization, $socialMedia]);
 
         $socialMedia->update($request->only([
             'type', 'url', 'title',
@@ -127,7 +127,7 @@ class ImplementationSocialMediaController extends Controller
     ): JsonResponse {
         $this->authorize('show', $organization);
         $this->authorize('view', [$implementation, $organization]);
-        $this->authorize('updateCMS', [$implementation, $organization]);
+        $this->authorize('updateCMSSocialMedia', [$implementation, $organization, $socialMedia]);
 
         $socialMedia->delete();
 

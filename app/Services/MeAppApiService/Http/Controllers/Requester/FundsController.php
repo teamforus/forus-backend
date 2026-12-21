@@ -21,12 +21,13 @@ class FundsController extends Controller
     public function index(IndexFundsRequest $request): AnonymousResourceCollection
     {
         $filters = $request->only([
-            'has_providers',
+            'has_providers', 'in_wallet',
         ]);
+
         $filters['has_providers'] ??= true;
 
         $search = new FundSearch($filters, ImplementationQuery::queryFundsByState(Fund::STATE_ACTIVE));
 
-        return FundResource::queryCollection($search->query(), $request)->preserveQuery();
+        return FundResource::queryCollection($search->query($request->auth_id()), $request)->preserveQuery();
     }
 }
