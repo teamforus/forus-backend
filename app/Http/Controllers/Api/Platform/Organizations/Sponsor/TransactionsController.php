@@ -15,8 +15,8 @@ use App\Models\VoucherTransaction;
 use App\Scopes\Builders\VoucherTransactionQuery;
 use App\Searches\VoucherTransactionsSearch;
 use App\Statistics\Funds\FinancialStatisticQueries;
-use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Arr;
@@ -43,50 +43,13 @@ class TransactionsController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('viewAnySponsor', [VoucherTransaction::class, $organization]);
 
-        $from = $request->input('from');
-        $to = $request->input('to');
-
-        $options = array_merge($request->only([
-            'fund_ids', 'postcodes', 'provider_ids', 'product_category_ids', 'targets', 'initiator',
-        ]), [
-            'date_from' => $from ? Carbon::parse($from)->startOfDay() : null,
-            'date_to' => $to ? Carbon::parse($to)->endOfDay() : null,
-        ]);
-
-        if (!$organization->show_provider_transactions &&
-            ($request->has('voucher_id') || $request->has('reservation_voucher_id'))) {
-            $options['targets'] = [
-                VoucherTransaction::TARGET_IBAN,
-                VoucherTransaction::TARGET_PAYOUT,
-                VoucherTransaction::TARGET_TOP_UP,
-            ];
-
-            $options['initiator'] = [
-                VoucherTransaction::INITIATOR_SPONSOR,
-                VoucherTransaction::INITIATOR_REQUESTER,
-            ];
-        }
-
-        $search = new VoucherTransactionsSearch($request->only([
-            'q', 'targets', 'state', 'from', 'to', 'amount_min', 'amount_max',
-            'transfer_in_min', 'transfer_in_max', 'fund_state', 'fund_id',
-            'voucher_transaction_bulk_id', 'voucher_id', 'pending_bulking',
-            'reservation_voucher_id', 'non_cancelable_from', 'non_cancelable_to', 'bulk_state',
-            'identity_address', 'execution_date_from', 'execution_date_to',
-        ]), VoucherTransaction::query());
-
-        $query = $search->searchSponsor($organization);
-        $query = (new FinancialStatisticQueries())->getFilterTransactionsQuery($organization, $options, $query);
+        $query = $this->sponsorTransactionsQuery($request, $organization);
 
         $total_amount = currency_format((clone $query)->sum('amount'));
         $total_amount_locale = currency_format_locale($total_amount);
         $meta = compact('total_amount', 'total_amount_locale');
 
-        return SponsorVoucherTransactionResource::queryCollection(VoucherTransactionQuery::order(
-            $query,
-            $request->input('order_by'),
-            $request->input('order_dir')
-        ))->additional(compact('meta'));
+        return SponsorVoucherTransactionResource::queryCollection($query)->additional(compact('meta'));
     }
 
     /**
@@ -242,22 +205,9 @@ class TransactionsController extends Controller
         $this->authorize('viewAnySponsor', [VoucherTransaction::class, $organization]);
 
         $fields = $request->input('fields', VoucherTransactionsSponsorExport::getExportFieldsRaw());
+        $query = $this->sponsorTransactionsQuery($request, $organization);
 
-        $search = new VoucherTransactionsSearch($request->only([
-            'q', 'targets', 'state', 'from', 'to', 'amount_min', 'amount_max',
-            'transfer_in_min', 'transfer_in_max', 'fund_state', 'fund_id',
-            'voucher_transaction_bulk_id', 'voucher_id', 'pending_bulking',
-            'reservation_voucher_id', 'non_cancelable_from', 'non_cancelable_to', 'bulk_state',
-            'identity_address', 'execution_date_from', 'execution_date_to',
-        ]), VoucherTransaction::query());
-
-        $builder = VoucherTransactionQuery::order(
-            $search->searchSponsor($organization),
-            $request->get('order_by'),
-            $request->get('order_dir')
-        );
-
-        $fileData = new VoucherTransactionsSponsorExport($builder, $fields);
+        $fileData = new VoucherTransactionsSponsorExport($query, $fields);
         $fileName = date('Y-m-d H:i:s') . '.' . $request->input('data_format', 'xls');
 
         return resolve('excel')->download($fileData, $fileName);
@@ -280,5 +230,51 @@ class TransactionsController extends Controller
         $this->authorize('showSponsor', [$voucherTransaction, $organization]);
 
         return SponsorVoucherTransactionResource::create($voucherTransaction);
+    }
+
+    /**
+     * @param IndexTransactionsRequest $request
+     * @param Organization $organization
+     * @return Builder<VoucherTransaction>
+     */
+    private function sponsorTransactionsQuery(IndexTransactionsRequest $request, Organization $organization): Builder
+    {
+        $options = $request->safe()->only([
+            'fund_ids', 'postcodes', 'provider_ids', 'product_category_ids', 'targets', 'initiator',
+        ]);
+
+        if (!$organization->show_provider_transactions &&
+            ($request->has('voucher_id') || $request->has('reservation_voucher_id'))) {
+            $options['targets'] = [
+                VoucherTransaction::TARGET_IBAN,
+                VoucherTransaction::TARGET_PAYOUT,
+                VoucherTransaction::TARGET_TOP_UP,
+            ];
+
+            $options['initiator'] = [
+                VoucherTransaction::INITIATOR_SPONSOR,
+                VoucherTransaction::INITIATOR_REQUESTER,
+            ];
+        }
+
+        $search = new VoucherTransactionsSearch($request->safe()->only([
+            'q', 'targets', 'state', 'from', 'to', 'amount_min', 'amount_max',
+            'transfer_in_min', 'transfer_in_max', 'fund_state', 'fund_id',
+            'voucher_transaction_bulk_id', 'voucher_id', 'pending_bulking',
+            'reservation_voucher_id', 'non_cancelable_from', 'non_cancelable_to', 'bulk_state',
+            'identity_address', 'execution_date_from', 'execution_date_to',
+        ]), VoucherTransaction::query());
+
+        $query = (new FinancialStatisticQueries())->getFilterTransactionsQuery(
+            $organization,
+            $options,
+            $search->searchSponsor($organization),
+        );
+
+        return VoucherTransactionQuery::order(
+            $query,
+            $request->validated('order_by'),
+            $request->validated('order_dir'),
+        );
     }
 }

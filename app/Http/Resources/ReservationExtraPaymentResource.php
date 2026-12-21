@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 class ReservationExtraPaymentResource extends BaseJsonResource
 {
     public const array LOAD = [
+        'product_reservation.voucher_transaction.voucher_transaction_bulk',
         'refunds_active',
         'refunds_completed',
     ];

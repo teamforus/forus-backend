@@ -6,11 +6,38 @@ use App\Models\Fund;
 use App\Models\FundConfig;
 use App\Models\FundProvider;
 use App\Models\Product;
+use App\Models\Voucher;
+use App\Modules\VoucherPass\Queries\VoucherPassQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
 class FundQuery
 {
+    /**
+     * @param Builder|Relation|Fund $query
+     * @param int|null $identityId
+     * @return Builder|Relation|Fund
+     */
+    public static function whereInWallet(Builder|Relation|Fund $query, ?int $identityId): Builder|Relation|Fund
+    {
+        if ($identityId === null) {
+            return $query->whereIn('funds.id', []);
+        }
+
+        $vouchers = VoucherQuery::whereNotExpiredAndActive(Voucher::query())
+            ->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER)
+            ->whereDoesntHave('product_reservation')
+            ->select('vouchers.fund_id');
+
+        $owned = (clone $vouchers)->where('identity_id', $identityId);
+        $shared = VoucherPassQuery::whereVouchersSharedWith($vouchers, $identityId);
+
+        return $query->where(function (Builder $query) use ($owned, $shared) {
+            $query->whereIn('funds.id', $owned);
+            $query->orWhereIn('funds.id', $shared);
+        });
+    }
+
     /**
      * @param Builder|Relation|Fund $query
      * @return Builder|Relation|Fund
@@ -98,31 +125,11 @@ class FundQuery
             $query->where('organization_id', $product->sponsor_organization_id);
         }
 
-        $query->whereDoesntHave('providers.product_exclusions', static function (Builder $builder) use ($product) {
-            $builder->where('product_id', $product->id);
-        });
+        return $query->whereHas('providers', static function (Builder $query) use ($product) {
+            $query->where('organization_id', $product->organization_id);
+            $query->where('excluded', false);
 
-        return $query->where(function (Builder $builder) use ($product) {
-            $builder->where(function (Builder $builder) use ($product) {
-                $builder->whereHas('providers', static function (Builder $builder) use ($product) {
-                    $builder->where('state', FundProvider::STATE_ACCEPTED);
-                    $builder->where('allow_products', '=', true);
-                    $builder->where('excluded', false);
-
-                    $builder->whereHas('organization.products', static function (Builder $builder) use ($product) {
-                        $builder->where('products.id', $product->id);
-                    });
-                });
-            });
-
-            $builder->orWhereHas('providers', static function (Builder $builder) use ($product) {
-                $builder->where('state', FundProvider::STATE_ACCEPTED);
-                $builder->where('excluded', false);
-
-                $builder->whereHas('fund_provider_products', static function (Builder $builder) use ($product) {
-                    $builder->where('product_id', $product->id);
-                });
-            });
+            FundProviderQuery::whereProductApproved($query, $product->id);
         });
     }
 
@@ -206,6 +213,15 @@ class FundQuery
     public static function whereIsInternal(Builder|Relation|Fund $query): Builder|Relation|Fund
     {
         return $query->where('external', false);
+    }
+
+    /**
+     * @param Builder|Relation|Fund $query
+     * @return Builder|Relation|Fund
+     */
+    public static function whereUsesInternalVouchers(Builder|Relation|Fund $query): Builder|Relation|Fund
+    {
+        return $query->whereRelation('fund_config', 'vouchers_type', FundConfig::VOUCHERS_TYPE_INTERNAL);
     }
 
     /**

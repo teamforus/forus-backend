@@ -2,10 +2,8 @@
 
 namespace App\Rules;
 
-use App\Models\FundProvider;
 use App\Models\FundProviderProduct;
 use App\Models\Product;
-use App\Scopes\Builders\ProductQuery;
 use Illuminate\Support\Env;
 
 class FundProviderProductAvailableRule extends BaseRule
@@ -15,9 +13,9 @@ class FundProviderProductAvailableRule extends BaseRule
     /**
      * Create a new rule instance.
      *
-     * @param FundProvider $fundProvider
+     * @param array<int, Product> $productsById
      */
-    public function __construct(protected FundProvider $fundProvider)
+    public function __construct(protected array $productsById)
     {
         $this->maxAmount = Env::get('MAX_SPONSOR_SUBSIDY_AMOUNT', 10000);
     }
@@ -37,13 +35,11 @@ class FundProviderProductAvailableRule extends BaseRule
         $limit_per_identity = $value['limit_per_identity'] ?? null;
         $is_subsidy_product = ($value['payment_type'] ?? null) === FundProviderProduct::PAYMENT_TYPE_SUBSIDY;
 
-        $product = ProductQuery::inStockAndActiveFilter(Product::whereOrganizationId(
-            $this->fundProvider->organization_id
-        ))->find($id);
-
-        if (!$product) {
+        if (!is_numeric($id) || !isset($this->productsById[(int) $id])) {
             return $this->reject(__('validation.product_not_found'));
         }
+
+        $product = $this->productsById[(int) $id];
 
         if ($is_subsidy_product && (!is_numeric($amount) || $amount > $this->maxAmount || $amount < 0)) {
             return $this->reject(__('validation.max.numeric', [

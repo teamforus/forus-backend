@@ -15,6 +15,11 @@ class ProviderProductReservationBatchItemStockRule extends BaseRule
     protected array $reservationsData;
 
     /**
+     * @var array<int, array<int, string>>
+     */
+    private array $productVoucherAmounts = [];
+
+    /**
      * ProviderProductReservationBatchItemRule constructor.
      * @param Organization $organization
      * @param array $reservationsData
@@ -47,15 +52,17 @@ class ProviderProductReservationBatchItemStockRule extends BaseRule
         $prevReservations = array_slice($this->reservationsData, 0, $currenRowNumber, true);
 
         $prevReservations = array_filter($prevReservations, function ($row) {
-            return $row['is_valid'] !== false;
+            return $row['is_valid'] === true;
         });
+
+        $prevReservations[$this->index] = $this->reservationsData[$this->index];
 
         // check stock
         $allowed = $this->isValidProductStock($voucher, $product, $prevReservations);
 
         // when product is in stock check the amount on the voucher as well
         if ($allowed === true) {
-            $allowed = $this->isValidProductAmount($voucher, $prevReservations);
+            $allowed = $this->isValidProductAmount($voucher, $product, $prevReservations);
         }
 
         $state = is_string($allowed) ? $this->reject($allowed) : $allowed;
@@ -84,9 +91,9 @@ class ProviderProductReservationBatchItemStockRule extends BaseRule
         Product $product,
         array $prevReservations = []
     ): bool|string {
-        // total amount of reservations of the target product
-        $target_products_count = count(array_filter($prevReservations, function ($reservation) use ($product) {
-            return $reservation['product_id'] == $product->id;
+        // total amount of reservations of the target product for the target fund
+        $fundProductCount = count(array_filter($prevReservations, function ($reservation) use ($product, $voucher) {
+            return $reservation['product_id'] == $product->id && $reservation['voucher']->fund_id === $voucher->fund_id;
         }));
 
         // total amount of reservations of the target product for the target voucher
@@ -95,12 +102,12 @@ class ProviderProductReservationBatchItemStockRule extends BaseRule
         }));
 
         // skip limits check budget products where limits are not set
-        $skipTotalLimit = is_null($product['limit_total_available']);
+        $skipTotalLimit = is_null($product['limit_total']);
         $skipVoucherLimit = is_null($product['limit_available']);
 
         // Sponsor total limit for the product reached.
         // Total limit of %s for the product "%s" reached!
-        if (!$skipTotalLimit && $target_products_count > $product['limit_total_available']) {
+        if (!$skipTotalLimit && $fundProductCount > $product['limit_total_available']) {
             return sprintf('Het aanbod "%s" heeft het limiet bereikt!', $product['limit_total']);
         }
 
@@ -114,11 +121,13 @@ class ProviderProductReservationBatchItemStockRule extends BaseRule
 
     /**
      * @param Voucher $voucher
+     * @param Product $product
      * @param array $prevReservations
      * @return bool|string
      */
     protected function isValidProductAmount(
         Voucher $voucher,
+        Product $product,
         array $prevReservations = []
     ): bool|string {
         // filter reservations by voucher
@@ -127,13 +136,34 @@ class ProviderProductReservationBatchItemStockRule extends BaseRule
         });
 
         // total amount from the voucher
-        $totalAmount = array_sum(Arr::pluck($reservationsProducts, 'product.amount'));
+        $totalAmount = array_reduce($reservationsProducts, function (string $total, array $row) use ($voucher): string {
+            $price = $this->getProductVoucherAmount($row['product'], $voucher);
+
+            return bcadd($total, $price, 2);
+        }, '0.00');
 
         // Sponsor total limit for the product reached.
-        if ($totalAmount > $voucher->amount_available) {
+        if (bccomp($totalAmount, $voucher->amount_available, 2) > 0) {
             return 'Onvoldoende tegoed.';
         }
 
+        if ($product->usesExternalPayment($voucher->fund) && !$voucher->hasMinimumBalanceForExternalPayment(
+            bcsub($voucher->amount_available, $totalAmount, 2),
+        )) {
+            return trans('validation.product_reservation.external_payment_min_balance');
+        }
+
         return true;
+    }
+
+    /**
+     * @param Product $product
+     * @param Voucher $voucher
+     * @return string
+     */
+    private function getProductVoucherAmount(Product $product, Voucher $voucher): string
+    {
+        return $this->productVoucherAmounts[$voucher->fund_id][$product->id] ??=
+            $product->usesExternalPayment($voucher->fund) ? '0.00' : $product->fundPrice($voucher->fund);
     }
 }

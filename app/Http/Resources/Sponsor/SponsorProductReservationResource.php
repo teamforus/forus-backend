@@ -17,6 +17,7 @@ class SponsorProductReservationResource extends BaseProductReservationResource
         'product.organization',
         'product.photos.presets',
         'voucher_transaction',
+        'fund_provider_product_with_trashed',
         'extra_payment.refunds',
         'extra_payment.refunds_active',
     ];
@@ -35,10 +36,10 @@ class SponsorProductReservationResource extends BaseProductReservationResource
 
         return [
             ...$reservation->only([
-                'id', 'state', 'state_locale', 'amount', 'code', 'amount_extra',
+                'id', 'state', 'state_locale', 'code', 'amount_extra',
                 'first_name', 'last_name', 'user_note', 'phone', 'address', 'archived',
             ]),
-            'amount_locale' => currency_format_locale($reservation->amount),
+            ...$this->settlementData($reservation),
             'expired' => $reservation->isExpired(),
             'canceled' => $reservation->isCanceled(),
             'product' => $this->productData($reservation),
@@ -46,6 +47,7 @@ class SponsorProductReservationResource extends BaseProductReservationResource
             'identity_email' => $voucher->identity?->email,
             ...$this->getProductPrice($reservation),
             ...$this->extraPaymentData($reservation),
+            ...$this->externalPaymentData($reservation),
             ...$this->makeTimestamps($reservation->only([
                 'created_at', 'accepted_at', 'rejected_at', 'canceled_at', 'expire_at', 'birth_date',
             ]), true),

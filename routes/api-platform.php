@@ -3,6 +3,7 @@
 use App\Modules\DCP\Http\Controllers\DCPOrderBulksController;
 use App\Modules\DCP\Http\Controllers\DCPOrdersController;
 use App\Modules\RequesterImport\Http\Controllers\RequesterImportRowsController;
+use App\Modules\VoucherPass\Http\Controllers\Requester\VoucherPassesController as RequesterVoucherPassesController;
 use App\Modules\VoucherPass\Http\Controllers\VoucherPassDCPController;
 use App\Modules\VoucherPass\Http\Controllers\VoucherPassesController;
 use Illuminate\Routing\Router;
@@ -327,6 +328,26 @@ $router->group(['middleware' => 'api.auth'], static function () use ($router) {
     $router->post('vouchers/{voucher_number_or_address}/share', "Api\Platform\VouchersController@shareVoucher");
     $router->post('vouchers/{voucher_number_or_address}/deactivate', "Api\Platform\VouchersController@deactivate");
 
+    $router->get('voucher-passes', [RequesterVoucherPassesController::class, 'index']);
+
+    $router->get('voucher-passes/{voucherPass}', [RequesterVoucherPassesController::class, 'show'])
+        ->whereNumber('voucherPass');
+
+    $router->patch('voucher-passes/{voucherPass}/owner-deactivation', [
+        RequesterVoucherPassesController::class, 'updateOwnerDeactivation',
+    ])->whereNumber('voucherPass');
+
+    $router->get('voucher-passes/{voucherPass}/vouchers', [RequesterVoucherPassesController::class, 'vouchers'])
+        ->whereNumber('voucherPass');
+
+    $router->get('voucher-passes/{voucherPass}/reservations', [RequesterVoucherPassesController::class, 'reservations'])
+        ->whereNumber('voucherPass');
+
+    $router->get('voucher-passes/{voucherPass}/transactions', [
+        RequesterVoucherPassesController::class, 'webshopTransactions',
+    ])
+        ->whereNumber('voucherPass');
+
     $router->resource('physical-cards', "Api\Platform\PhysicalCardsController")
         ->only('index');
 
@@ -409,13 +430,10 @@ $router->group(['middleware' => 'api.auth'], static function () use ($router) {
 
     // todo: deprecated, moved store endpoint to separate route provider/vouchers.transactions
     if (!Env::get('DISABLE_FALLBACK_TRANSACTIONS', false)) {
-        $router->resource(
-            'vouchers.transactions',
-            "Api\Platform\Vouchers\TransactionsController"
-        )->parameters([
-            'transactions' => 'transaction_address',
-            'vouchers' => 'voucher_address_or_physical_code',
-        ])->only('index', 'show', 'store');
+        $router->post(
+            'vouchers/{voucher_address_or_physical_code}/transactions',
+            'Api\Platform\Vouchers\TransactionsController@store',
+        )->name('vouchers.transactions.store');
     }
 
     $router->resource(
