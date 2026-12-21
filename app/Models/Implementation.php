@@ -949,6 +949,7 @@ class Implementation extends Model
                 resolve(IdentityProviderAccessService::class)->isLoginConfigured(),
             ...($configKey === self::FRONTEND_WEBSHOP ? [
                 'has_provider_sign_up' => self::hasProviderSignUp(),
+                'has_fund_requests' => self::hasFundRequests(),
                 'webshop_wallet_mode' => $implementation->webshop_wallet_mode?->value ?? WebshopWalletMode::VouchersOnly->value,
                 'webshop_fund_filter_in_wallet' => $implementation->webshop_fund_filter_in_wallet ?? false,
                 'auth_page' => $implementation->authPageConfig(),
@@ -1033,6 +1034,18 @@ class Implementation extends Model
     public static function hasInternalFunds(): bool
     {
         return FundQuery::whereIsInternal(self::activeFundsQuery())->exists();
+    }
+
+    /**
+     * @return bool
+     */
+    public static function hasFundRequests(): bool
+    {
+        return self::activeFundsQuery()
+            ->where('archived', false)
+            ->where('external', false)
+            ->whereRelation('fund_config', 'allow_fund_requests', true)
+            ->exists();
     }
 
     /**
