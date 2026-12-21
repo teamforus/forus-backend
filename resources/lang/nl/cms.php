@@ -615,11 +615,11 @@ return [
                             'name' => 'Titel',
                             'placeholder' => 'Titel...',
                         ],
-                        'link' => [
+                        'url' => [
                             'name' => 'Link',
                             'placeholder' => 'https://voorbeeld.nl',
                         ],
-                        'button_target_blank' => [
+                        'target_blank' => [
                             'name' => 'Link openen in',
                             'options' => [
                                 'same_tab' => [

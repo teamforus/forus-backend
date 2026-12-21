@@ -74,14 +74,14 @@ class CardsCmsBlockConfigTest extends CmsBlockTestCase
         $this->assertSame([
             'image',
             'title',
-            'link',
-            'button_target_blank',
+            'url',
+            'target_blank',
         ], array_column($config->itemFields(CardsCmsBlockConfig::ITEM_TYPE_CARD), 'key'));
 
         $image = $config->itemField(CardsCmsBlockConfig::ITEM_TYPE_CARD, 'image');
         $title = $config->itemField(CardsCmsBlockConfig::ITEM_TYPE_CARD, 'title');
-        $link = $config->itemField(CardsCmsBlockConfig::ITEM_TYPE_CARD, 'link');
-        $targetBlank = $config->itemField(CardsCmsBlockConfig::ITEM_TYPE_CARD, 'button_target_blank');
+        $url = $config->itemField(CardsCmsBlockConfig::ITEM_TYPE_CARD, 'url');
+        $targetBlank = $config->itemField(CardsCmsBlockConfig::ITEM_TYPE_CARD, 'target_blank');
 
         $this->assertSame(CmsBlockConfig::TYPE_MEDIA, $image['type']);
         $this->assertSame('implementation_block_media', $image['media_type']);
@@ -93,10 +93,10 @@ class CardsCmsBlockConfigTest extends CmsBlockTestCase
         $this->assertSame(100, $title['max']);
         $this->assertTrue($title['translatable']);
 
-        $this->assertSame(CmsBlockConfig::TYPE_URL, $link['type']);
-        $this->assertTrue($link['required']);
-        $this->assertSame(200, $link['max']);
-        $this->assertFalse($link['translatable']);
+        $this->assertSame(CmsBlockConfig::TYPE_URL, $url['type']);
+        $this->assertTrue($url['required']);
+        $this->assertSame(200, $url['max']);
+        $this->assertFalse($url['translatable']);
 
         $this->assertSame(CmsBlockConfig::TYPE_BOOLEAN, $targetBlank['type']);
         $this->assertSame(CmsBlockConfig::CONTROL_SELECT, $targetBlank['control']);
@@ -123,21 +123,21 @@ class CardsCmsBlockConfigTest extends CmsBlockTestCase
     /**
      * @return void
      */
-    public function testRequiresCardTitleAndValidLink(): void
+    public function testRequiresCardTitleAndValidUrl(): void
     {
         $page = $this->makeCmsPageAsOwner();
         $blocks = $this->makeValidCmsCardsBlocksPayload();
 
         $blocks[0]['items'][0]['values']['title'] = null;
-        $blocks[0]['items'][0]['values']['link'] = null;
-        $blocks[0]['items'][1]['values']['link'] = 'not-a-url';
+        $blocks[0]['items'][0]['values']['url'] = null;
+        $blocks[0]['items'][1]['values']['url'] = 'not-a-url';
 
         $this->assertValidationErrors(function () use ($page, $blocks) {
             $this->validateBlocks($page, null, $blocks);
         }, [
             'cms_blocks.0.items.0.values.title',
-            'cms_blocks.0.items.0.values.link',
-            'cms_blocks.0.items.1.values.link',
+            'cms_blocks.0.items.0.values.url',
+            'cms_blocks.0.items.1.values.url',
         ]);
     }
 
@@ -151,14 +151,14 @@ class CardsCmsBlockConfigTest extends CmsBlockTestCase
 
         $blocks[0]['values']['content_alignment'] = 'justify';
         $blocks[0]['values']['columns'] = 5;
-        $blocks[0]['items'][0]['values']['button_target_blank'] = 'invalid';
+        $blocks[0]['items'][0]['values']['target_blank'] = 'invalid';
 
         $this->assertValidationErrors(function () use ($page, $blocks) {
             $this->validateBlocks($page, null, $blocks);
         }, [
             'cms_blocks.0.values.content_alignment',
             'cms_blocks.0.values.columns',
-            'cms_blocks.0.items.0.values.button_target_blank',
+            'cms_blocks.0.items.0.values.target_blank',
         ]);
     }
 
@@ -174,7 +174,7 @@ class CardsCmsBlockConfigTest extends CmsBlockTestCase
 
         $blocks[0]['items'][0]['values'] = [
             'title' => 'Gemeente Nijmegen',
-            'link' => 'https://example.com/nijmegen',
+            'url' => 'https://example.com/nijmegen',
         ];
 
         $this->assertBlocksValid($page, null, $blocks);

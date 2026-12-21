@@ -6,9 +6,6 @@ class CardsCmsBlockConfig extends CmsBlockConfig
 {
     public const string KEY = 'cards';
     public const string ITEM_TYPE_CARD = 'card';
-    public const string CONTENT_ALIGNMENT_LEFT = 'left';
-    public const string CONTENT_ALIGNMENT_CENTER = 'center';
-    public const string CONTENT_ALIGNMENT_RIGHT = 'right';
     public const int COLUMNS_ONE = 1;
     public const int COLUMNS_TWO = 2;
     public const int COLUMNS_THREE = 3;
@@ -46,25 +43,7 @@ class CardsCmsBlockConfig extends CmsBlockConfig
         return [
             $this->sectionTitleField(),
             $this->sectionDescriptionField(),
-            [
-                'key' => 'content_alignment',
-                'name' => $this->fieldText('content_alignment', 'name'),
-                'type' => self::TYPE_TEXT,
-                'control' => self::CONTROL_SELECT,
-                'options' => [[
-                    'value' => self::CONTENT_ALIGNMENT_LEFT,
-                    'name' => $this->fieldOptionText('content_alignment', self::CONTENT_ALIGNMENT_LEFT),
-                ], [
-                    'value' => self::CONTENT_ALIGNMENT_CENTER,
-                    'name' => $this->fieldOptionText('content_alignment', self::CONTENT_ALIGNMENT_CENTER),
-                ], [
-                    'value' => self::CONTENT_ALIGNMENT_RIGHT,
-                    'name' => $this->fieldOptionText('content_alignment', self::CONTENT_ALIGNMENT_RIGHT),
-                ]],
-                'required' => false,
-                'default' => self::CONTENT_ALIGNMENT_CENTER,
-                'translatable' => false,
-            ],
+            $this->contentAlignmentField(self::CONTENT_ALIGNMENT_CENTER),
             $this->sectionBackgroundColorField(),
             $this->sectionSpacingField(),
             [
@@ -129,24 +108,24 @@ class CardsCmsBlockConfig extends CmsBlockConfig
             'max' => 100,
             'translatable' => true,
         ], [
-            'key' => 'link',
-            'name' => $this->itemFieldText(self::ITEM_TYPE_CARD, 'link', 'name'),
+            'key' => 'url',
+            'name' => $this->itemFieldText(self::ITEM_TYPE_CARD, 'url', 'name'),
             'type' => self::TYPE_URL,
-            'placeholder' => $this->itemFieldText(self::ITEM_TYPE_CARD, 'link', 'placeholder'),
+            'placeholder' => $this->itemFieldText(self::ITEM_TYPE_CARD, 'url', 'placeholder'),
             'required' => true,
             'max' => 200,
             'translatable' => false,
         ], [
-            'key' => 'button_target_blank',
-            'name' => $this->itemFieldText(self::ITEM_TYPE_CARD, 'button_target_blank', 'name'),
+            'key' => 'target_blank',
+            'name' => $this->itemFieldText(self::ITEM_TYPE_CARD, 'target_blank', 'name'),
             'type' => self::TYPE_BOOLEAN,
             'control' => self::CONTROL_SELECT,
             'options' => [[
                 'value' => false,
-                'name' => $this->itemFieldOptionText(self::ITEM_TYPE_CARD, 'button_target_blank', 'same_tab'),
+                'name' => $this->itemFieldOptionText(self::ITEM_TYPE_CARD, 'target_blank', 'same_tab'),
             ], [
                 'value' => true,
-                'name' => $this->itemFieldOptionText(self::ITEM_TYPE_CARD, 'button_target_blank', 'new_tab'),
+                'name' => $this->itemFieldOptionText(self::ITEM_TYPE_CARD, 'target_blank', 'new_tab'),
             ]],
             'required' => false,
             'default' => false,

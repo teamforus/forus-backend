@@ -311,16 +311,16 @@ abstract class CmsBlockTestCase extends TestCase
                 'values' => [
                     'image' => $mediaUid,
                     'title' => 'Gemeente Nijmegen',
-                    'link' => 'https://example.com/nijmegen',
-                    'button_target_blank' => true,
+                    'url' => 'https://example.com/nijmegen',
+                    'target_blank' => true,
                 ],
             ], [
                 'item_type_key' => CardsCmsBlockConfig::ITEM_TYPE_CARD,
                 'values' => [
                     'image' => null,
                     'title' => 'Gemeente Wijchen',
-                    'link' => 'https://example.com/wijchen',
-                    'button_target_blank' => false,
+                    'url' => 'https://example.com/wijchen',
+                    'target_blank' => false,
                 ],
             ]],
         ]];
