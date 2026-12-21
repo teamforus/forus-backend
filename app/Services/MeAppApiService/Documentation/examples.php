@@ -87,6 +87,9 @@ $subsidizedFund = [
     ...$regularFund,
     'id' => 2,
     'name' => 'Bike Subsidy Fund',
+    'limit' => 3,
+    'end_at' => '2027-12-31',
+    'end_at_locale' => '31 dec, 2027',
     'user_price' => $subsidizedPrice,
 ];
 
@@ -800,7 +803,6 @@ $passReservation = [
     'state' => 'pending',
     'state_locale' => 'In afwachting',
     'expired' => false,
-    'can_view_detail' => true,
     'product' => [
         'id' => 9,
         'name' => 'Fietsslot',
@@ -813,7 +815,7 @@ $passReservation = [
 
 $passReservationExamples = [
     'Owned pass' => $passReservation,
-    'Shared pass' => [...$passReservation, 'can_view_detail' => false],
+    'Shared pass' => $passReservation,
     'Expired pending reservation' => [...$passReservation, 'expired' => true],
     'Informational reservation awaiting checkout price' => [
         ...$passReservation,
@@ -1148,11 +1150,12 @@ return [
             ],
             'ProductFundResource' => [
                 'examples' => [
-                    'Product paid from voucher balance' => $regularFund,
+                    'No per-person limit' => $regularFund,
+                    'Zero per-person limit' => [...$regularFund, 'limit' => 0],
                     'Informational offer priced at checkout' => $informationalFund,
                     'Discount paid directly to the provider' => $discountFund,
                     'Discount paid from voucher balance' => [...$discountFund, 'payment_source' => 'voucher'],
-                    'Product with a fund subsidy' => $subsidizedFund,
+                    'Three per person, product expires before the fund ends' => $subsidizedFund,
                     'External payment with a budget approval' => $externalBudgetFund,
                     'External payment with a subsidy approval' => $externalSubsidizedFund,
                 ],

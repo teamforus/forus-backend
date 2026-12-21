@@ -15,7 +15,6 @@ use App\Events\Vouchers\VoucherSendToEmailEvent;
 use App\Events\VoucherTransactions\VoucherTransactionCreated;
 use App\Exports\VoucherExport;
 use App\Helpers\Number;
-use App\Models\Data\ProductExternalPayment;
 use App\Models\Data\VoucherExportData;
 use App\Models\Enums\ProductPaymentSource;
 use App\Models\Enums\ProductPriceType;
@@ -23,6 +22,10 @@ use App\Models\Enums\VoucherTransactionPaymentMethod;
 use App\Models\Traits\HasDbTokens;
 use App\Models\Traits\HasFormattedTimestamps;
 use App\Models\Traits\HasUniqueNumber;
+use App\Modules\ProductReservation\Data\ProductReservationQuote;
+use App\Modules\ProductReservation\Data\ProductReservationSelection;
+use App\Modules\VoucherPass\Models\VoucherPass;
+use App\Modules\VoucherPass\Queries\VoucherPassQuery;
 use App\Scopes\Builders\FundQuery;
 use App\Scopes\Builders\VoucherQuery;
 use App\Scopes\Builders\VoucherSubQuery;
@@ -1052,17 +1055,22 @@ class Voucher extends Model
     /**
      * @param int $voucherId
      * @param int $productId
-     * @param Closure(Voucher, Product): ProductReservation $book
+     * @param Closure(Voucher, Product): ProductReservation $createReservation
+     * @param Identity|null $requester
+     * @param int|null $passId
      * @throws Throwable
      * @return ProductReservation
      */
-    public static function withReservationBookingLock(
+    public static function withReservationCreationLock(
         int $voucherId,
         int $productId,
-        Closure $book,
+        Closure $createReservation,
+        ?Identity $requester = null,
+        ?int $passId = null,
     ): ProductReservation {
-        return DB::transaction(function () use ($voucherId, $productId, $book) {
-            $voucher = self::query()->lockForUpdate()->find($voucherId);
+        return DB::transaction(function () use ($voucherId, $productId, $createReservation, $requester, $passId) {
+            [$voucher, $pass] = self::lockReservationVoucherAndPass($voucherId, $requester, $passId);
+
             $product = Product::query()->lockForUpdate()->find($productId);
 
             if (!$voucher || !$product) {
@@ -1071,13 +1079,15 @@ class Voucher extends Model
                 ]);
             }
 
-            if (!$product->hasStockForVoucher($voucher)) {
-                throw ValidationException::withMessages([
-                    'product_id' => __('validation.product_reservation.product_sold_out'),
-                ]);
+            if ($pass) {
+                Profile::query()
+                    ->where('identity_id', $pass->owner_identity_id)
+                    ->where('organization_id', $pass->organization_id)
+                    ->sharedLock()
+                    ->first();
             }
 
-            return $book($voucher, $product);
+            return $createReservation($voucher, $product);
         });
     }
 
@@ -1085,7 +1095,7 @@ class Voucher extends Model
      * @param Product $product
      * @param Employee|null $employee
      * @param array $extraData
-     * @param bool|null $hasExtraPayment
+     * @param bool $hasExtraPayment
      * @param bool $allowExternalPayment
      * @param bool $forImmediateAcceptance
      * @throws Throwable
@@ -1099,12 +1109,11 @@ class Voucher extends Model
         bool $allowExternalPayment = false,
         bool $forImmediateAcceptance = false,
     ): ProductReservation {
-        $fundProviderProduct = $product->getFundProviderProduct($this->fund);
-        $paymentSource = $product->paymentSourceFor($fundProviderProduct);
+        $approval = $product->getFundProviderProduct($this->fund);
 
         $error = $product->reservationPaymentError(
             $this->fund,
-            $fundProviderProduct,
+            $approval,
             $allowExternalPayment,
             $forImmediateAcceptance,
         );
@@ -1113,64 +1122,73 @@ class Voucher extends Model
             throw ValidationException::withMessages(['product_id' => $error]);
         }
 
-        if ($paymentSource === ProductPaymentSource::External && !$this->hasMinimumBalanceForExternalPayment()) {
+        $quote = ProductReservationQuote::forVoucher($this, $product, $approval, splitPayment: $hasExtraPayment);
+        $external = $quote->paymentSource === ProductPaymentSource::External;
+
+        if ($external && !$this->hasMinimumBalanceForExternalPayment()) {
             throw ValidationException::withMessages([
                 'voucher_id' => trans('validation.product_reservation.external_payment_min_balance'),
             ]);
         }
 
-        $user_price = $fundProviderProduct?->isPaymentTypeSubsidy()
-            ? $fundProviderProduct->getUserPrice($product->price)
-            : null;
+        return self::createReservationFromSelection(
+            new ProductReservationSelection($product, $this, null, $approval, $quote),
+            $extraData,
+            employee: $employee,
+            waiting: $hasExtraPayment && !$quote->checkoutPriceRequired && !$external,
+        );
+    }
 
-        if (ProductPriceType::forProduct($product)->requiresCheckoutPrice()) {
-            // hold one unit and purchase slot until the provider supplies the price
-            $amount = '0.00';
-            $user_price = '0.00';
-            $extra_amount = 0;
-            $state = ProductReservation::STATE_PENDING;
-        } elseif ($paymentSource === ProductPaymentSource::External) {
-            $payment = ProductExternalPayment::forPrice($product->price, $fundProviderProduct);
+    /**
+     * Persist a server-validated selection. Requester callers hold the booking locks.
+     *
+     * @param ProductReservationSelection $selection
+     * @param array $extraData
+     * @param Identity|null $creator
+     * @param Employee|null $employee
+     * @param bool|null $waiting
+     * @throws Throwable
+     * @return ProductReservation
+     */
+    public static function createReservationFromSelection(
+        ProductReservationSelection $selection,
+        array $extraData,
+        ?Identity $creator = null,
+        ?Employee $employee = null,
+        ?bool $waiting = null,
+    ): ProductReservation {
+        $product = $selection->product;
+        $approval = $selection->approval;
+        $quote = $selection->quote;
+        $waiting ??= $quote->requiresExtraPayment();
 
-            $amount = $payment->amountSponsor;
-            $user_price = '0.00';
-            $extra_amount = 0;
-            $state = ProductReservation::STATE_PENDING;
-        } elseif ($hasExtraPayment) {
-            if ($fundProviderProduct?->isPaymentTypeSubsidy()) {
-                $amount = ($user_price > $this->amount_available) ?
-                    ($product->price - ($user_price - $this->amount_available)) :
-                    $product->price;
-                $extra_amount = $product->price - $amount;
-                $user_price = ($user_price - $extra_amount);
-            } else {
-                $amount = ($product->price > $this->amount_available) ? $this->amount_available : $product->price;
-                $extra_amount = $product->price - $amount;
-            }
-
-            $state = ProductReservation::STATE_WAITING;
-        } else {
-            $amount = $product->price;
-            $state = ProductReservation::STATE_PENDING;
-            $extra_amount = 0;
-        }
+        // A null debit uses the full reservation amount for ordinary voucher payments.
+        $voucherDebit = match (true) {
+            $quote->checkoutPriceRequired, $quote->paymentSource === ProductPaymentSource::External => '0.00',
+            $approval?->isPaymentTypeSubsidy() => $quote->amountVoucher,
+            default => null,
+        };
 
         /** @var ProductReservation $reservation */
-        $reservation = $this->product_reservations()->create([
+        $reservation = $selection->voucher->product_reservations()->create([
             'code' => ProductReservation::makeCode(),
-            'amount' => $amount,
-            'amount_voucher' => $user_price,
-            'state' => $state,
+            'amount' => $quote->providerAmount,
+            'amount_voucher' => $voucherDebit,
+            'state' => $waiting ? ProductReservation::STATE_WAITING : ProductReservation::STATE_PENDING,
             'product_id' => $product->id,
             'employee_id' => $employee?->id,
-            'fund_provider_product_id' => $fundProviderProduct?->id,
-            'amount_extra' => $extra_amount,
-            'payment_source' => $paymentSource,
-            'amount_external' => $payment->amountExternal ?? '0.00',
+            'created_by_identity_id' => $creator?->id,
+            'voucher_pass_id' => $selection->pass?->id,
+            'fund_provider_product_id' => $approval?->id,
+            'amount_extra' => $quote->amountExtra ?? '0.00',
+            'payment_source' => $quote->paymentSource,
+            'amount_external' => $quote->amountExternal ?? '0.00',
             ...Arr::only($extraData, [
                 'first_name', 'last_name', 'user_note', 'note', 'phone', 'birth_date',
-                'street', 'house_nr', 'house_nr_addition', 'city', 'postal_code',
+                'street', 'city', 'postal_code',
             ]),
+            'house_nr' => $extraData['house_number'] ?? null,
+            'house_nr_addition' => $extraData['house_number_addition'] ?? null,
             ...$product->only([
                 'price', 'price_type', 'price_discount',
             ]),
@@ -1199,18 +1217,6 @@ class Voucher extends Model
         }
 
         return $reservation;
-    }
-
-    /**
-     * @param Product $product
-     * @param FundProviderProduct|null $approval
-     * @return bool
-     */
-    public function needsOnlineExtraPayment(Product $product, ?FundProviderProduct $approval): bool
-    {
-        return !ProductPriceType::forProduct($product)->requiresCheckoutPrice() &&
-            $product->paymentSourceFor($approval) === ProductPaymentSource::Voucher &&
-            $product->requesterPriceForApproval($approval) > $this->amount_available;
     }
 
     /**
@@ -2076,6 +2082,42 @@ class Voucher extends Model
         }
 
         return null;
+    }
+
+    /**
+     * @param int $voucherId
+     * @param Identity|null $requester
+     * @param int|null $passId
+     * @throws ValidationException
+     * @return array{Voucher|null, VoucherPass|null}
+     */
+    private static function lockReservationVoucherAndPass(int $voucherId, ?Identity $requester, ?int $passId): array
+    {
+        $vouchers = self::query();
+
+        if ($requester && $passId === null) {
+            $vouchers->where('identity_id', $requester->id);
+        }
+
+        $voucher = $vouchers->lockForUpdate()->find($voucherId);
+
+        $pass = $requester && $passId !== null
+            ? VoucherPassQuery::forIdentity($requester->id)->lockForUpdate()->find($passId)
+            : null;
+
+        if ($passId !== null && !$pass) {
+            throw ValidationException::withMessages([
+                'pass_id' => __('validation.exists', ['attribute' => __('validation.attributes.pass_id')]),
+            ]);
+        }
+
+        if ($requester && (!$voucher || ($pass && $voucher->identity_id !== $pass->owner_identity_id))) {
+            throw ValidationException::withMessages([
+                'voucher_id' => __('validation.exists', ['attribute' => __('validation.attributes.voucher_id')]),
+            ]);
+        }
+
+        return [$voucher, $pass];
     }
 
     /**

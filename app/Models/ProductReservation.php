@@ -17,6 +17,7 @@ use App\Models\Enums\ProductPriceType;
 use App\Models\Enums\VoucherTransactionPaymentMethod;
 use App\Models\Traits\HasNotes;
 use App\Modules\Voucher\Data\ReservationRedemptionQuote;
+use App\Modules\VoucherPass\Models\VoucherPass;
 use App\Scopes\Builders\ProductQuery;
 use App\Services\EventLogService\Traits\HasLogs;
 use App\Services\MollieService\Exceptions\MollieException;
@@ -42,6 +43,8 @@ use Throwable;
  * @property int $id
  * @property int $product_id
  * @property int $voucher_id
+ * @property int|null $voucher_pass_id
+ * @property int|null $created_by_identity_id
  * @property int|null $employee_id
  * @property int|null $voucher_transaction_id
  * @property int|null $fund_provider_product_id
@@ -78,6 +81,7 @@ use Throwable;
  * @property Carbon|null $deleted_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read \App\Models\Identity|null $created_by_identity
  * @property-read \Illuminate\Database\Eloquent\Collection|\App\Models\ProductReservationFieldValue[] $custom_fields
  * @property-read int|null $custom_fields_count
  * @property-read \App\Models\Employee|null $employee
@@ -95,6 +99,7 @@ use Throwable;
  * @property-read \Illuminate\Database\Eloquent\Collection|\App\Models\ProviderMessage[] $provider_messages
  * @property-read int|null $provider_messages_count
  * @property-read \App\Models\Voucher $voucher
+ * @property-read \App\Modules\VoucherPass\Models\VoucherPass|null $voucher_pass
  * @property-read \App\Models\VoucherTransaction|null $voucher_transaction
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation newModelQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation newQuery()
@@ -113,6 +118,7 @@ use Throwable;
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereCity($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereCode($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereCreatedByIdentityId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereDeletedAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereEmployeeId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereFirstName($value)
@@ -136,6 +142,7 @@ use Throwable;
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereUpdatedAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereUserNote($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereVoucherId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereVoucherPassId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation whereVoucherTransactionId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation withTrashed()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|ProductReservation withoutTrashed()
@@ -225,7 +232,8 @@ class ProductReservation extends Model
      * @var string[]
      */
     protected $fillable = [
-        'product_id', 'voucher_id', 'voucher_transaction_id', 'fund_provider_product_id',
+        'product_id', 'voucher_id', 'voucher_pass_id', 'created_by_identity_id',
+        'voucher_transaction_id', 'fund_provider_product_id',
         'amount', 'amount_voucher', 'state', 'accepted_at', 'rejected_at', 'canceled_at',
         'price', 'price_type', 'price_discount', 'code', 'note', 'employee_id',
         'first_name', 'last_name', 'user_note', 'phone', 'address', 'birth_date', 'archived',
@@ -268,7 +276,7 @@ class ProductReservation extends Model
     {
         return trim($value ?: sprintf('%s %s', $this->street ?: '', implode(', ', array_filter([
             $this->house_nr, $this->house_nr_addition, $this->postal_code, $this->city,
-        ]))));
+        ], filled(...)))));
     }
 
     /**
@@ -297,6 +305,22 @@ class ProductReservation extends Model
     public function voucher(): BelongsTo
     {
         return $this->belongsTo(Voucher::class);
+    }
+
+    /**
+     * @return BelongsTo
+     */
+    public function voucher_pass(): BelongsTo
+    {
+        return $this->belongsTo(VoucherPass::class);
+    }
+
+    /**
+     * @return BelongsTo
+     */
+    public function created_by_identity(): BelongsTo
+    {
+        return $this->belongsTo(Identity::class);
     }
 
     /**
@@ -903,7 +927,7 @@ class ProductReservation extends Model
      */
     public function isCancelableByRequester(): bool
     {
-        if (!$this->isWaiting() && !$this->isPending()) {
+        if (!$this->isPendingOrWaitingWithoutTransaction()) {
             return false;
         }
 
@@ -936,12 +960,13 @@ class ProductReservation extends Model
     }
 
     /**
+     * @param Closure|null $authorize
      * @throws Throwable
      * @return bool|null
      */
-    public function cancelByClient(): ?bool
+    public function cancelByClient(?Closure $authorize = null): ?bool
     {
-        return $this->cancelByState(self::STATE_CANCELED_BY_CLIENT);
+        return $this->cancelByState(self::STATE_CANCELED_BY_CLIENT, $authorize);
     }
 
     /**
@@ -955,19 +980,22 @@ class ProductReservation extends Model
 
     /**
      * @param string $state
+     * @param Closure|null $authorize
      * @throws Throwable
      * @return bool
      */
-    public function cancelByState(string $state): bool
+    public function cancelByState(string $state, ?Closure $authorize = null): bool
     {
-        return $this->withReservationLock(function (self $lockedReservation) use ($state): bool {
-            $reservationHasTransaction = $lockedReservation->voucher_transaction_id !== null;
-
-            if ($reservationHasTransaction || (!$lockedReservation->isWaiting() && !$lockedReservation->isPending())) {
+        return $this->withReservationLock(function (self $lockedReservation) use ($state, $authorize): bool {
+            if (!$lockedReservation->isPendingOrWaitingWithoutTransaction()) {
                 return false;
             }
 
             if ($state === self::STATE_CANCELED_BY_CLIENT) {
+                if ($authorize) {
+                    $authorize($lockedReservation);
+                }
+
                 $lockedReservation->load(['extra_payment' => fn (HasOne $query) => $query->lockForUpdate()]);
 
                 if (!$lockedReservation->isCancelableByRequester()) {
@@ -1342,6 +1370,14 @@ class ProductReservation extends Model
             $this->voucher->fund_id,
             filterExcludedProviders: true,
         )->exists();
+    }
+
+    /**
+     * @return bool
+     */
+    private function isPendingOrWaitingWithoutTransaction(): bool
+    {
+        return $this->voucher_transaction_id === null && ($this->isWaiting() || $this->isPending());
     }
 
     /**

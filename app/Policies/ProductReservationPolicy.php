@@ -11,6 +11,7 @@ use App\Models\ProductReservation;
 use App\Models\ProviderMessage;
 use App\Models\ReservationField;
 use App\Models\Voucher;
+use App\Modules\VoucherPass\Queries\VoucherPassQuery;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
 
@@ -70,6 +71,25 @@ class ProductReservationPolicy
     public function view(Identity $identity, ProductReservation $productReservation): bool
     {
         return $productReservation->voucher->identity_id === $identity->id;
+    }
+
+    /**
+     * @param Identity $identity
+     * @param ProductReservation $productReservation
+     * @return bool
+     */
+    public function viewAsRequester(Identity $identity, ProductReservation $productReservation): bool
+    {
+        if ($this->view($identity, $productReservation)) {
+            return true;
+        }
+
+        $voucher = Voucher::query()
+            ->whereKey($productReservation->voucher_id)
+            ->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER)
+            ->whereDoesntHave('product_reservation');
+
+        return VoucherPassQuery::whereVouchersSharedWith($voucher, $identity->id)->exists();
     }
 
     /**
@@ -136,12 +156,12 @@ class ProductReservationPolicy
         Identity $identity,
         ProductReservation $productReservation,
     ): Response|bool {
-        if (!$productReservation->isWaiting() && !$productReservation->isPending()) {
-            return $this->deny('Only pending reservations can be canceled.');
+        if (!$this->viewAsRequester($identity, $productReservation)) {
+            return false;
         }
 
-        if ($productReservation->voucher->identity_id !== $identity->id) {
-            return false;
+        if (!$productReservation->isWaiting() && !$productReservation->isPending()) {
+            return $this->deny('Only pending reservations can be canceled.');
         }
 
         if ($productReservation->isCancelableByRequester()) {
@@ -319,6 +339,10 @@ class ProductReservationPolicy
      */
     public function checkoutExtraPayment(Identity $identity, ProductReservation $reservation): Response|bool
     {
+        if (!$this->viewAsRequester($identity, $reservation)) {
+            return false;
+        }
+
         if (!$reservation->isWaiting()) {
             return $this->deny(__('policies.reservations.not_waiting'));
         }
@@ -335,7 +359,7 @@ class ProductReservationPolicy
             return $this->deny(__('policies.reservations.extra_payment_time_expired'));
         }
 
-        return $reservation->voucher->identity_id === $identity->id;
+        return true;
     }
 
     /**

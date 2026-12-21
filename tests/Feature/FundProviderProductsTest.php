@@ -167,15 +167,18 @@ class FundProviderProductsTest extends TestCase
             $voucher = $this->setupVoucher($fundProvider, $balance);
             $headers = $this->makeWebshopHeaders($voucher->identity, $fund);
 
-            $this
-                ->apiGetWebshopVouchersRequest($headers, [
-                    'product_id' => $product->id,
-                    'type' => 'regular',
-                    'state' => 'active',
-                ])
+            $options = $this
+                ->apiGetReservationOptionsRequest($product->id, $headers)
                 ->assertOk()
-                ->assertJsonPath('data.0.id', $voucher->id)
-                ->assertJsonPath('data.0.query_product.reservable', $expectedReservable);
+                ->assertJsonPath('data.direct_voucher_ids', $expectedReservable ? [$voucher->id] : [])
+                ->assertJsonCount($expectedReservable ? 1 : 0, 'data.vouchers');
+
+            if ($expectedReservable) {
+                $options
+                    ->assertJsonPath('data.vouchers.0.quote.price_user', '100.00')
+                    ->assertJsonPath('data.vouchers.0.quote.amount_external', '100.00')
+                    ->assertJsonPath('data.vouchers.0.quote.amount_voucher', '0.00');
+            }
         }
     }
 
@@ -227,19 +230,12 @@ class FundProviderProductsTest extends TestCase
         $this->assertTrue($unrelated->hasMinimumBalanceForExternalPayment());
         $this->assertFalse($unrelated->expired);
 
-        $vouchers = $this
-            ->apiGetWebshopVouchersRequest($headers, [
-                'product_id' => $product->id,
-                'type' => 'regular',
-                'state' => 'active',
-            ])
+        $this
+            ->apiGetReservationOptionsRequest($product->id, $headers)
             ->assertOk()
-            ->assertJsonCount(2, 'data')
-            ->collect('data')
-            ->keyBy('id');
-
-        $this->assertTrue($vouchers[$voucher->id]['query_product']['reservable']);
-        $this->assertFalse($vouchers[$unrelated->id]['query_product']['reservable']);
+            ->assertJsonPath('data.direct_voucher_ids', [$voucher->id])
+            ->assertJsonCount(1, 'data.vouchers')
+            ->assertJsonPath('data.vouchers.0.id', $voucher->id);
 
         $this->assertSame('10.00', $unrelated->fresh()->amount_available);
         $this->assertSame(0, $product->countReserved());
@@ -281,10 +277,10 @@ class FundProviderProductsTest extends TestCase
         $fund->fund_config->forceFill(['show_payment_source' => false])->save();
 
         $this
-            ->apiGetWebshopVouchersRequest($headers, ['product_id' => $product->id, 'type' => 'regular'])
+            ->apiGetReservationOptionsRequest($product->id, $headers)
             ->assertOk()
-            ->assertJsonPath('data.0.id', $voucher->id)
-            ->assertJsonPath('data.0.query_product.reservable', false);
+            ->assertJsonPath('data.direct_voucher_ids', [])
+            ->assertJsonPath('data.vouchers', []);
 
         $this->makeProductReservation($voucher, $product, false, [
             'product_id' => __('validation.external_payment_disabled'),
@@ -565,6 +561,18 @@ class FundProviderProductsTest extends TestCase
         $belowMinimum = $this->setupVoucher($fundProvider, 4.99);
         $voucher = $this->setupVoucher($fundProvider, 5);
 
+        $headers = $this->makeWebshopHeaders($voucher->identity, $fund);
+
+        $this
+            ->apiGetReservationOptionsRequest($product->id, $headers)
+            ->assertOk()
+            ->assertJsonPath('data.vouchers.0.id', $voucher->id)
+            ->assertJsonPath('data.vouchers.0.quote.payment_source', 'external')
+            ->assertJsonPath('data.vouchers.0.quote.price_type', 'discount_fixed')
+            ->assertJsonPath('data.vouchers.0.quote.price_discount', '5.00')
+            ->assertJsonPath('data.vouchers.0.quote.checkout_price_required', true)
+            ->assertJsonPath('data.vouchers.0.quote.price_user', null);
+
         $this
             ->makeReservationStoreRequest($belowMinimum, $product)
             ->assertUnprocessable()
@@ -694,11 +702,31 @@ class FundProviderProductsTest extends TestCase
 
         $purchase->fund_provider_product->replicate()->fill(['limit_per_identity' => 1])->save();
 
+        $voucher->update(['expire_at' => today()->addWeek()]);
+        $offerExpiry = $fundProvider->fund->end_date->toDateString();
+
         $this
             ->apiGetProductRequest($product, $voucher->identity)
             ->assertOk()
             ->assertJsonPath('data.funds.0.id', $voucher->fund_id)
-            ->assertJsonPath('data.funds.0.limit', 0);
+            ->assertJsonPath('data.funds.0.limit', 1)
+            ->assertJsonPath('data.funds.0.expire_at', $offerExpiry);
+
+        foreach ([false, $voucher->identity] as $viewer) {
+            $this
+                ->apiGetRequesterAppProduct($product, $this->makeRequesterAppHeaders($viewer))
+                ->assertOk()
+                ->assertJsonPath('data.funds.0.limit', 1)
+                ->assertJsonPath('data.funds.0.expire_at', $offerExpiry);
+        }
+
+        $headers = $this->makeWebshopHeaders($voucher->identity, $fundProvider->fund);
+
+        $this
+            ->apiGetReservationOptionsRequest($product->id, $headers)
+            ->assertOk()
+            ->assertJsonPath('data.direct_voucher_ids', [])
+            ->assertJsonPath('data.vouchers', []);
 
         $this
             ->makeReservationStoreRequest($voucher, $product)
@@ -1009,8 +1037,36 @@ class FundProviderProductsTest extends TestCase
         $this->makeProductReservation($voucher, $product, assertSuccess: true);
         $this->makeProductReservation($voucher, $product, assertSuccess: true);
 
-        // assert throttling reached at 4 pending reservations
-        $this->makeProductReservation($voucher, $product, assertSuccess: false, assertErrors: ['product_id']);
+        $otherVoucher = $this->makeTestVoucher($fundProvider->fund, $voucher->identity, amount: 100);
+        $headers = $this->makeWebshopHeaders($voucher->identity, $fundProvider->fund);
+
+        $this
+            ->apiGetReservationOptionsRequest($product->id, $headers)
+            ->assertOk()
+            ->assertJsonPath('data.direct_voucher_ids', [$otherVoucher->id])
+            ->assertJsonCount(1, 'data.vouchers')
+            ->assertJsonPath('data.vouchers.0.id', $otherVoucher->id);
+
+        $fields = [
+            'product_id' => $product->id,
+            'voucher_id' => $voucher->id,
+            'first_name' => 'Ada',
+            'last_name' => 'Dijk',
+        ];
+
+        $this
+            ->apiValidateReservationFieldsRequest([...$fields, 'voucher_id' => $otherVoucher->id], $headers)
+            ->assertSuccessful();
+
+        $limitError = ['product_id' => __('validation.product_reservation.reservations_limit_reached', ['count' => 4])];
+
+        $this
+            ->apiValidateReservationFieldsRequest($fields, $headers)
+            ->assertUnprocessable()
+            ->assertOnlyJsonValidationErrors($limitError);
+
+        $this->makeProductReservation($voucher, $product, assertSuccess: false, assertErrors: $limitError);
+
         $this->apiDeleteProduct($fundProvider->organization, $product, $fundProvider->organization->identity);
         $this->travelBack();
     }

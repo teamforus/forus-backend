@@ -1517,11 +1517,7 @@ trait MakesApiRequests
         array $data,
         Identity $identity,
     ): TestResponse {
-        return $this->postJson(
-            '/api/v1/platform/product-reservations',
-            $data,
-            $this->makeApiHeaders($identity),
-        );
+        return $this->apiStoreProductReservationRequest($data, $this->makeApiHeaders($identity));
     }
 
     /**
@@ -1549,11 +1545,7 @@ trait MakesApiRequests
         ProductReservation $reservation,
         Identity $identity,
     ): TestResponse {
-        return $this->postJson(
-            "/api/v1/platform/product-reservations/$reservation->id/cancel",
-            [],
-            $this->makeApiHeaders($identity),
-        );
+        return $this->apiCancelWebshopReservationRequest($reservation, $this->makeApiHeaders($identity));
     }
 
     /**
@@ -1772,6 +1764,99 @@ trait MakesApiRequests
         ], [
             $fund->fund_config->csv_primary_key => $primaryKey ?: token_generator()->generate(32),
         ]);
+    }
+
+    /**
+     * @param int $productId
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetReservationOptionsRequest(int $productId, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/products/$productId/reservation-options", $headers);
+    }
+
+    /**
+     * @param array $data
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiValidateReservationFieldsRequest(array $data, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/platform/product-reservations/validate-fields', $data, $headers);
+    }
+
+    /**
+     * @param array $data
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiValidateReservationAddressRequest(array $data, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/platform/product-reservations/validate-address', $data, $headers);
+    }
+
+    /**
+     * @param array $data
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiStoreProductReservationRequest(array $data, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/platform/product-reservations', $data, $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopReservationsRequest(array $headers): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/product-reservations', $headers);
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopReservationRequest(ProductReservation $reservation, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/product-reservations/$reservation->id", $headers);
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiCancelWebshopReservationRequest(ProductReservation $reservation, array $headers): TestResponse
+    {
+        return $this->postJson("/api/v1/platform/product-reservations/$reservation->id/cancel", [], $headers);
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiResumeWebshopReservationPayment(ProductReservation $reservation, array $headers): TestResponse
+    {
+        return $this->postJson(
+            "/api/v1/platform/product-reservations/$reservation->id/extra-payment/checkout",
+            [],
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassReservationsRequest(VoucherPass $pass, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/voucher-passes/$pass->id/reservations", $headers);
     }
 
     /**

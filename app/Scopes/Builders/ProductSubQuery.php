@@ -15,21 +15,44 @@ use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QBuilder;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class ProductSubQuery
 {
     /**
-     * @param array $options
-     * @param Builder|Relation|Product|null $builder
+     * Keep each voucher's allowance separate, even when several belong to the same fund.
+     *
+     * @param Product $product
+     * @param int[] $voucherIds
      * @throws Exception
-     * @return Builder
+     * @return Builder<Product>
      */
-    public static function appendReservationStats(
-        array $options,
-        Builder|Relation|Product $builder = null,
-    ): Builder {
+    public static function reservationStatsForVouchers(Product $product, array $voucherIds): Builder
+    {
+        $vouchers = Voucher::query()
+            ->whereKey($voucherIds)
+            ->select('id as reservation_voucher_id');
+
+        $products = Product::query()
+            ->whereKey($product->id)
+            ->crossJoinSub($vouchers, 'reservation_vouchers')
+            ->select(['products.*', 'reservation_voucher_id']);
+
+        return self::appendReservationStats([
+            'voucher_id' => DB::raw('reservation_voucher_id'),
+        ], $products);
+    }
+
+    /**
+     * @param array $options
+     * @param Builder<Product> $builder
+     * @throws Exception
+     * @return Builder<Product>
+     */
+    public static function appendReservationStats(array $options, Builder $builder): Builder
+    {
         if (count(array_filter(Arr::only($options, ['identity_id', 'voucher_id', 'fund_id']))) == 0) {
             throw new Exception('At least one filter is required.');
         }
@@ -101,7 +124,7 @@ class ProductSubQuery
         /** @var int|null $fund_id */
         $fund_id = Arr::get($options, 'fund_id');
 
-        /** @var int|null $voucher_id */
+        /** @var int|Expression|array|null $voucher_id */
         $voucher_id = Arr::get($options, 'voucher_id');
 
         /** @var string|null $identity_id */
@@ -109,7 +132,7 @@ class ProductSubQuery
 
         return VoucherQuery::whereNotExpired(
             Voucher::query()->where(function (Builder $builder) use ($identity_id, $voucher_id) {
-                $voucher_id && $builder->whereIn('vouchers.id', (array) $voucher_id);
+                $voucher_id && $builder->whereIn('vouchers.id', Arr::wrap($voucher_id));
                 $identity_id && $builder->whereIn('vouchers.identity_id', (array) $identity_id);
             })->whereHas('fund', function (Builder $builder) use ($fund_id) {
                 $fund_id && $builder->whereIn('funds.id', (array) $fund_id);
@@ -164,7 +187,7 @@ class ProductSubQuery
         /** @var int|null $fund_id */
         $fund_id = Arr::get($options, 'fund_id');
 
-        /** @var int|null $voucher_id */
+        /** @var int|Expression|array|null $voucher_id */
         $voucher_id = Arr::get($options, 'voucher_id');
 
         /** @var string|null $identity_id */
@@ -181,7 +204,7 @@ class ProductSubQuery
 
         if ($voucher_id || $identity_id) {
             $funds->whereHas('vouchers', function (Builder $query) use ($voucher_id, $identity_id) {
-                $voucher_id && $query->whereIn('vouchers.id', (array) $voucher_id);
+                $voucher_id && $query->whereIn('vouchers.id', Arr::wrap($voucher_id));
                 $identity_id && $query->whereIn('vouchers.identity_id', (array) $identity_id);
             });
         }
@@ -217,9 +240,9 @@ class ProductSubQuery
                     ->where(function (Builder $builder) use ($options) {
                         if ($options['voucher_id'] ?? false) {
                             $builder->where(function (Builder|VoucherTransaction $builder) use ($options) {
-                                $builder->whereIn('voucher_id', (array) $options['voucher_id']);
+                                $builder->whereIn('voucher_id', Arr::wrap($options['voucher_id']));
                                 $builder->orWhereRelation('voucher.product_reservation', function (Builder $builder) use ($options) {
-                                    $builder->whereIn('voucher_id', (array) $options['voucher_id']);
+                                    $builder->whereIn('voucher_id', Arr::wrap($options['voucher_id']));
                                 });
                             });
                         }
@@ -239,7 +262,7 @@ class ProductSubQuery
                     ->whereColumn('vouchers.product_id', '=', 'products.id')
                     ->where(function (Builder $builder) use ($options) {
                         if ($options['voucher_id'] ?? false) {
-                            $builder->whereIn('parent_id', (array) $options['voucher_id']);
+                            $builder->whereIn('parent_id', Arr::wrap($options['voucher_id']));
                         } else {
                             $builder->whereNull('parent_id');
                         }
@@ -258,7 +281,7 @@ class ProductSubQuery
                     ->whereColumn('product_id', '=', 'products.id')
                     ->where(function (Builder $builder) use ($options) {
                         if ($options['voucher_id'] ?? false) {
-                            $builder->whereIn('voucher_id', (array) $options['voucher_id']);
+                            $builder->whereIn('voucher_id', Arr::wrap($options['voucher_id']));
                         }
 
                         $builder->whereHas('voucher', function (Builder $builder) use ($options) {
@@ -297,7 +320,7 @@ class ProductSubQuery
         }
 
         return $builder->whereHas('fund', function (Builder $builder) use ($options) {
-            /** @var int|null $fund_voucher_id */
+            /** @var int|Expression|null $fund_voucher_id */
             if ($fund_voucher_id = Arr::get($options, 'fund_voucher_id')) {
                 $builder->whereHas('vouchers', function (Builder $builder) use ($fund_voucher_id) {
                     $builder->where('vouchers.id', $fund_voucher_id);
@@ -345,7 +368,7 @@ class ProductSubQuery
 
         if ($voucherId) {
             return VoucherQuery::whereNotExpiredAndActive(
-                Voucher::query()->whereIn('vouchers.id', (array) $voucherId)
+                Voucher::query()->whereIn('vouchers.id', Arr::wrap($voucherId))
             );
         }
 

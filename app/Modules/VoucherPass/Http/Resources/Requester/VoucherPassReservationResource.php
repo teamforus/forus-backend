@@ -6,7 +6,6 @@ use App\Http\Resources\Small\MediaSmallResource;
 use App\Models\ProductReservation;
 use App\Services\MeAppApiService\Http\Resources\MobileBaseJsonResource;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 /**
  * @property-read ProductReservation $resource
@@ -40,7 +39,6 @@ class VoucherPassReservationResource extends MobileBaseJsonResource
             'price_voucher_locale' => $reservation->requesterPriceSnapshot()->price_locale,
             'external_price_locale' => $reservation->externalPriceLocale(),
             'amount_extra_locale' => $reservation->amount_extra > 0 ? currency_format_locale($reservation->amount_extra) : null,
-            'can_view_detail' => Gate::allows('view', $reservation),
             'product' => [
                 'id' => $product->id,
                 ...$product->translateColumns($product->only([

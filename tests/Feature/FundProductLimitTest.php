@@ -10,6 +10,8 @@ use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\Role;
 use App\Models\Voucher;
+use App\Scopes\Builders\ProductSubQuery;
+use Exception;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -279,6 +281,7 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCountsReservationsWithinFundOnly(): void
@@ -299,7 +302,7 @@ class FundProductLimitTest extends TestCase
         $productB = $this->createProductForReservation($provider, [$fundA]);
         $otherFundProduct = $this->createProductForReservation($provider, [$fundB]);
 
-        $this->makeFundProductLimit($fundA, FundProductLimit::SCOPE_ALL_EXCEPT_SELECTED, 1);
+        $this->makeFundProductLimit($fundA);
 
         $this->createReservation($voucherB, $otherFundProduct);
         $this->createReservation($voucherA, $productA);
@@ -352,6 +355,7 @@ class FundProductLimitTest extends TestCase
      * Assert product B available to reserve and reserve it
      * Assert product C available to reserve and reserve it
      * Assert product D is not available to reserve.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseScopeAllExceptSelected(): void
@@ -383,6 +387,7 @@ class FundProductLimitTest extends TestCase
      * Reserve products A and B
      * Assert product A can still be reserved again because it is already counted
      * Assert product C is not available because it would add a third distinct product.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseScopeAllExceptSelectedAllowsRepeatReservation(): void
@@ -415,6 +420,7 @@ class FundProductLimitTest extends TestCase
      * Assert product B is not available to reserve (as it’s part of limit #2)
      * Assert product C is not available to reserve (as it’s part of limit #2)
      * Assert product D is available to reserve (as part of limits #1).
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseTwoLimits(): void
@@ -459,6 +465,7 @@ class FundProductLimitTest extends TestCase
      * Assert product B is not available to reserve (as it’s part of limit #2)
      * Assert product C is not available to reserve (as it’s part of limit #2)
      * Assert product D is available to reserve (as part of limits #1).
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseTwoDifferentScopes(): void
@@ -538,6 +545,7 @@ class FundProductLimitTest extends TestCase
      * Assert product C not available to reserve (as part of limit 2)
      * Deactivate limit 1
      * Assert product B is available to reserve.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseLimitDeactivate(): void
@@ -578,6 +586,7 @@ class FundProductLimitTest extends TestCase
      * Assert product B is not available to reserve with voucher #1
      * Assert product B is available to reserve with voucher #2 (limits are applied per voucher)
      * Assert product A is not available to reserve with voucher #2.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseTwoVouchers(): void
@@ -609,11 +618,12 @@ class FundProductLimitTest extends TestCase
      * Make voucher #1 for identity and 3 products (A,B,C)
      * Create fund product limit scope ONLY_SELECTED and products (A,B,C) with limit 1
      * Reserve product A with voucher #1
-     * Assert product C has no limit available for the fund on the product details page
+     * Assert the first voucher has no remaining allowance for product C
      * Make voucher #2 for the same identity in the same fund
      * Assert product C has limit available for the fund (voucher #2 can still be used)
      * Reserve product B with voucher #2
      * Assert product C has no limit available for the fund (both vouchers reached the limit).
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitCaseTwoVouchersProductFunds(): void
@@ -655,7 +665,8 @@ class FundProductLimitTest extends TestCase
      * Reserve product #2 with voucher #2
      * Assert product #1 is not available with voucher #1 (product allowance reached)
      * Assert product #1 is not available with voucher #2 (fund product limit reached)
-     * Assert product #1 has no limit available for the fund on the product details page.
+     * Assert product #1 has no limit available for the fund across both vouchers.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitAvailabilityRequiresVoucherWithRemainingProductAllowance(): void
@@ -727,12 +738,14 @@ class FundProductLimitTest extends TestCase
     /**
      * @param Voucher $voucher
      * @param Product $product
+     * @throws Exception
      * @return int|null
      */
     protected function getProductFundLimitAvailable(Voucher $voucher, Product $product): ?int
     {
-        $response = $this->apiGetProductRequest($product, $voucher->identity)->assertSuccessful();
-
-        return collect($response->json('data.funds'))->firstWhere('id', $voucher->fund_id)['limit'] ?? null;
+        return ProductSubQuery::appendReservationStats([
+            'identity_id' => $voucher->identity_id,
+            'fund_id' => $voucher->fund_id,
+        ], Product::whereKey($product->id))->value('limit_available');
     }
 }

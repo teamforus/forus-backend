@@ -6,9 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\SearchProductsRequest;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Resources\ProductBasicResource;
+use App\Http\Resources\Requester\ProductReservationOptionsResource;
 use App\Http\Resources\Requester\ProductResource;
+use App\Models\Enums\PassReservationProfileMode;
+use App\Models\Enums\WebshopWalletMode;
 use App\Models\Product;
+use App\Modules\ProductReservation\Services\ProductReservationOptionsService;
 use App\Searches\ProductSearch;
+use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
@@ -106,6 +111,33 @@ class ProductsController extends Controller
         $this->authorize('showPublic', $product);
 
         return ProductResource::create($product);
+    }
+
+    /**
+     * List usable vouchers and passes for this offer.
+     *
+     * @param BaseFormRequest $request
+     * @param Product $product
+     * @param ProductReservationOptionsService $options
+     * @throws AuthorizationException
+     * @throws Exception
+     * @return ProductReservationOptionsResource
+     */
+    public function reservationOptions(
+        BaseFormRequest $request,
+        Product $product,
+        ProductReservationOptionsService $options,
+    ): ProductReservationOptionsResource {
+        $this->authorize('showPublic', $product);
+
+        $implementation = $request->implementation();
+
+        return new ProductReservationOptionsResource($options->forProduct(
+            $product,
+            $request->identity(),
+            $implementation?->webshop_reservation_mode ?? WebshopWalletMode::VouchersOnly,
+            $implementation?->pass_reservation_profile_mode ?? PassReservationProfileMode::Prefill,
+        ));
     }
 
     /**

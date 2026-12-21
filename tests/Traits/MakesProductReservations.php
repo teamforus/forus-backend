@@ -130,7 +130,76 @@ trait MakesProductReservations
     }
 
     /**
+     * @param Product $product
+     * @param Voucher $voucher
+     * @return array
+     */
+    protected function reservationFields(Product $product, Voucher $voucher): array
+    {
+        return [
+            'product_id' => $product->id,
+            'voucher_id' => $voucher->id,
+            'first_name' => 'John',
+            'last_name' => 'Doe',
+        ];
+    }
+
+    /**
+     * Use a voucher with no prior reservations, child vouchers or transactions.
+     *
+     * @param Voucher $voucher
+     * @param array $fields
+     * @param array $quote
+     * @param array $headers
+     * @param string $error
+     * @return void
+     */
+    protected function assertSelectionRejected(
+        Voucher $voucher,
+        array $fields,
+        array $quote,
+        array $headers,
+        string $error,
+    ): void {
+        $this
+            ->apiValidateReservationFieldsRequest($fields, $headers)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors($error);
+
+        $this->assertBookingRejectedOnUnusedVoucher($voucher, [...$fields, 'quote' => $quote], $headers, $error);
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @param array $data
+     * @param array $headers
+     * @param string $error
+     * @return void
+     */
+    protected function assertBookingRejectedOnUnusedVoucher(
+        Voucher $voucher,
+        array $data,
+        array $headers,
+        string $error,
+    ): void {
+        $balance = $voucher->amount_available;
+        $payments = ReservationExtraPayment::withTrashed()->count();
+
+        $this
+            ->apiStoreProductReservationRequest($data, $headers)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors($error);
+
+        $this->assertDatabaseMissing('product_reservations', ['voucher_id' => $voucher->id]);
+        $this->assertDatabaseMissing('vouchers', ['parent_id' => $voucher->id]);
+        $this->assertDatabaseMissing('voucher_transactions', ['voucher_id' => $voucher->id]);
+        $this->assertSame($payments, ReservationExtraPayment::withTrashed()->count());
+        $this->assertSame($balance, $voucher->refresh()->amount_available);
+    }
+
+    /**
      * @param bool $withReservation
+     * @throws Throwable
      * @return array{
      *     fund: Fund,
      *     product: Product,
