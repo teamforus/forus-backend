@@ -595,12 +595,14 @@ class ProductReservation extends Model
             $fund_end_date
         );
 
-        $unpriced = $this->hasVariablePrice() && $quote === null;
+        $variablePrice = $this->hasVariablePrice();
+        $unpriced = $variablePrice && $quote === null;
 
         return $this->product_voucher->makeTransaction(array_merge([
             'amount' => $this->amount,
             'amount_voucher' => $unpriced ? '0.00' : $this->amount_voucher,
             'product_id' => $this->product_id,
+            'product_price' => $variablePrice ? $quote?->priceAfterDiscount : $this->price,
             'transfer_at' => $transfer_at,
             'employee_id' => $employee?->id,
             'branch_id' => $employee?->office?->branch_id,

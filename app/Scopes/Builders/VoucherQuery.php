@@ -442,18 +442,24 @@ class VoucherQuery
     public static function addBalanceFields(
         Builder|Relation|Voucher $query,
     ): Builder|Relation|Voucher {
+        return $query->addSelect([
+            'balance' => self::balanceSubQuery(),
+        ]);
+    }
+
+    /**
+     * @return QBuilder
+     */
+    public static function balanceSubQuery(): QBuilder
+    {
         $selectQuery = DB::query()->select([
             'amount_total' => static::voucherTotalAmountSubQuery(),
             'amount_spent' => static::voucherAmountSpentSubQuery(),
         ]);
 
-        $query->addSelect([
-            'balance' => DB::query()
-                ->fromSub($selectQuery, 'voucher_payouts')
-                ->selectRaw('`voucher_payouts`.`amount_total` - `voucher_payouts`.`amount_spent`'),
-        ]);
-
-        return $query;
+        return DB::query()
+            ->fromSub($selectQuery, 'voucher_payouts')
+            ->selectRaw('`voucher_payouts`.`amount_total` - `voucher_payouts`.`amount_spent`');
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Events\Products\ProductReserved;
 use App\Events\Products\ProductSoldOut;
 use App\Events\ReservationExtraPayments\ReservationExtraPaymentCreated;
 use App\Models\Enums\WebshopWalletMode;
+use App\Models\FundProductLimit;
 use App\Models\FundProvider;
 use App\Models\Organization;
 use App\Models\Product;
@@ -30,6 +31,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 use Tests\Traits\MakesMollieConnection;
 use Tests\Traits\MakesProductReservations;
+use Tests\Traits\MakesTestFundProductLimits;
 use Tests\Traits\MakesTestFundProviders;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
@@ -52,6 +54,7 @@ class MollieExtraPaymentsTest extends TestCase
     use MakesTestFundProviders;
     use MakesTestVoucherPasses;
     use MakesProductReservations;
+    use MakesTestFundProductLimits;
 
     /**
      * @throws Throwable
@@ -171,7 +174,9 @@ class MollieExtraPaymentsTest extends TestCase
      */
     public function testExtraPaymentReservationEmptyVoucherSuccess(): void
     {
-        $reservation = $this->makeReservation(true);
+        $reservation = $this->makeReservation(emptyVoucher: true, amountLimit: 5);
+        $this->assertSame('0.00', currency_format($reservation->product_voucher->amount));
+        $this->assertSame('10.00', $reservation->amount_extra);
         $this->payExtraPayment($reservation);
     }
 
@@ -790,6 +795,7 @@ class MollieExtraPaymentsTest extends TestCase
             ->assertJsonPath('data.extra_payment.is_refundable', true);
 
         $transaction = $reservation->refresh()->voucher_transaction;
+        $this->assertSame('10.00', $transaction->product_price);
         $transaction->setPaid(null, Carbon::now());
 
         $this
@@ -1062,10 +1068,11 @@ class MollieExtraPaymentsTest extends TestCase
 
     /**
      * @param bool $emptyVoucher
+     * @param int|null $amountLimit
      * @throws Throwable
      * @return ProductReservation
      */
-    private function makeReservation(bool $emptyVoucher = false): ProductReservation
+    private function makeReservation(bool $emptyVoucher = false, ?int $amountLimit = null): ProductReservation
     {
         $fundProvider = $this->prepareFundProvider();
         $this->setupMollieConnection($fundProvider->organization);
@@ -1076,14 +1083,30 @@ class MollieExtraPaymentsTest extends TestCase
 
         $product->update(['price' => 10]);
 
+        if ($amountLimit !== null) {
+            $this->makeFundProductLimit(
+                $voucher->fund,
+                limit: $amountLimit,
+                limitBy: FundProductLimit::LIMIT_BY_AMOUNT,
+            );
+        }
+
         if ($emptyVoucher) {
             $response = $this->makeReservationStoreRequest($voucher, $product);
-            $response->assertUnprocessable();
+            $response->assertUnprocessable()->assertJsonValidationErrorFor('product_id');
 
             $fundProvider->update([
                 'allow_extra_payments' => true,
                 'allow_extra_payments_full' => true,
             ]);
+
+            $headers = $this->makeWebshopHeaders($voucher->identity, $voucher->fund);
+
+            $this
+                ->apiGetReservationOptionsRequest($product->id, $headers)
+                ->assertOk()
+                ->assertJsonPath('data.vouchers.0.quote.amount_voucher', '0.00')
+                ->assertJsonPath('data.vouchers.0.quote.amount_extra', '10.00');
         }
 
         $response = $this->makeReservationStoreRequest($voucher, $product);

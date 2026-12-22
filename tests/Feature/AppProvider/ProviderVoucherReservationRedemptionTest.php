@@ -3,6 +3,7 @@
 namespace Tests\Feature\AppProvider;
 
 use App\Models\Employee;
+use App\Models\FundProductLimit;
 use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\Voucher;
@@ -11,11 +12,95 @@ use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use Tests\Traits\MakesProviderVoucherCheckout;
+use Tests\Traits\MakesTestFundProductLimits;
 use Throwable;
 
 class ProviderVoucherReservationRedemptionTest extends TestCase
 {
     use MakesProviderVoucherCheckout;
+    use MakesTestFundProductLimits;
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testInformationalReservationRespectsAmountLimitAtRedemption(): void
+    {
+        [
+            'provider' => $provider,
+            'fundProvider' => $fundProvider,
+            'voucher' => $voucher,
+            'employee' => $employee,
+        ] = $this->makeVoucherCheckout();
+
+        $headers = $this->makeProviderAppHeaders($employee->identity);
+        $params = ['organization_id' => $provider->id, 'checkout_price' => '40.00'];
+
+        $product = $this->makeTestProduct($provider, 0, attributes: [
+            'price_type' => Product::PRICE_TYPE_INFORMATIONAL,
+            'reservation_policy' => Product::RESERVATION_POLICY_REVIEW,
+        ]);
+
+        $regular = $this->makeTestProduct($provider, 5);
+        $this->approveCheckoutOffer($fundProvider, $product, ['payment_source' => 'voucher']);
+        $this->approveCheckoutOffer($fundProvider, $regular, ['limit_per_identity' => 10]);
+        $limit = $this->makeFundProductLimit($voucher->fund, limit: 40, limitBy: FundProductLimit::LIMIT_BY_AMOUNT);
+
+        $reservation = $this->apiMakeProductReservation([
+            'voucher_id' => $voucher->id,
+            'product_id' => $product->id,
+            'first_name' => 'John',
+            'last_name' => 'Doe',
+        ], $voucher->identity);
+
+        $child = $reservation->product_voucher;
+        $this->assertTrue($reservation->isPending());
+        $this->assertSame('0.00', $reservation->amount_voucher);
+
+        $quote = $this
+            ->apiQuoteProviderVoucherReservation($child->address, $reservation->id, $headers, $params)
+            ->assertOk()
+            ->assertJsonPath('data.amount_voucher', '40.00')
+            ->json('data.quote');
+
+        $limit->update(['limit' => 30]);
+        $error = __('validation.product_reservation.no_identity_stock');
+        $payment = [...$params, 'reservation_id' => $reservation->id, 'quote' => $quote];
+
+        $this
+            ->apiQuoteProviderVoucherReservation($child->address, $reservation->id, $headers, $params)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.checkout_price.0', $error);
+
+        $this
+            ->rejectedPayment($child, $headers, $payment, $voucher)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.checkout_price.0', $error);
+
+        $this->assertTrue($reservation->refresh()->isPending());
+        $this->assertSame('60.00', $voucher->fresh()->amount_available);
+
+        $params['checkout_price'] = '25.00';
+
+        $quote = $this
+            ->apiQuoteProviderVoucherReservation($child->address, $reservation->id, $headers, $params)
+            ->assertOk()
+            ->json('data.quote');
+
+        $payment = [...$params, 'reservation_id' => $reservation->id, 'quote' => $quote];
+        $this->payWithVoucher($child->address, $headers, $payment)->assertCreated();
+
+        $this->assertTrue($reservation->refresh()->isAccepted());
+        $this->assertSame('25.00', $reservation->amount_voucher);
+        $this->assertSame('35.00', $voucher->fresh()->amount_available);
+
+        $webshopHeaders = $this->makeWebshopHeaders($voucher->identity, $voucher->fund);
+
+        $this
+            ->apiGetReservationOptionsRequest($regular->id, $webshopHeaders)
+            ->assertOk()
+            ->assertJsonPath('data.vouchers.0.remaining_uses', 1);
+    }
 
     /**
      * @throws Throwable
@@ -137,6 +222,7 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
         $this->assertSame($reservation->amount_external, $transaction->amount_external);
         $this->assertSame('12.00', $transaction->price_before_discount);
         $this->assertSame('7.00', $transaction->price_after_discount);
+        $this->assertSame('7.00', $transaction->product_price);
         $this->assertSame('0.00', currency_format($transaction->amount));
         $this->assertSame('0.00', $transaction->amount_voucher);
         $this->assertSame('card', $transaction->amount_external_payment_method->value);
@@ -419,6 +505,7 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
 
         $this->assertSame('external', $transaction->payment_source->value);
         $this->assertSame('25.00', $transaction->amount_external);
+        $this->assertSame('25.00', $transaction->product_price);
         $this->assertSame('card', $transaction->amount_external_payment_method->value);
         $this->assertNull($transaction->amount_extra_cash);
         $this->assertNull($transaction->amount_extra_payment_method);

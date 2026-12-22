@@ -1166,12 +1166,17 @@ class ProductFundLimitsTest extends TestCase
             ], [
                 'data' => ['identity' => 0, 'voucher' => 0, 'product' => 0],
                 'assert_success' => true,
-                'assert_limits' => [
-                    ['fund_id' => 1, 'limit_available' => null, 'products' => true, 'organizations' => true],
-                ],
             ], [
                 'data' => ['identity' => 0, 'voucher' => 0, 'product' => 0],
                 'assert_success' => false,
+            ]],
+        ], [
+            'type' => 'voucher_transactions',
+            'actions' => [[
+                'identity' => 0, 'voucher' => 0, 'product' => 0, 'assert_success' => false,
+                'assert_limits' => [
+                    ['fund_id' => 1, 'limit_available' => null, 'products' => false, 'organizations' => true],
+                ],
             ]],
         ]],
     ];
@@ -1818,9 +1823,8 @@ class ProductFundLimitsTest extends TestCase
      * Make one voucher for an identity in one fund and one product
      * Set the voucher multiplier to 1, the shared total limit to 2 and the individual allowance to unlimited
      * Assert the product has null limit_available for the fund
-     * Reserve the product twice and assert limit_available remains null after each reservation
-     * Assert the product remains available to the provider after the shared total limit is exhausted
-     * Assert a third reservation is rejected because the shared total limit is exhausted.
+     * Reserve the product twice and assert a third reservation and a direct purchase are rejected
+     * Assert the exhausted product disappears from the provider list even with unlimited individual use.
      * @throws Throwable
      * @return void
      */
@@ -2138,7 +2142,7 @@ class ProductFundLimitsTest extends TestCase
             $transaction = VoucherTransaction::find($response->json('data.id'));
             $this->assertNotNull($transaction, 'Voucher transaction not found');
         } else {
-            $response->assertJsonValidationErrorFor('product_id');
+            $response->assertUnprocessable()->assertJsonValidationErrorFor('product_id');
         }
     }
 

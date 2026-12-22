@@ -1193,11 +1193,15 @@ trait MakesApiRequests
     /**
      * @param Product $product
      * @param Identity|IdentityProxy $identity
+     * @param array $headers
      * @return TestResponse
      */
-    public function apiGetProductRequest(Product $product, Identity|IdentityProxy $identity): TestResponse
-    {
-        return $this->getJson("/api/v1/platform/products/$product->id", $this->makeApiHeaders($identity));
+    public function apiGetProductRequest(
+        Product $product,
+        Identity|IdentityProxy $identity,
+        array $headers = [],
+    ): TestResponse {
+        return $this->getJson("/api/v1/platform/products/$product->id", $this->makeApiHeaders($identity, $headers));
     }
 
     /**
@@ -1441,16 +1445,21 @@ trait MakesApiRequests
     }
 
     /**
-     * @param Voucher $voucher
+     * @param Voucher|string $voucher
      * @param Identity $identity
+     * @param array $query
      * @return TestResponse
      */
     public function apiMeAppVoucherProductsAsProviderRequest(
-        Voucher $voucher,
-        Identity $identity
+        Voucher|string $voucher,
+        Identity $identity,
+        array $query = [],
     ): TestResponse {
+        $address = $voucher instanceof Voucher ? $voucher->address : $voucher;
+        $queryString = $query ? '?' . http_build_query($query) : '';
+
         return $this->getJson(
-            '/api/v1/platform/provider/vouchers/' . $voucher->address . '/products',
+            "/api/v1/platform/provider/vouchers/$address/products$queryString",
             $this->makeApiHeaders($identity),
         );
     }
@@ -1518,6 +1527,24 @@ trait MakesApiRequests
         Identity $identity,
     ): TestResponse {
         return $this->apiStoreProductReservationRequest($data, $this->makeApiHeaders($identity));
+    }
+
+    /**
+     * @param Organization $organization
+     * @param array $data
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    public function apiMakeProductReservationAsProviderRequest(
+        Organization $organization,
+        array $data,
+        Identity $identity,
+    ): TestResponse {
+        return $this->postJson(
+            "/api/v1/platform/organizations/$organization->id/product-reservations",
+            $data,
+            $this->makeApiHeaders($identity),
+        );
     }
 
     /**
