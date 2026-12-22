@@ -21,6 +21,7 @@ use App\Scopes\Builders\FundProviderQuery;
 use App\Scopes\Builders\FundQuery;
 use App\Scopes\Builders\OrganizationQuery;
 use App\Scopes\Builders\ProductQuery;
+use App\Scopes\Builders\ProductSubQuery;
 use App\Scopes\Builders\VoucherQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -159,14 +160,17 @@ readonly class ProviderCheckoutService
     {
         $approvalRelations = $this->productApprovalRelations($product);
         $requiresPrice = ProductPriceType::forProduct($product)->requiresCheckoutPrice();
-        $vouchers = (clone $query)->with('product')->with($requiresPrice ? $approvalRelations : [])->get();
+        $vouchers = self::productVoucherQuery(clone $query, $product->id, $requiresPrice)
+            ->with($requiresPrice ? $approvalRelations : [])
+            ->get();
 
         $eligibleVouchers = $vouchers->filter(function (Voucher $voucher) use ($product, $price, $requiresPrice) {
             if (!$this->isProductAvailableForVoucher($voucher, $product)) {
                 return false;
             }
 
-            return !$requiresPrice || self::quoteForProductPurchase($voucher, $product, $price)->hasValidPaymentSplit();
+            return !$requiresPrice || self::quoteForProductPurchase($voucher, $product, $price)
+                ->isWithinCheckoutLimits($voucher['fund_amount_remaining']);
         });
 
         return $query->whereIntegerInRaw('vouchers.id', $eligibleVouchers->modelKeys())->with($approvalRelations);
@@ -184,7 +188,11 @@ readonly class ProviderCheckoutService
         Product $product,
         string $salePrice,
     ): ?ProviderProductQuote {
-        $voucher = $query->with('product')->with($this->productApprovalRelations($product))->first();
+        $requiresPrice = ProductPriceType::forProduct($product)->requiresCheckoutPrice();
+
+        $voucher = self::productVoucherQuery($query, $product->id, $requiresPrice)
+            ->with($this->productApprovalRelations($product))
+            ->first();
 
         if (!$voucher || !$this->isProductAvailableForVoucher($voucher, $product)) {
             return null;
@@ -192,11 +200,7 @@ readonly class ProviderCheckoutService
 
         $quote = self::quoteForProductPurchase($voucher, $product, $salePrice);
 
-        if (ProductPriceType::forProduct($product)->requiresCheckoutPrice() && !$quote->hasValidPaymentSplit()) {
-            return null;
-        }
-
-        return $quote;
+        return $requiresPrice && !$quote->isWithinCheckoutLimits($voucher['fund_amount_remaining']) ? null : $quote;
     }
 
     /**
@@ -393,6 +397,21 @@ readonly class ProviderCheckoutService
             $note,
             $voucherPassId,
         );
+    }
+
+    /**
+     * @param Builder<Voucher> $query
+     * @param int $productId
+     * @param bool $requiresPrice
+     * @return Builder<Voucher>
+     */
+    private static function productVoucherQuery(Builder $query, int $productId, bool $requiresPrice): Builder
+    {
+        if ($requiresPrice) {
+            $query->addSelect(['fund_amount_remaining' => ProductSubQuery::remainingFundAmount($productId)]);
+        }
+
+        return $query->with('product');
     }
 
     /**

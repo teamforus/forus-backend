@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\AppProvider;
 
+use App\Models\FundProductLimit;
 use App\Models\FundProvider;
 use App\Models\Product;
 use App\Models\Voucher;
@@ -9,11 +10,184 @@ use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use Tests\Traits\MakesProviderVoucherCheckout;
+use Tests\Traits\MakesTestFundProductLimits;
 use Throwable;
 
 class ProviderVoucherProductPaymentTest extends TestCase
 {
     use MakesProviderVoucherCheckout;
+    use MakesTestFundProductLimits;
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDirectPurchaseExhaustsFundBudgetAcrossReservationAndCheckout(): void
+    {
+        [
+            'fundProvider' => $fundProvider,
+            'voucher' => $voucher,
+            'employee' => $employee,
+        ] = $this->makeVoucherCheckout();
+
+        $headers = $this->makeProviderAppHeaders($employee->identity);
+        $params = ['organization_id' => $employee->organization_id];
+        $webshopHeaders = $this->makeWebshopHeaders($voucher->identity, $voucher->fund);
+        $reserved = $this->makeTestProduct($employee->organization, 20);
+        $subsidized = $this->makeTestProduct($employee->organization, 40);
+        $finalProduct = $this->makeTestProduct($employee->organization, 10);
+        $other = $this->makeTestProduct($employee->organization, 0.01);
+
+        $this->approveCheckoutOffer($fundProvider, $reserved);
+        $this->approveCheckoutOffer($fundProvider, $subsidized, ['payment_type' => 'subsidy', 'amount' => 20]);
+        $this->approveCheckoutOffer($fundProvider, $finalProduct);
+        $this->approveCheckoutOffer($fundProvider, $other);
+        $this->makeFundProductLimit($voucher->fund, limit: 50, limitBy: FundProductLimit::LIMIT_BY_AMOUNT);
+
+        $reservation = $voucher->reserveProduct($reserved);
+        $earlierQuote = $this
+            ->apiGetProviderVoucherProductQuote($voucher->address, $headers, $params, $other)
+            ->assertOk()
+            ->json('data.quote');
+
+        $reservation->acceptProvider();
+
+        $quote = $this
+            ->apiGetProviderVoucherProductQuote($voucher->address, $headers, $params, $subsidized)
+            ->assertOk()
+            ->assertJsonPath('data.amount_voucher', '20.00')
+            ->json('data.quote');
+
+        $payment = [...$params, 'product_id' => $subsidized->id, 'quote' => $quote];
+
+        $this
+            ->payWithVoucher($voucher->address, $headers, $payment)
+            ->assertCreated()
+            ->assertJsonPath('data.amount', '40.00');
+
+        $this->assertSame('20.00', $voucher->fresh()->amount_available);
+        $this->travel(Config::get('forus.transactions.hard_limit') + 1)->seconds();
+
+        $quote = $this
+            ->apiGetProviderVoucherProductQuote($voucher->address, $headers, $params, $finalProduct)
+            ->assertOk()
+            ->assertJsonPath('data.amount_voucher', '10.00')
+            ->json('data.quote');
+
+        $payment = [...$params, 'product_id' => $finalProduct->id, 'quote' => $quote];
+
+        $this->payWithVoucher($voucher->address, $headers, $payment)->assertCreated();
+        $this->assertSame('10.00', $voucher->fresh()->amount_available);
+
+        $this
+            ->apiGetReservationOptionsRequest($other->id, $webshopHeaders)
+            ->assertOk()
+            ->assertJsonCount(0, 'data.vouchers');
+
+        $this->travel(Config::get('forus.transactions.hard_limit') + 1)->seconds();
+        $this->assertProductUnavailable($voucher, $other, $headers, $params, $earlierQuote);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testExternalPaymentDoesNotConsumeAmountLimit(): void
+    {
+        [
+            'fundProvider' => $fundProvider,
+            'voucher' => $voucher,
+            'employee' => $employee,
+        ] = $this->makeVoucherCheckout();
+
+        $headers = $this->makeProviderAppHeaders($employee->identity);
+        $params = ['organization_id' => $employee->organization_id];
+        $external = $this->makeTestProduct($employee->organization, 50);
+        $regular = $this->makeTestProduct($employee->organization, 40);
+
+        $this->approveCheckoutOffer($fundProvider, $external, [
+            'payment_type' => 'subsidy',
+            'payment_source' => 'external',
+            'amount' => 10,
+        ]);
+
+        $this->approveCheckoutOffer($fundProvider, $regular);
+        $this->makeFundProductLimit($voucher->fund, limit: 40, limitBy: FundProductLimit::LIMIT_BY_AMOUNT);
+
+        $quote = $this
+            ->apiGetProviderVoucherProductQuote($voucher->address, $headers, $params, $external)
+            ->assertOk()
+            ->assertJsonPath('data.amount_voucher', '0.00')
+            ->json('data.quote');
+
+        $this
+            ->payWithVoucher($voucher->address, $headers, [
+                ...$params,
+                'product_id' => $external->id,
+                'quote' => $quote,
+                'amount_external_payment_method' => 'card',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.amount', '10.00')
+            ->assertJsonPath('data.amount_external', '40.00');
+
+        $this->assertSame('60.00', $voucher->fresh()->amount_available);
+
+        $this
+            ->apiGetProviderVoucherProductQuote($voucher->address, $headers, $params, $regular)
+            ->assertOk()
+            ->assertJsonPath('data.amount_voucher', '40.00');
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testExtraPaymentCannotBypassAmountLimit(): void
+    {
+        [
+            'fundProvider' => $fundProvider,
+            'voucher' => $voucher,
+            'employee' => $employee,
+        ] = $this->makeVoucherCheckout();
+
+        $headers = $this->makeProviderAppHeaders($employee->identity);
+        $params = ['organization_id' => $employee->organization_id];
+
+        $voucher->update(['amount' => 50]);
+        $fullBalanceVoucher = $this->makeTestVoucher($voucher->fund, $voucher->identity, amount: 100);
+        $product = $this->makeTestProduct($employee->organization, 80);
+        $this->approveCheckoutOffer($fundProvider, $product);
+
+        $fullQuote = $this
+            ->apiGetProviderVoucherProductQuote($fullBalanceVoucher->address, $headers, $params, $product)
+            ->assertOk()
+            ->assertJsonPath('data.amount_voucher', '80.00')
+            ->json('data.quote');
+
+        $this->makeFundProductLimit($voucher->fund, limit: 60, limitBy: FundProductLimit::LIMIT_BY_AMOUNT);
+        $this->assertProductUnavailable($fullBalanceVoucher, $product, $headers, $params, $fullQuote);
+
+        $splitQuote = $this
+            ->apiGetProviderVoucherProductQuote($voucher->address, $headers, $params, $product)
+            ->assertOk()
+            ->assertJsonPath('data.amount_voucher', '50.00')
+            ->assertJsonPath('data.amount_extra', '30.00')
+            ->json('data.quote');
+
+        $this
+            ->payWithVoucher($voucher->address, $headers, [
+                ...$params,
+                'product_id' => $product->id,
+                'quote' => $splitQuote,
+                'amount_extra_payment_method' => 'cash',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.amount', '50.00')
+            ->assertJsonPath('data.amount_extra', '30.00');
+
+        $this->assertSame(['0.00', 1], $this->paymentState($voucher));
+    }
 
     /**
      * @throws Throwable

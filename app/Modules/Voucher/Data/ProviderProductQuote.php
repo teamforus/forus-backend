@@ -170,6 +170,24 @@ final readonly class ProviderProductQuote
     }
 
     /**
+     * @param string|null $remaining
+     * @return bool
+     */
+    public function isWithinCheckoutLimits(?string $remaining): bool
+    {
+        return $this->hasValidPaymentSplit() && $this->fitsFundAmountLimit($remaining);
+    }
+
+    /**
+     * @param string|null $remaining
+     * @return bool
+     */
+    public function fitsFundAmountLimit(?string $remaining): bool
+    {
+        return $remaining === null || bccomp($this->voucherDebit, $remaining, 2) <= 0;
+    }
+
+    /**
      * @return bool
      */
     public function hasValidPaymentSplit(): bool

@@ -14,6 +14,7 @@ use App\Models\Voucher;
 use App\Scopes\Builders\ProductSubQuery;
 use Exception;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 use Tests\Traits\MakesProductReservations;
@@ -346,6 +347,52 @@ class FundProductLimitTest extends TestCase
         $this->createReservation($voucher, $productA);
         $this->createReservation($voucher, $productB, false);
         $this->createReservation($voucher, $productC);
+        $this->createReservation($voucher, $productA);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDirectPurchaseConsumesOneDistinctProductSlot(): void
+    {
+        Config::set('forus.transactions.hard_limit', 0);
+
+        $fund = $this->makeTestFund($this->makeTestOrganization($this->makeIdentity()));
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity());
+        $owner = $this->makeIdentity();
+        $voucher = $this->makeTestVoucher($fund, $owner, amount: 200, limitMultiplier: 3);
+        $otherVoucher = $this->makeTestVoucher($fund, $owner, amount: 200);
+        $headers = $this->makeWebshopHeaders($owner, $fund);
+        $productA = $this->createProductForReservation($provider, [$fund]);
+        $productB = $this->createProductForReservation($provider, [$fund]);
+        $productC = $this->createProductForReservation($provider, [$fund]);
+
+        $this->makeFundProductLimit($fund, FundProductLimit::SCOPE_ONLY_SELECTED, 2, [
+            $productA->id, $productB->id, $productC->id,
+        ]);
+
+        $seller = $provider->identity;
+        $this->makeProviderVoucherTransaction($voucher, $provider, ['product_id' => $productA->id], $seller);
+        $this->createReservation($voucher, $productA);
+        $this->makeProviderVoucherTransaction($voucher, $provider, ['product_id' => $productB->id], $seller);
+
+        $this
+            ->apiGetReservationOptionsRequest($productC->id, $headers)
+            ->assertOk()
+            ->assertJsonPath('data.direct_voucher_ids', [$otherVoucher->id]);
+
+        $this
+            ->makeReservationStoreRequest($voucher, $productC)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.product_id.0', __('validation.product_reservation.no_identity_stock'));
+
+        $this
+            ->makeProviderVoucherTransactionRequest($voucher, $provider, ['product_id' => $productC->id], $seller)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('product_id');
+
+        $this->assertFalse($voucher->transactions()->where('product_id', $productC->id)->exists());
         $this->createReservation($voucher, $productA);
     }
 
@@ -728,6 +775,34 @@ class FundProductLimitTest extends TestCase
 
         $this
             ->makeReservationStoreRequest($voucher, $product2)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.product_id.0', __('validation.product_reservation.no_identity_stock'));
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testSubsidizedReservationConsumesOnlyVoucherDebit(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor);
+        $voucher = $fund->makeVoucher($this->makeIdentity(), amount: 200);
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity());
+        $subsidized = $this->createProductForReservation($provider, [$fund], 100);
+        $regular = $this->createProductForReservation($provider, [$fund], 30);
+        $other = $this->createProductForReservation($provider, [$fund], 1);
+
+        $subsidized->getFundProviderProduct($fund)->update(['payment_type' => 'subsidy', 'amount' => 30]);
+        $this->makeFundProductLimit($fund, limit: 100, limitBy: FundProductLimit::LIMIT_BY_AMOUNT);
+
+        $reservation = $this->createReservation($voucher, $subsidized);
+        $this->assertSame('70.00', $reservation->amount_voucher);
+        $this->createReservation($voucher, $regular);
+        $this->assertSame('100.00', $voucher->fresh()->amount_available);
+
+        $this
+            ->makeReservationStoreRequest($voucher, $other)
             ->assertUnprocessable()
             ->assertJsonPath('errors.product_id.0', __('validation.product_reservation.no_identity_stock'));
     }

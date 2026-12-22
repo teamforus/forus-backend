@@ -2,6 +2,7 @@
 
 namespace App\Scopes\Builders;
 
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Fund;
 use App\Models\FundProductLimit;
 use App\Models\FundProductLimitProduct;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QBuilder;
 use Illuminate\Database\Query\Expression;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
@@ -85,6 +87,21 @@ class ProductSubQuery
             END AS SIGNED) AS limit_available');
 
         return Product::query()->fromSub($query, 'products');
+    }
+
+    /**
+     * For variable prices the voucher debit is known only at checkout.
+     *
+     * @param int $productId
+     * @return QBuilder
+     */
+    public static function remainingFundAmount(int $productId): QBuilder
+    {
+        $remaining = self::fundLimitsQuery()
+            ->where('limit_by', FundProductLimit::LIMIT_BY_AMOUNT)
+            ->selectRaw('MIN(GREATEST(`limit` - used, 0))');
+
+        return DB::table('products')->where('id', $productId)->selectSub($remaining, 'remaining');
     }
 
     /**
@@ -307,13 +324,26 @@ class ProductSubQuery
      */
     private static function limitByFundAvailableSubQuery(array $options): QBuilder
     {
-        $limits = self::fundLimitUsageQuery(FundProductLimit::SCOPE_ONLY_SELECTED)
-            ->unionAll(self::fundLimitUsageQuery(FundProductLimit::SCOPE_ALL_EXCEPT_SELECTED));
+        $limits = self::fundLimitsQuery()
+            ->leftJoin('fund_provider_products as approval', function (JoinClause $join) {
+                $approvalId = FundProviderProductQuery::latestApprovalIdForFund(DB::raw('vouchers.fund_id'));
+                $join->where('approval.id', $approvalId);
+            })
+            ->selectRaw('limit_by, GREATEST(`limit` - used, 0) AS remaining')
+            ->selectRaw('CASE
+                WHEN approval.payment_source = ? THEN 0
+                WHEN approval.payment_type = ? THEN GREATEST(products.price - COALESCE(approval.amount, 0), 0)
+                ELSE products.price
+            END AS voucher_price', [ProductPaymentSource::External->value, FundProviderProduct::PAYMENT_TYPE_SUBSIDY])
+            ->selectSub(VoucherQuery::balanceSubQuery(), 'balance');
 
-        $quantity = DB::query()->fromSub($limits, 'fund_limits')->selectRaw('MIN(CASE
-            WHEN limit_by = ? THEN GREATEST(`limit` - used, 0) DIV NULLIF(products.price, 0)
-            WHEN used >= `limit` THEN 0
-        END)', [FundProductLimit::LIMIT_BY_AMOUNT]);
+        // Only a shortfall on the voucher itself can lead to a split payment.
+        $quantity = DB::query()->fromSub($limits, 'limits')->selectRaw('MIN(CASE
+            WHEN limit_by = ? THEN IF(remaining = 0, 0, NULL)
+            WHEN products.price_type != ? OR voucher_price = 0 OR balance = 0 THEN NULL
+            WHEN balance < voucher_price THEN IF(balance > 0 AND balance <= remaining, 1, 0)
+            ELSE remaining DIV voucher_price
+        END)', [FundProductLimit::LIMIT_BY_PRODUCTS, Product::PRICE_TYPE_REGULAR]);
 
         $vouchers = self::limitByFundVouchersQuery($options);
 
@@ -369,27 +399,54 @@ class ProductSubQuery
     }
 
     /**
+     * @return QBuilder
+     */
+    private static function fundLimitsQuery(): QBuilder
+    {
+        $limits = self::fundLimitUsageQuery(FundProductLimit::SCOPE_ONLY_SELECTED)
+            ->unionAll(self::fundLimitUsageQuery(FundProductLimit::SCOPE_ALL_EXCEPT_SELECTED));
+
+        return DB::query()->fromSub($limits, 'fund_limits');
+    }
+
+    /**
      * @param string $scope
      * @return Builder<FundProductLimit>
      */
     private static function fundLimitUsageQuery(string $scope): Builder
     {
         $excludeSelected = $scope === FundProductLimit::SCOPE_ALL_EXCEPT_SELECTED;
+
         $selectedProducts = FundProductLimitProduct::query()
             ->select('product_id')
             ->whereColumn('fund_product_limit_id', 'fund_product_limits.id');
 
-        // Repeats do not consume another distinct product slot, but every reservation counts toward the amount.
-        $usage = ProductReservation::query()
+        $reservations = ProductReservation::query()
+            ->selectRaw('product_id, COALESCE(amount_voucher, amount) AS voucher_debit')
             ->whereColumn('product_reservations.voucher_id', 'vouchers.id')
             ->whereNotIn('product_reservations.state', [
                 ...ProductReservation::STATES_CANCELED,
                 ProductReservation::STATE_REJECTED,
-            ])
-            ->whereIn('product_reservations.product_id', $selectedProducts, not: $excludeSelected)
+            ]);
+
+        // Exclude child vouchers because the reservation already counts the redemption.
+        $directPurchases = VoucherTransaction::query()
+            ->selectRaw('product_id, COALESCE(amount_voucher, amount) AS voucher_debit')
+            ->whereNull('vouchers.product_id')
+            ->whereColumn('voucher_transactions.voucher_id', 'vouchers.id')
+            ->whereNotNull('product_id')
+            ->where('target', VoucherTransaction::TARGET_PROVIDER)
+            ->where('state', '!=', VoucherTransaction::STATE_CANCELED);
+
+        $purchases = $reservations->unionAll($directPurchases);
+
+        // Repeated purchases share a distinct product slot, but each purchase counts toward the amount.
+        $usage = DB::query()
+            ->fromSub($purchases, 'purchases')
+            ->whereIn('purchases.product_id', $selectedProducts, not: $excludeSelected)
             ->selectRaw('CASE WHEN fund_product_limits.limit_by = ?
-                THEN COALESCE(SUM(product_reservations.price), 0)
-                ELSE COUNT(DISTINCT NULLIF(product_reservations.product_id, products.id))
+                THEN COALESCE(SUM(purchases.voucher_debit), 0)
+                ELSE COUNT(DISTINCT NULLIF(purchases.product_id, products.id))
             END', [FundProductLimit::LIMIT_BY_AMOUNT]);
 
         return FundProductLimit::query()

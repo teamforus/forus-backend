@@ -2,17 +2,85 @@
 
 namespace Tests\Feature\AppProvider;
 
+use App\Models\FundProductLimit;
 use App\Models\Product;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use Tests\Traits\MakesProviderPassCheckout;
+use Tests\Traits\MakesTestFundProductLimits;
 use Throwable;
 
 class ProviderPassProductPaymentTest extends TestCase
 {
     use MakesProviderPassCheckout;
+    use MakesTestFundProductLimits;
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDiscountPurchaseRespectsRemainingAmountLimit(): void
+    {
+        [
+            'pass' => $pass,
+            'provider' => $provider,
+            'fundProvider' => $fundProvider,
+            'voucher' => $voucher,
+        ] = $this->makePassCheckout();
+
+        $headers = $this->makeProviderAppHeaders($provider->identity);
+        $params = ['organization_id' => $provider->id];
+
+        $product = $this->makeTestProduct($provider, 0, attributes: [
+            'price_type' => Product::PRICE_TYPE_DISCOUNT_PERCENTAGE,
+            'price_discount' => 20,
+        ]);
+
+        $other = $this->makeTestProduct($provider, 10);
+        $this->approveCheckoutOffer($fundProvider, $product, [
+            'payment_source' => 'voucher',
+            'limit_per_identity' => 3,
+        ]);
+
+        $this->approveCheckoutOffer($fundProvider, $other);
+        $this->makeFundProductLimit($voucher->fund, limit: 40, limitBy: FundProductLimit::LIMIT_BY_AMOUNT);
+
+        $choices = fn (string $price) => $this->apiGetProviderPassProductVoucherChoices(
+            $pass,
+            $headers,
+            [...$params, 'checkout_price' => $price],
+            $product,
+        )->assertOk();
+
+        $quote = $choices('50.00')
+            ->assertJsonPath('data.0.id', $voucher->id)
+            ->assertJsonPath('data.0.quote.amount_voucher', '40.00')
+            ->json('data.0.quote');
+
+        $voucher->reserveProduct($other);
+        $this->assertSame('50.00', $voucher->fresh()->amount_available);
+
+        $choices('50.00')->assertJsonPath('data', []);
+
+        $payment = [...$params, ...$this->purchase($voucher, $product)];
+        $this->assertPaymentRejected($pass, $headers, $voucher, [
+            ...$payment,
+            'checkout_price' => '50.00',
+            'quote' => $quote,
+        ]);
+
+        $quote = $choices('25.00')->assertJsonPath('data.0.quote.amount_voucher', '20.00')->json('data.0.quote');
+        $this
+            ->payWithPass($pass, $headers, [...$payment, 'checkout_price' => '25.00', 'quote' => $quote])
+            ->assertCreated();
+
+        $this->assertSame('30.00', $voucher->fresh()->amount_available);
+
+        $choices('12.50')->assertJsonPath('data.0.quote.amount_voucher', '10.00');
+        $choices('12.51')->assertJsonPath('data', []);
+    }
 
     /**
      * @throws Throwable

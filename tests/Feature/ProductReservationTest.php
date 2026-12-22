@@ -203,6 +203,44 @@ class ProductReservationTest extends TestCase
      * @throws Throwable
      * @return void
      */
+    public function testDashboardHidesProductsAtTheTotalLimitWithUnlimitedIndividualUse(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_physical_cards' => true]);
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity(), [
+            'allow_provider_reservations_single' => true,
+        ]);
+
+        $limited = $this->createProductForReservation($provider, [$fund]);
+        $available = $this->createProductForReservation($provider, [$fund]);
+        $limited->getFundProviderProduct($fund)->update(['limit_total' => 1, 'limit_per_identity_unlimited' => true]);
+
+        $voucher = $this->makeTestVoucher($fund, $this->makeIdentity(), amount: 100);
+        $cardNumber = $this->faker->unique()->numerify('############');
+        $voucher->addPhysicalCard($cardNumber);
+
+        $this->withHeader('Client-Type', Implementation::FRONTEND_PROVIDER_DASHBOARD);
+        $query = ['organization_id' => $provider->id, 'reservable' => 1];
+        $products = fn () => $this->apiMeAppVoucherProductsAsProviderRequest($cardNumber, $provider->identity, $query);
+
+        $this->assertListIds($products(), [$limited->id, $available->id]);
+        $this->makeTestVoucher($fund, $this->makeIdentity(), amount: 100)->reserveProduct($limited);
+
+        $this
+            ->apiMakeProductReservationAsProviderRequest($provider, [
+                'number' => $cardNumber,
+                'product_id' => $limited->id,
+            ], $provider->identity)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['product_id' => __('validation.product_reservation.no_total_stock')]);
+
+        $this->assertListIds($products(), [$available->id]);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testDashboardRejectsManualReservationWithExternalPayment(): void
     {
         [$provider, $voucher, $product] = $this->makeDashboardExternalOffer();

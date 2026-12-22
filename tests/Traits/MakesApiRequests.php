@@ -1445,16 +1445,21 @@ trait MakesApiRequests
     }
 
     /**
-     * @param Voucher $voucher
+     * @param Voucher|string $voucher
      * @param Identity $identity
+     * @param array $query
      * @return TestResponse
      */
     public function apiMeAppVoucherProductsAsProviderRequest(
-        Voucher $voucher,
-        Identity $identity
+        Voucher|string $voucher,
+        Identity $identity,
+        array $query = [],
     ): TestResponse {
+        $address = $voucher instanceof Voucher ? $voucher->address : $voucher;
+        $queryString = $query ? '?' . http_build_query($query) : '';
+
         return $this->getJson(
-            '/api/v1/platform/provider/vouchers/' . $voucher->address . '/products',
+            "/api/v1/platform/provider/vouchers/$address/products$queryString",
             $this->makeApiHeaders($identity),
         );
     }

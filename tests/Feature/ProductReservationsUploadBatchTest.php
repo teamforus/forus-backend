@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\FundProductLimit;
 use App\Models\Implementation;
 use App\Models\ProductReservation;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -9,6 +10,7 @@ use Illuminate\Foundation\Testing\WithFaker;
 use Tests\TestCase;
 use Tests\Traits\MakesAssertStoreUploadedCsvFile;
 use Tests\Traits\MakesProductReservations;
+use Tests\Traits\MakesTestFundProductLimits;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Throwable;
@@ -21,6 +23,7 @@ class ProductReservationsUploadBatchTest extends TestCase
     use MakesTestOrganizations;
     use MakesAssertStoreUploadedCsvFile;
     use MakesProductReservations;
+    use MakesTestFundProductLimits;
 
     /**
      * @throws Throwable
@@ -62,6 +65,43 @@ class ProductReservationsUploadBatchTest extends TestCase
         $log = $this->assertLogCreated($employee, $employee::EVENT_UPLOADED_RESERVATIONS, 1);
 
         $this->assertLoggedUploadedFileContent($log, [$data]);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testBatchReportsTheRowExceedingTheSharedFundBudget(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_physical_cards' => true]);
+
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity(), [
+            'allow_provider_reservations_batch' => true,
+        ]);
+
+        [$first, $second] = $this->makeTestProducts($provider, count: 2, price: 30);
+        $this->addProductToFund($fund, $first, approveGlobal: false);
+        $this->addProductToFund($fund, $second, approveGlobal: false);
+        $this->makeFundProductLimit($fund, limit: 50, limitBy: FundProductLimit::LIMIT_BY_AMOUNT);
+
+        $voucher = $fund->makeVoucher($this->makeIdentity(), amount: 100);
+        $card = $voucher->addPhysicalCard((string) random_int(1000000000000000, 9999999999999999));
+
+        $response = $this->apiMakeReservationRequestBatchRequest($provider, [
+            ['number' => $card->code, 'product_id' => $first->id],
+            ['number' => $card->code, 'product_id' => $second->id],
+        ], appendFileData: true);
+
+        $response->assertOk()->assertJsonCount(1, 'reserved');
+        $errors = $response->json('errors');
+        $this->assertSame(['reservations.1'], array_keys($errors));
+        $this->assertStringContainsString('limiet bereikt', $errors['reservations.1'][0]);
+
+        $reservation = $voucher->product_reservations()->sole();
+        $response->assertJsonPath('reserved.0.id', $reservation->id);
+        $this->assertAcceptedProviderReservation($reservation, $voucher, $first);
+        $this->assertSame($reservation->voucher_transaction_id, $fund->voucher_transactions()->sole()->id);
     }
 
     /**
