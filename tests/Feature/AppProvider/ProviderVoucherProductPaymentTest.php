@@ -226,6 +226,7 @@ class ProviderVoucherProductPaymentTest extends TestCase
         $transaction = $this->assertRecordedPayment($response, $voucher, $employee, $product);
 
         $this->assertSame('29.00', currency_format($transaction->amount));
+        $this->assertSame('29.00', $transaction->product_price);
         $this->assertSame('29.00', $transaction->amount_voucher);
         $this->assertSame($productApproval->id, $transaction->fund_provider_product_id);
         $this->assertSame('voucher', $transaction->payment_source->value);
@@ -283,6 +284,7 @@ class ProviderVoucherProductPaymentTest extends TestCase
 
         $this->assertSame('60.00', $transaction->amount_voucher);
         $this->assertSame('60.00', currency_format($transaction->amount));
+        $this->assertSame('75.00', $transaction->product_price);
         $this->assertSame($quote['amount_extra'], currency_format($transaction->amount_extra_cash));
         $this->assertSame('cash', $transaction->amount_extra_payment_method->value);
         $this->assertSame(['0.00', 1], $this->paymentState($voucher));
@@ -339,6 +341,7 @@ class ProviderVoucherProductPaymentTest extends TestCase
         $this->assertNull($transaction->amount_extra_payment_method);
         $this->assertSame('40.00', $transaction->price_before_discount);
         $this->assertSame('32.00', $transaction->price_after_discount);
+        $this->assertSame('32.00', $transaction->product_price);
         $this->assertSame('0.00', $transaction->amount_voucher);
         $this->assertSame('0.00', currency_format($transaction->amount));
         $this->assertSame(['60.00', 1], $this->paymentState($voucher));
@@ -912,6 +915,7 @@ class ProviderVoucherProductPaymentTest extends TestCase
         $this->assertSame('0.00', $transaction->amount_external);
         $this->assertSame('0.00', $transaction->price_before_discount);
         $this->assertSame('0.00', $transaction->price_after_discount);
+        $this->assertSame('0.00', $transaction->product_price);
         $this->assertNull($transaction->amount_extra_cash);
         $this->assertNull($transaction->amount_extra_payment_method);
         $this->assertNull($transaction->amount_external_payment_method);

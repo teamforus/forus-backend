@@ -222,6 +222,7 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
         $this->assertSame($reservation->amount_external, $transaction->amount_external);
         $this->assertSame('12.00', $transaction->price_before_discount);
         $this->assertSame('7.00', $transaction->price_after_discount);
+        $this->assertSame('7.00', $transaction->product_price);
         $this->assertSame('0.00', currency_format($transaction->amount));
         $this->assertSame('0.00', $transaction->amount_voucher);
         $this->assertSame('card', $transaction->amount_external_payment_method->value);
@@ -504,6 +505,7 @@ class ProviderVoucherReservationRedemptionTest extends TestCase
 
         $this->assertSame('external', $transaction->payment_source->value);
         $this->assertSame('25.00', $transaction->amount_external);
+        $this->assertSame('25.00', $transaction->product_price);
         $this->assertSame('card', $transaction->amount_external_payment_method->value);
         $this->assertNull($transaction->amount_extra_cash);
         $this->assertNull($transaction->amount_extra_payment_method);

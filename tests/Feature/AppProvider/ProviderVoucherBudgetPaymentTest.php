@@ -31,6 +31,7 @@ class ProviderVoucherBudgetPaymentTest extends TestCase
         $transaction = $this->assertRecordedPayment($response, $voucher, $employee);
 
         $this->assertSame($data['product_category_id'], $transaction->product_category_id);
+        $this->assertNull($transaction->product_price);
         $this->assertSame('10.00', currency_format($transaction->amount));
         $this->assertSame('0.00', currency_format($transaction->amount_extra_cash));
         $this->assertNull($transaction->amount_extra_payment_method);

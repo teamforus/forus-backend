@@ -129,6 +129,7 @@ class ProviderPassProductPaymentTest extends TestCase
         $transaction = VoucherTransaction::findOrFail($id);
 
         $this->assertSame('90.00', currency_format($transaction->amount));
+        $this->assertSame('100.00', $transaction->product_price);
         $this->assertSame('60.00', $transaction->amount_voucher);
         $this->assertSame('10.00', currency_format($transaction->amount_extra_cash));
         $this->assertSame('card', $transaction->amount_extra_payment_method->value);
@@ -362,6 +363,7 @@ class ProviderPassProductPaymentTest extends TestCase
         $transaction = VoucherTransaction::findOrFail($id);
 
         $this->assertSame($issued->id, $transaction->voucher_id);
+        $this->assertSame('25.00', $transaction->product_price);
         $this->assertSame('25.00', currency_format($transaction->amount));
         $this->assertSame('25.00', $transaction->amount_voucher);
         $this->assertSame(1, $issued->transactions()->count());
@@ -416,6 +418,7 @@ class ProviderPassProductPaymentTest extends TestCase
         $transaction = VoucherTransaction::findOrFail($id);
 
         $this->assertSame('30.00', currency_format($transaction->amount));
+        $this->assertSame('30.00', $transaction->product_price);
         $this->assertSame('0.00', $transaction->amount_voucher);
         $this->assertSame('0.00', $transaction->amount_external);
         $this->assertNull($transaction->amount_external_payment_method);
@@ -595,6 +598,7 @@ class ProviderPassProductPaymentTest extends TestCase
         $this->assertSame('voucher', $transaction->payment_source->value);
         $this->assertSame('45.00', $transaction->price_before_discount);
         $this->assertSame('45.00', $transaction->price_after_discount);
+        $this->assertSame('45.00', $transaction->product_price);
         $this->assertSame('45.00', currency_format($transaction->amount));
         $this->assertSame('35.00', $transaction->amount_voucher);
         $this->assertNull($transaction->amount_external);

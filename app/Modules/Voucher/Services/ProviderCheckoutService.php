@@ -642,6 +642,7 @@ readonly class ProviderCheckoutService
             ),
             'price_before_discount' => $checkoutPrice,
             'price_after_discount' => $checkoutPrice !== null ? $salePrice : null,
+            'product_price' => $quote->productPrice,
             'amount_extra_cash' => bccomp($quote->extraCash, '0', 2) > 0 ? $quote->extraCash : null,
             'product_id' => $product->id,
             'fund_provider_product_id' => $quote->approval?->id,
@@ -725,7 +726,8 @@ readonly class ProviderCheckoutService
      *     payment_source?: ProductPaymentSource, amount_external?: string|null,
      *     amount_extra_payment_method?: VoucherTransactionPaymentMethod|null,
      *     amount_external_payment_method?: VoucherTransactionPaymentMethod|null,
-     *     price_before_discount?: string|null, price_after_discount?: string|null} $payment
+     *     product_price?: string, price_before_discount?: string|null,
+     *     price_after_discount?: string|null} $payment
      * @param string|null $note
      * @param int|null $voucherPassId
      * @return VoucherTransaction

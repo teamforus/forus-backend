@@ -795,6 +795,7 @@ class MollieExtraPaymentsTest extends TestCase
             ->assertJsonPath('data.extra_payment.is_refundable', true);
 
         $transaction = $reservation->refresh()->voucher_transaction;
+        $this->assertSame('10.00', $transaction->product_price);
         $transaction->setPaid(null, Carbon::now());
 
         $this

@@ -2024,7 +2024,8 @@ class Voucher extends Model
      *     payment_source?: ProductPaymentSource, amount_external?: string|null,
      *     amount_extra_payment_method?: VoucherTransactionPaymentMethod|null,
      *     amount_external_payment_method?: VoucherTransactionPaymentMethod|null,
-     *     price_before_discount?: string|null, price_after_discount?: string|null} $payment
+     *     product_price?: string|null, price_before_discount?: string|null,
+     *     price_after_discount?: string|null} $payment
      * @param string|null $note
      * @return VoucherTransaction
      */

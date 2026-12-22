@@ -149,6 +149,7 @@ class ProviderPassReservationRedemptionTest extends TestCase
         $this->assertSame($reservation->amount_external, $transaction->amount_external);
         $this->assertSame('100.00', $transaction->price_before_discount);
         $this->assertSame('80.00', $transaction->price_after_discount);
+        $this->assertSame('80.00', $transaction->product_price);
         $this->assertSame('10.00', currency_format($transaction->amount));
         $this->assertSame('0.00', $transaction->amount_voucher);
         $this->assertSame('card', $transaction->amount_external_payment_method->value);

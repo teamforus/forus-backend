@@ -148,6 +148,7 @@ trait MakesProductReservations
         $this->assertSame($voucher->id, $reservation->product_voucher->parent_id);
         $this->assertSame($reservation->product_voucher->id, $reservation->voucher_transaction->voucher_id);
         $this->assertSame($product->organization_id, $reservation->voucher_transaction->organization_id);
+        $this->assertSame($reservation->price, $reservation->voucher_transaction->product_price);
         $this->assertEquals($product->price, $reservation->voucher_transaction->amount);
     }
 

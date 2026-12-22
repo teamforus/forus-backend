@@ -606,6 +606,7 @@ class FundProviderProductsTest extends TestCase
         $this->assertNull($transaction->amount_external_payment_method);
         $this->assertNull($transaction->price_before_discount);
         $this->assertNull($transaction->price_after_discount);
+        $this->assertNull($transaction->product_price);
     }
 
     /**
@@ -805,6 +806,7 @@ class FundProviderProductsTest extends TestCase
         );
 
         $this->assertSame(currency_format(100), $transaction->amount);
+        $this->assertSame('100.00', $transaction->product_price);
         $this->assertSame(currency_format(70), $transaction->amount_voucher);
         $this->assertVoucherBalance($voucher, amount: 70, spent: 70, available: 0);
     }
