@@ -52,14 +52,23 @@ class ProductFundActionsTest extends DuskTestCase
             ) {
                 // guest without vouchers
                 $this->visitReservationProduct($browser, $implementation, $product);
-                $browser->waitFor('@showApplicableFunds')->assertMissing('@reserveProduct');
+
+                $browser
+                    ->waitFor('@showApplicableFunds')
+                    ->assertVisible('@productLogin')
+                    ->assertMissing('@reserveProduct');
+
                 $this->assertFundsScroll($browser, '@showApplicableFunds');
 
                 // authenticated requester without vouchers
                 $this->loginIdentity($browser, $requester);
                 $this->assertIdentityAuthenticatedOnWebshop($browser, $requester);
                 $this->assertFundActions($browser, $fund, ['fundRequest']);
-                $browser->waitFor('@showApplicableFunds')->assertMissing('@reserveProduct');
+
+                $browser
+                    ->waitFor('@showApplicableFunds')
+                    ->assertMissing('@productLogin')
+                    ->assertMissing('@reserveProduct');
 
                 // pending fund application
                 $records = $this->getVoucherFundSettings()['requester_records'];
@@ -247,8 +256,8 @@ class ProductFundActionsTest extends DuskTestCase
 
     /**
      * @param FundRequest $fundRequest
-     * @return void
      * @throws Throwable
+     * @return void
      */
     private function approveFundRequest(FundRequest $fundRequest): void
     {
