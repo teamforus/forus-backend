@@ -84,6 +84,7 @@ $router->group([], static function () use ($router) {
         ->only('index');
 
     $router->get('products/sample', "Api\Platform\ProductsController@sample");
+    $router->get('products/{product_with_trashed}/reservation-options', 'Api\Platform\ProductsController@reservationOptions');
     $router->post('products/{product}/bookmark', "Api\Platform\ProductsController@bookmark");
     $router->post('products/{product}/remove-bookmark', "Api\Platform\ProductsController@removeBookmark");
 
@@ -368,8 +369,8 @@ $router->group(['middleware' => 'api.auth'], static function () use ($router) {
     $router->resource('product-reservations', "Api\Platform\ProductReservationsController")
         ->only('index', 'store', 'show');
 
-    $router->post('product-reservations/validate-fields', "Api\Platform\ProductReservationsController@storeValidateFields");
-    $router->post('product-reservations/validate-address', "Api\Platform\ProductReservationsController@storeValidateAddress");
+    $router->post('product-reservations/validate-fields', "Api\Platform\ProductReservationsController@validateFields");
+    $router->post('product-reservations/validate-address', "Api\Platform\ProductReservationsController@validateAddress");
 
     $router->group(['prefix' => '/provider'], static function () use ($router) {
         $router->resource('vouchers', "Api\Platform\Provider\VouchersController")

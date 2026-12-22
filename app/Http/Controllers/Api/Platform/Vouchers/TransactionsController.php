@@ -100,6 +100,7 @@ class TransactionsController extends Controller
                 'payment_source' => $unpriced ? ProductPaymentSource::External : ProductPaymentSource::Voucher,
                 'amount_extra_cash' => $amountExtraCash,
                 'product_id' => $product?->id,
+                'product_price' => $product && !$unpriced ? (string) $amount : null,
                 'fund_provider_product_id' => $fundProviderProduct?->id,
                 'state' => $unpriced ? VoucherTransaction::STATE_SUCCESS : $transactionState,
             ], $note);

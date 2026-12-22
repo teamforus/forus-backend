@@ -4,15 +4,14 @@ namespace App\Modules\VoucherPass\Http\Resources\Requester;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Resources\Small\MediaSmallResource;
-use App\Models\Identity;
-use App\Models\Profile;
 use App\Modules\VoucherPass\Enums\VoucherPassAccessType;
 use App\Modules\VoucherPass\Models\VoucherPass;
+use App\Modules\VoucherPass\Queries\VoucherPassQuery;
 use App\Services\MeAppApiService\Http\Resources\MobileBaseJsonResource;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -38,12 +37,8 @@ class VoucherPassResource extends MobileBaseJsonResource
         $loads = parent::load($append);
         $prefix = $append ? "$append." : '';
 
-        $loads[$prefix . 'owner_identity.profiles.profile_records'] = function (HasMany $query) {
-            $query->whereNull('deleted_at')->whereHas('record_type', function (Builder $query) {
-                $query->whereIn('key', [
-                    'given_name', 'family_name_prefix', 'family_name', 'birth_date', 'municipality_code',
-                ]);
-            })->with('record_type');
+        $loads[$prefix . 'owner_identity.profiles.profile_records'] = static function (HasMany $query) {
+            VoucherPassQuery::loadOwnerProfileRecords($query);
         };
 
         return $loads;
@@ -60,7 +55,6 @@ class VoucherPassResource extends MobileBaseJsonResource
 
         $state = $pass->effectiveState();
         $canUpdate = Gate::allows('updateOwnerDeactivation', $pass);
-        $type = $pass->type?->organization_id === $pass->organization_id ? $pass->type : null;
 
         return [
             'id' => $pass->id,
@@ -69,18 +63,9 @@ class VoucherPassResource extends MobileBaseJsonResource
             'state_locale' => trans('states.voucher_passes.' . $state),
             'can_deactivate' => $canUpdate && !$pass->deactivated_by_owner,
             'can_reactivate' => $canUpdate && $pass->deactivated_by_owner,
-            'label' => filled($pass->print_label) ? $pass->print_label : $type?->name,
-            'how_it_works_html' => $type?->how_it_works_html,
-            'style' => [
-                'background_color' => $type?->background_color ?? '#1600B8',
-                'text_color' => $type?->text_color ?? '#FFFFFF',
-                'label_background_color' => $type?->label_background_color ?? '#FF5A20',
-                'label_text_color' => $type?->label_text_color ?? '#000000',
-            ],
             'code' => $state === VoucherPass::STATE_ACTIVE ? $pass->code : null,
-            'access_type' => $pass->owner_identity_id === $identityId ?
-                VoucherPassAccessType::Owned : VoucherPassAccessType::Shared,
-            ...$this->ownerProfileFields($pass->owner_identity, $pass->organization_id),
+            'how_it_works_html' => $pass->issuerType()?->how_it_works_html,
+            ...Arr::except($this->cardFields($identityId, $pass->holderProfileData()), ['first_name', 'last_name']),
             'organization' => [
                 ...$pass->organization->only([
                     'id', 'name', 'email', 'phone',
@@ -94,26 +79,43 @@ class VoucherPassResource extends MobileBaseJsonResource
     }
 
     /**
-     * @param Identity $identity
-     * @param int $organizationId
+     * @param int|null $identityId
+     * @param array $holder
      * @return array
      */
-    private function ownerProfileFields(Identity $identity, int $organizationId): array
+    public function cardFields(?int $identityId, array $holder): array
     {
-        $profile = $identity->profiles->first(fn (Profile $profile) => $profile->organization_id === $organizationId);
-        $records = $profile?->profile_records->unique('record_type.key')->keyBy('record_type.key');
-
-        $name = trim(implode(' ', array_filter([
-            $records?->get('given_name')?->value,
-            $records?->get('family_name_prefix')?->value,
-            $records?->get('family_name')?->value,
-        ], fn (?string $value) => filled($value))));
-
-        $birthDate = $records?->get('birth_date')?->value;
-        $municipalityCode = $records?->get('municipality_code')?->value;
+        $pass = $this->resource;
+        $type = $pass->issuerType();
 
         return [
-            'owner_name' => $name !== '' ? $name : null,
+            'label' => filled($pass->print_label) ? $pass->print_label : $type?->name,
+            'style' => [
+                'background_color' => $type?->background_color ?? '#1600B8',
+                'text_color' => $type?->text_color ?? '#FFFFFF',
+                'label_background_color' => $type?->label_background_color ?? '#FF5A20',
+                'label_text_color' => $type?->label_text_color ?? '#000000',
+            ],
+            'access_type' => $pass->owner_identity_id === $identityId
+                ? VoucherPassAccessType::Owned
+                : VoucherPassAccessType::Shared,
+            ...$this->ownerProfileFields($holder),
+        ];
+    }
+
+    /**
+     * @param array $profile
+     * @return array
+     */
+    private function ownerProfileFields(array $profile): array
+    {
+        $birthDate = $profile['birth_date'];
+        $municipalityCode = $profile['municipality_code'];
+
+        return [
+            ...Arr::only($profile, [
+                'owner_name', 'first_name', 'last_name',
+            ]),
             ...$this->makeTimestamps([
                 'owner_birth_date' => $birthDate && Carbon::hasFormat($birthDate, 'Y-m-d')
                     ? Carbon::createFromFormat('!Y-m-d', $birthDate)

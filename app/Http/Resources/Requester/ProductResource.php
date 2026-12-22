@@ -14,6 +14,9 @@ use App\Models\Product;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
+/**
+ * @property-read Product $resource
+ */
 class ProductResource extends \App\Http\Resources\ProductResource
 {
     use ResolvesProductFeatures;
@@ -39,7 +42,7 @@ class ProductResource extends \App\Http\Resources\ProductResource
     {
         $product = $this->resource;
         $baseRequest = BaseFormRequest::createFrom($request);
-        $funds = $product->trashed() ? collect() : $this->getProductFunds($baseRequest, $product);
+        $funds = $product->trashed() ? collect() : $this->getProductFunds($product);
 
         return [
             ...parent::toArray($request),
