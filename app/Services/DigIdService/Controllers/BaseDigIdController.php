@@ -5,6 +5,7 @@ namespace App\Services\DigIdService\Controllers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DigID\CompleteDigIdRequest;
 use App\Models\Identity;
+use App\Models\Implementation;
 use App\Services\DigIdService\DigIdException;
 use App\Services\DigIdService\DigIdServiceLogger;
 use App\Services\DigIdService\Models\DigIdSession;
@@ -301,8 +302,11 @@ abstract class BaseDigIdController extends Controller
         $session->setIdentity($identity);
         $this->handleBsnAssign($session);
 
+        $redirectHome = $session->isConnectionTypeTvs() && $session->client_type === Implementation::FRONTEND_WEBSHOP;
+
         return $this->makeRedirectResponse($session, [
             'token' => $proxy->exchange_token,
+            ...($redirectHome ? ['target' => 'home'] : []),
         ], sprintf('%s/auth-link', rtrim($session->session_final_url, '/')));
     }
 

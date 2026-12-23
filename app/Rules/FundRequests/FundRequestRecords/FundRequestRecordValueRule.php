@@ -53,7 +53,7 @@ class FundRequestRecordValueRule extends BaseFundRequestRule
             ?? trans('validation.attributes.value');
 
         // validate prefills not modified
-        if ($fundPrefills = $this->request->getIConnectPrefills($criterion->fund)) {
+        if (!$this->forPrevalidationRequestsCSV && ($fundPrefills = $this->request->getIConnectPrefills($criterion->fund))) {
             if (is_array($fundPrefills['error'])) {
                 return $this->reject(Arr::get($fundPrefills, 'error.message'));
             }

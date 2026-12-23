@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'payment_method_required' => 'Kies hoe de klant dit bedrag heeft betaald.',
+    'payment_method_unavailable' => 'Laat de betaalwijze leeg als de klant niets hoeft te betalen.',
+    'invalid_payment_split' => 'Het saldo is te laag voor deze prijs en de klant kan het verschil niet bijbetalen.',
+    'product_quote_changed' => 'De betaalgegevens zijn gewijzigd. Controleer de bedragen en bevestig opnieuw.',
+    'checkout_price_required' => 'Vul de prijs in. Bij korting vult u de prijs vóór korting in.',
+    'checkout_price_unavailable' => 'Voor dit aanbod hoeft u geen prijs in te vullen. Laat dit veld leeg.',
     'duplicate_uid' => 'Deze pas-UID komt meer dan één keer voor in de upload.',
     'uid_in_use' => 'Deze pas-UID wordt al door een andere pas gebruikt.',
     'import_identity_required' => 'Voor dit BSN moeten aanvragergegevens zijn overgenomen bij Personen in deze ' .

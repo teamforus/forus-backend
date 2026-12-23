@@ -15,21 +15,23 @@ use Illuminate\Support\Collection;
 
 class ProductReservationsExport extends BaseExport
 {
+    protected const string DYNAMIC_FIELD_RECORDS = 'records';
+    protected const array DYNAMIC_FIELDS_KEYS = [self::DYNAMIC_FIELD_RECORDS];
+
     protected Collection $fieldList;
     protected static string $transKey = 'reservations';
     protected bool $canViewExtraPayment = false;
 
-    protected const string DYNAMIC_FIELD_RECORDS = 'records';
-    protected const array DYNAMIC_FIELDS_KEYS = [self::DYNAMIC_FIELD_RECORDS];
-
     /**
-     * @var array|string[][]
+     * @var string[]
      */
     protected static array $exportFields = [
         'code',
         'product_name',
         'amount',
         'amount_extra',
+        'amount_external',
+        'payment_source',
         'email',
         'first_name',
         'last_name',
@@ -133,10 +135,14 @@ class ProductReservationsExport extends BaseExport
      */
     protected function getRow(Model|ProductReservation $model): array
     {
+        $amount = $model->reportedSettlementAmount();
+
         return [
             'code' => $model->code,
             'product_name' => $model->product->name,
-            'amount' => currency_format($model->amount),
+            'amount' => $amount === null ? '' : currency_format($amount),
+            'amount_external' => $model->hasUnreportedCheckoutPrice() ? '' : currency_format($model->amount_external),
+            'payment_source' => $model->payment_source->value,
             'email' => $model->voucher->identity?->email,
             'first_name' => $model->first_name,
             'last_name' => $model->last_name,

@@ -9,7 +9,7 @@ use App\Models\Organization;
 use Illuminate\Foundation\Testing\WithFaker;
 use Laravel\Dusk\Browser;
 use Tests\Browser\Traits\HasFrontendActions;
-use Tests\Browser\Traits\RollbackModelsTrait;
+use Tests\Browser\Traits\HasProductReservationActions;
 use Tests\DuskTestCase;
 use Tests\Traits\MakesTestFundRequests;
 use Tests\Traits\MakesTestFunds;
@@ -20,179 +20,126 @@ class ProductFundActionsTest extends DuskTestCase
     use WithFaker;
     use MakesTestFunds;
     use HasFrontendActions;
-    use RollbackModelsTrait;
+    use HasProductReservationActions;
     use MakesTestFundRequests;
 
     /**
-     * Assert available fund actions on product page: reserve product, make fund request, fund activate,
-     * go to fund requests, go to voucher page, external link, not available text.
      * @throws Throwable
+     * @return void
      */
-    public function testProductFundActions()
+    public function testProductFundActionsAndReservationAvailability(): void
     {
-        // Select implementation
         $implementation = Implementation::byKey('nijmegen');
-
         $fundConfigs = $this->getVoucherFundSettings();
-        $payoutFundConfigs = $this->getPayoutFundSettings();
+        $payoutConfigs = $this->getPayoutFundSettings();
 
         $fund = $this->createFund($implementation->organization, $fundConfigs);
         $fund2 = $this->createFund($implementation->organization, $fundConfigs);
-        $fundPayout = $this->createFund($implementation->organization, $payoutFundConfigs);
+        $payout = $this->createFund($implementation->organization, $payoutConfigs);
 
-        $this->rollbackModels([], function () use ($implementation, $fund, $fund2, $fundPayout) {
-            $this->browse(function (Browser $browser) use ($implementation, $fund, $fund2, $fundPayout) {
-                $fundConfigs = $this->getVoucherFundSettings();
-                $payoutFundConfigs = $this->getPayoutFundSettings();
+        try {
+            $requester = $this->makeIdentity($this->makeUniqueEmail());
+            $product = $this->makeTestProviderWithProducts(1)[0];
+            $this->addProductToFund($fund, $product, false);
 
-                $requester = $this->makeIdentity($this->makeUniqueEmail());
+            $this->browse(function (Browser $browser) use (
+                $implementation,
+                $requester,
+                $product,
+                $fund,
+                $fund2,
+                $payout,
+            ) {
+                // guest without vouchers
+                $this->visitReservationProduct($browser, $implementation, $product);
 
-                $browser->visit($implementation->urlWebshop())->waitFor('@headerTitle');
+                $browser
+                    ->waitFor('@showApplicableFunds')
+                    ->assertVisible('@productLogin')
+                    ->assertMissing('@reserveProduct');
+
+                $this->assertFundsScroll($browser, '@showApplicableFunds');
+
+                // authenticated requester without vouchers
                 $this->loginIdentity($browser, $requester);
+                $this->assertIdentityAuthenticatedOnWebshop($browser, $requester);
+                $this->assertFundActions($browser, $fund, ['fundRequest']);
 
-                $product = $this->makeTestProviderWithProducts(1)[0];
-                $this->addProductToFund($fund, $product, false);
+                $browser
+                    ->waitFor('@showApplicableFunds')
+                    ->assertMissing('@productLogin')
+                    ->assertMissing('@reserveProduct');
 
-                $browser->visit($implementation->urlWebshop("products/$product->id"));
-                $browser->waitFor('@productName')->assertSeeIn('@productName', $product->name);
-
-                // assert only fund request button present
-                $browser->waitFor("@listFundsRow$fund->id");
-                $browser->within("@listFundsRow$fund->id", function (Browser $browser) {
-                    $browser->assertPresent('@fundRequest');
-                    $browser->assertMissing('@reserveProduct');
-                    $browser->assertMissing('@fundRequests');
-                    $browser->assertMissing('@fundActivate');
-                    $browser->assertMissing('@pendingButton');
-                    $browser->assertMissing('@voucherButton');
-                    $browser->assertMissing('@externalLink');
-                    $browser->assertMissing('@notAvailable');
-                });
-
-                // create a fund request and assert only fund requests button present
-                $fundRequest = $this->setCriteriaAndMakeFundRequest($requester, $fund, $fundConfigs['requester_records']);
+                // pending fund application
+                $records = $this->getVoucherFundSettings()['requester_records'];
+                $request = $this->setCriteriaAndMakeFundRequest($requester, $fund, $records);
 
                 $browser->refresh();
-                $browser->waitFor('@productName')->assertSeeIn('@productName', $product->name);
-                $browser->waitFor("@listFundsRow$fund->id");
+                $this->assertFundActions($browser, $fund, ['fundRequests']);
 
-                $browser->within("@listFundsRow$fund->id", function (Browser $browser) {
-                    $browser->assertMissing('@fundRequest');
-                    $browser->assertMissing('@reserveProduct');
-                    $browser->assertPresent('@fundRequests');
-                    $browser->assertMissing('@fundActivate');
-                    $browser->assertMissing('@pendingButton');
-                    $browser->assertMissing('@voucherButton');
-                    $browser->assertMissing('@externalLink');
-                    $browser->assertMissing('@notAvailable');
-                });
-
-                // approve fund request and assert only reserve product button present
-                $this->approveFundRequest($fundRequest);
-
+                // approved application with an available voucher
+                $this->approveFundRequest($request);
                 $browser->refresh();
-                $browser->waitFor('@productName')->assertSeeIn('@productName', $product->name);
-                $browser->waitFor("@listFundsRow$fund->id");
+                $this->assertFundActions($browser, $fund, ['walletButton']);
+                $browser->waitFor('@reserveProduct')->assertMissing('@showApplicableFunds');
+                $this->assertFundsScroll($browser, '@seeAllFundOptions');
 
-                $browser->within("@listFundsRow$fund->id", function (Browser $browser) {
-                    $browser->assertMissing('@fundRequest');
-                    $browser->assertPresent('@reserveProduct');
-                    $browser->assertMissing('@fundRequests');
-                    $browser->assertMissing('@fundActivate');
-                    $browser->assertMissing('@pendingButton');
-                    $browser->assertMissing('@voucherButton');
-                    $browser->assertMissing('@externalLink');
-                    $browser->assertMissing('@notAvailable');
-                });
-
-                // Create fund with same criteria
+                // second fund available for activation
                 $this->addProductToFund($fund2, $product, false);
-                $browser->visit($implementation->urlWebshop())->refresh();
-
-                // Assert only activate button is present
-                $browser->visit($implementation->urlWebshop("products/$product->id"));
-                $browser->waitFor('@productName')->assertSeeIn('@productName', $product->name);
-                $browser->waitFor("@listFundsRow$fund2->id");
-
-                $browser->within("@listFundsRow$fund2->id", function (Browser $browser) {
-                    $browser->assertMissing('@fundRequest');
-                    $browser->assertMissing('@reserveProduct');
-                    $browser->assertMissing('@fundRequests');
-                    $browser->assertPresent('@fundActivate');
-                    $browser->assertMissing('@pendingButton');
-                    $browser->assertMissing('@voucherButton');
-                    $browser->assertMissing('@externalLink');
-                    $browser->assertMissing('@notAvailable');
-                });
-
-                // not available text present for this fund
-                $fundRequest = $this->setCriteriaAndMakeFundRequest($requester, $fundPayout, $payoutFundConfigs['requester_records']);
-
-                $this->approveFundRequest($fundRequest);
-                $this->addProductToFund($fundPayout, $product, false);
-
                 $browser->refresh();
-                $browser->waitFor('@productName')->assertSeeIn('@productName', $product->name);
-                $browser->waitFor("@listFundsRow$fundPayout->id");
+                $this->assertFundActions($browser, $fund2, ['fundActivate']);
 
-                $browser->within("@listFundsRow$fundPayout->id", function (Browser $browser) {
-                    $browser->assertMissing('@fundRequest');
-                    $browser->assertMissing('@reserveProduct');
-                    $browser->assertMissing('@fundRequests');
-                    $browser->assertMissing('@fundActivate');
-                    $browser->assertMissing('@pendingButton');
-                    $browser->assertMissing('@voucherButton');
-                    $browser->assertMissing('@externalLink');
-                    $browser->assertPresent('@notAvailable');
-                });
+                // approved payout fund
+                $records = $this->getPayoutFundSettings()['requester_records'];
+                $this->approveFundRequest($this->setCriteriaAndMakeFundRequest($requester, $payout, $records));
 
-                // set sold out product and assert only open voucher button visible for fund
-                $product->update([ 'total_amount' => 0 ]);
+                $this->addProductToFund($payout, $product, false);
+                $browser->refresh();
+                $this->assertFundActions($browser, $payout, ['walletButton']);
+
+                // only regular vouchers are available for reservations
+                $this->openReservationModal($browser);
+                $voucher = $fund->vouchers()->where('identity_id', $requester->id)->sole();
+                $payoutVoucher = $payout->vouchers()->where('identity_id', $requester->id)->sole();
+
+                $browser
+                    ->waitFor("@reservationVoucher$voucher->id")
+                    ->assertMissing("@reservationVoucher$payoutVoucher->id")
+                    ->click('@closeModalButton')
+                    ->waitUntilMissing('@modalProductReserve');
+
+                // sold-out product
+                $product->update(['total_amount' => 0]);
                 $product->updateSoldOutState();
 
                 $browser->refresh();
-                $browser->waitFor('@productName')->assertSeeIn('@productName', $product->name);
-                $browser->waitFor("@listFundsRow$fund->id");
+                $this->assertFundActions($browser, $fund, ['walletButton']);
 
-                $browser->within("@listFundsRow$fund->id", function (Browser $browser) {
-                    $browser->assertMissing('@fundRequest');
-                    $browser->assertMissing('@reserveProduct');
-                    $browser->assertMissing('@fundRequests');
-                    $browser->assertMissing('@fundActivate');
-                    $browser->assertMissing('@pendingButton');
-                    $browser->assertPresent('@voucherButton');
-                    $browser->assertMissing('@externalLink');
-                    $browser->assertMissing('@notAvailable');
-                });
+                $browser
+                    ->waitFor('@showApplicableFunds')
+                    ->assertMissing('@reserveProduct')
+                    ->assertMissing('@seeAllFundOptions');
 
-                // add external link attributes to fund and assert also external link is visible
-                $btnText = $this->faker->word();
-
+                // fund with an external application link
                 $fund->update([
-                    'external_link_text' => $btnText,
-                    'external_link_url' => $this->faker->url(),
+                    'external_link_text' => $this->faker->word(),
+                    'external_link_url' => 'https://example.org/apply',
                 ]);
 
                 $browser->refresh();
-                $browser->waitFor('@productName')->assertSeeIn('@productName', $product->name);
-                $browser->waitFor("@listFundsRow$fund->id");
+                $this->assertFundActions($browser, $fund, ['walletButton', 'externalLink']);
 
-                $browser->within("@listFundsRow$fund->id", function (Browser $browser) use ($btnText) {
-                    $browser->assertMissing('@fundRequest');
-                    $browser->assertMissing('@reserveProduct');
-                    $browser->assertMissing('@fundRequests');
-                    $browser->assertMissing('@fundActivate');
-                    $browser->assertMissing('@pendingButton');
-                    $browser->assertPresent('@voucherButton');
-                    $browser->assertPresent('@externalLink')->assertSeeIn('@externalLink', $btnText);
-                    $browser->assertMissing('@notAvailable');
-                });
+                $browser
+                    ->assertSeeIn("@listFundsRow$fund->id @externalLink", $fund->external_link_text)
+                    ->assertAttribute("@listFundsRow$fund->id @externalLink", 'href', $fund->external_link_url);
+
+                $this->logout($browser);
             });
-        }, function () use ($fund, $fund2, $fundPayout) {
-            $fund && $this->deleteFund($fund);
-            $fund2 && $this->deleteFund($fund2);
-            $fundPayout && $this->deleteFund($fundPayout);
-        });
+        } finally {
+            $this->deleteFund($fund);
+            $this->deleteFund($fund2);
+            $this->deleteFund($payout);
+        }
     }
 
     /**
@@ -265,7 +212,51 @@ class ProductFundActionsTest extends DuskTestCase
     }
 
     /**
+     * @param Browser $browser
+     * @param Fund $fund
+     * @param array $expected
+     * @throws Throwable
+     * @return void
+     */
+    private function assertFundActions(Browser $browser, Fund $fund, array $expected): void
+    {
+        $row = "@listFundsRow$fund->id";
+        $browser->waitFor("$row @fundActionsReady")->assertMissing("$row @reserveProduct");
+
+        foreach (['fundRequest', 'fundRequests', 'fundActivate', 'walletButton', 'externalLink'] as $action) {
+            if (in_array($action, $expected, true)) {
+                $browser->assertVisible("$row @$action");
+            } else {
+                $browser->assertMissing("$row @$action");
+            }
+        }
+
+        if (in_array('walletButton', $expected, true)) {
+            $browser->assertAttributeContains("$row @walletButton", 'href', '/tegoeden');
+        }
+    }
+
+    /**
+     * @param Browser $browser
+     * @param string $action
+     * @throws Throwable
+     * @return void
+     */
+    private function assertFundsScroll(Browser $browser, string $action): void
+    {
+        $browser->waitFor($action)->click($action);
+        $browser->waitFor('@productFunds');
+
+        $browser->waitUntil(
+            "document.querySelector('[data-dusk=productFunds]').getBoundingClientRect().top < innerHeight",
+        );
+
+        $browser->assertMissing('@modalProductReserve');
+    }
+
+    /**
      * @param FundRequest $fundRequest
+     * @throws Throwable
      * @return void
      */
     private function approveFundRequest(FundRequest $fundRequest): void

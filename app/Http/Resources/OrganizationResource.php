@@ -127,7 +127,8 @@ class OrganizationResource extends BaseJsonResource
             ...$organization->only([
                 'manage_provider_products', 'backoffice_available',
                 'reservations_auto_accept', 'allow_custom_fund_notifications', 'reservations_enabled',
-                'is_sponsor', 'is_provider', 'is_validator', 'bsn_enabled', 'allow_batch_reservations',
+                'is_sponsor', 'is_provider', 'is_validator', 'bsn_enabled',
+                'allow_provider_reservations_single', 'allow_provider_reservations_batch',
                 'allow_manual_bulk_processing', 'allow_fund_request_record_edit', 'allow_bi_connection',
                 'auth_2fa_policy', 'auth_2fa_remember_ip', 'allow_2fa_restrictions', 'allow_product_updates',
                 'allow_physical_cards', 'allow_provider_extra_payments', 'allow_pre_checks', 'allow_payouts',

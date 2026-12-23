@@ -4,6 +4,16 @@ return [
     // primary email for the identity to whom the organizations and funds are attached
     'primary_email' => 'example@example.com',
 
+    // mobile app review accounts for android/ios review submissions
+    'mobile_review_accounts' => [
+        'requesters' => [
+            ['email' => 'reviewer-requester@example.com', 'password' => env('TEST_DATA_REVIEW_REQUESTER_PASSWORD')],
+        ],
+        'providers' => [
+            ['email' => 'reviewer-provider@example.com', 'password' => env('TEST_DATA_REVIEW_PROVIDER_PASSWORD')],
+        ],
+    ],
+
     // count of providers to be generated
     'providers_count' => 5,
     'validators_count' => 2,

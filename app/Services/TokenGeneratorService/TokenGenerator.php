@@ -2,8 +2,19 @@
 
 namespace App\Services\TokenGeneratorService;
 
+use Random\RandomException;
+
 class TokenGenerator
 {
+    /**
+     * @throws RandomException
+     * @return string
+     */
+    public function generatePin(): string
+    {
+        return (string) random_int(111111, 999999);
+    }
+
     /**
      * @param $block_length
      * @param int $block_count

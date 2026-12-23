@@ -5,21 +5,21 @@ namespace Tests\Browser;
 use App\Mail\ProductReservations\ProductReservationAcceptedMail;
 use App\Models\Fund;
 use App\Models\FundProvider;
-use App\Models\Identity;
 use App\Models\Implementation;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Models\ProductReservation;
+use App\Models\Profile;
 use App\Models\ReservationField;
 use App\Models\Voucher;
 use App\Scopes\Builders\FundProviderQuery;
 use App\Services\FileService\Models\File;
 use App\Services\MailDatabaseLoggerService\Traits\AssertsSentEmails;
+use Closure;
 use Facebook\WebDriver\Exception\ElementClickInterceptedException;
 use Facebook\WebDriver\Exception\NoSuchElementException;
 use Facebook\WebDriver\Exception\TimeOutException;
 use Illuminate\Foundation\Testing\WithFaker;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -27,7 +27,9 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Dusk\Browser;
 use Tests\Browser\Traits\HasFrontendActions;
+use Tests\Browser\Traits\HasProductReservationActions;
 use Tests\Browser\Traits\NavigatesFrontendDashboard;
+use Tests\Browser\Traits\NavigatesFrontendWebshop;
 use Tests\Browser\Traits\RollbackModelsTrait;
 use Tests\DuskTestCase;
 use Tests\Traits\MakesProductReservationPdfFiles;
@@ -49,6 +51,8 @@ class ProductReservationTest extends DuskTestCase
     use AssertsSentEmails;
     use MakesTestProducts;
     use HasFrontendActions;
+    use HasProductReservationActions;
+    use NavigatesFrontendWebshop;
     use MakesTestIdentities;
     use RollbackModelsTrait;
     use MakesTestOrganizations;
@@ -62,23 +66,93 @@ class ProductReservationTest extends DuskTestCase
      * @throws Throwable
      * @return void
      */
-    public function testProductReservationSimple(): void
+    public function testDirectVoucherReservationFromVoucherPage(): void
     {
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $this->goToIdentityVouchers($browser);
+            $this->goToVoucherPage($browser, $voucher);
+            $this->openProductFromAvailableVoucherProductsBlock($browser, $voucher->fund, $product);
+
+            $browser->assertSeeIn('@productName', $product->name);
+            $this->openReservationModal($browser);
+
+            $browser->waitFor('@reservationStepVoucher')->assertMissing('@reservationTabs');
+            $this->selectReservationVoucher($browser, $voucher);
+            $this->continueReservationTo($browser, 'Details');
+
+            $browser
+                ->click('@modalProductReserve @btnSubmit')
+                ->waitFor('@first_nameError1')
+                ->waitFor('@last_nameError1');
+
+            $this->fillReservationNames($browser, 'Anne', 'Jansen');
+            $this->continueReservationTo($browser, 'Notes');
+            $browser->type('@productReserveFormNote', 'Please confirm');
+            $this->continueReservationTo($browser, 'Confirm');
+
+            $price = currency_format_locale($product->price);
+            $this->assertReservationPrices($browser, '@reservationSelection', ['price' => $price, 'covered' => $price]);
+
+            $this->assertReservationSummary($browser, [
+                'first_name' => 'Anne',
+                'last_name' => 'Jansen',
+                'user_note' => 'Please confirm',
+            ]);
+
+            $reservation = $this->submitDirectReservation($browser, $product, $voucher);
+            $this->assertSame('Anne', $reservation->first_name);
+            $this->assertSame('Jansen', $reservation->last_name);
+            $this->assertSame('Please confirm', $reservation->user_note);
+            $this->cancelReservation($browser, $reservation);
+        });
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testReservationEmailSetupCanBeSkipped(): void
+    {
+        $implementation = Implementation::byKey('nijmegen');
+        $fund = $this->makeTestFund($implementation->organization, fundConfigsData: ['email_required' => false]);
 
         try {
             $provider = $this->makeTestProviderOrganization($this->makeIdentity());
             $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $this->makeTestVoucher($fund, $identity);
+            $identity = $this->makeIdentity();
+            $voucher = $this->makeTestVoucher($fund, $identity);
             $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
 
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ]);
+            $this->browse(function (Browser $browser) use ($implementation, $identity, $product, $voucher) {
+                $browser->visit($implementation->urlWebshop());
+                $this->loginIdentity($browser, $identity);
+                $this->assertIdentityAuthenticatedOnWebshop($browser, $identity);
+                $this->visitReservationProduct($browser, $implementation, $product);
+                $this->openReservationModal($browser);
+
+                $browser
+                    ->waitFor('@reservationStepEmail')
+                    ->click('@reserveAddEmail')
+                    ->waitUntilMissing('@modalProductReserve')
+                    ->waitFor('@btnIdentityNewEmail');
+
+                $this->assertStringContainsString('/identity-emails', $browser->driver->getCurrentURL());
+                $this->visitReservationProduct($browser, $implementation, $product);
+                $this->openReservationModal($browser);
+
+                $browser
+                    ->waitFor('@reservationStepEmail')
+                    ->click('@reserveSkipEmailStep')
+                    ->waitFor('@reservationStepVoucher')
+                    ->assertMissing('@reservationTabs')
+                    ->assertVisible("@reservationVoucher$voucher->id")
+                    ->keys('@closeModalButton', '{escape}')
+                    ->waitUntilMissing('@modalProductReserve')
+                    ->assertFocused('@reserveProduct')
+                    ->assertAttribute('@reserveProduct', 'aria-haspopup', 'dialog');
+
+                $this->logout($browser);
+            });
         } finally {
             $fund->archive($fund->organization->employees[0]);
         }
@@ -88,101 +162,35 @@ class ProductReservationTest extends DuskTestCase
      * @throws Throwable
      * @return void
      */
-    public function testProductReservationCustomFields(): void
+    public function testReservationValidatesAndStoresProviderCustomFields(): void
     {
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
-
-        try {
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            $product->forceFill([
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $product->update([
                 'reservation_fields_enabled' => true,
-            ])->save();
-
-            $customFields = [[
-                'label' => 'custom field text 1',
-                'type' => ReservationField::TYPE_TEXT,
-                'description' => 'custom field text description 1',
-                'required' => true,
-                'value' => 'some text',
-                'fillable_by' => ReservationField::FILLABLE_BY_REQUESTER,
-            ], [
-                'label' => 'custom field text 2',
-                'type' => ReservationField::TYPE_TEXT,
-                'description' => null,
-                'required' => false,
-                'value' => null,
-                'fillable_by' => ReservationField::FILLABLE_BY_REQUESTER,
-            ], [
-                'label' => 'custom field number 1',
-                'type' => ReservationField::TYPE_NUMBER,
-                'description' => 'custom field number description 1',
-                'required' => true,
-                'value' => 100,
-                'fillable_by' => ReservationField::FILLABLE_BY_REQUESTER,
-            ], [
-                'label' => 'custom field number 2',
-                'type' => ReservationField::TYPE_NUMBER,
-                'description' => null,
-                'required' => false,
-                'value' => null,
-                'fillable_by' => ReservationField::FILLABLE_BY_REQUESTER,
-            ], [
-                'label' => 'custom field bool 1',
-                'type' => ReservationField::TYPE_BOOLEAN,
-                'description' => 'custom field bool description 1',
-                'required' => true,
-                'value' => 'Ja',
-                'fillable_by' => ReservationField::FILLABLE_BY_REQUESTER,
-            ], [
-                'label' => 'custom field bool 2',
-                'type' => ReservationField::TYPE_BOOLEAN,
-                'description' => null,
-                'required' => false,
-                'value' => null,
-                'fillable_by' => ReservationField::FILLABLE_BY_REQUESTER,
-            ]];
+                'reservation_fields_config' => Product::CUSTOM_RESERVATION_FIELDS_GLOBAL,
+            ]);
 
             $fields = [];
 
-            foreach ($customFields as $order => $item) {
-                $field = $provider->reservation_fields()->create([
-                    ...Arr::only($item, ['label', 'type', 'description', 'required']),
-                    'order' => $order,
-                ]);
+            $values = [
+                ReservationField::TYPE_TEXT => 'some text',
+                ReservationField::TYPE_NUMBER => '100',
+                ReservationField::TYPE_BOOLEAN => 'Ja',
+            ];
 
-                $fields[] = [
-                    ...$item,
-                    'id' => $field->id,
-                    'field_type' => 'custom',
-                    'dusk' => "@customField$field->id",
-                    'dusk_description_btn' => "@customField{$field->id}InfoBtn",
-                ];
+            foreach ($values as $type => $value) {
+                $required = $this->makeRequesterField($product->organization, $type, true);
+                $optional = $this->makeRequesterField($product->organization, $type, false);
+
+                $fields[] = [$required, $value];
+                $fields[] = [$optional, null];
             }
 
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $fields);
+            $this->assertReservationCustomFields($browser, $product, $voucher, $fields, []);
 
-            // Assert if reservation_fields_enabled is false - no custom fields used
-            $product->forceFill([
-                'reservation_fields_enabled' => false,
-            ])->save();
-
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ]);
-        } finally {
-            $fund->archive($fund->organization->employees[0]);
-        }
+            $product->update(['reservation_fields_enabled' => false]);
+            $this->assertReservationCustomFields($browser, $product, $voucher, [], array_column($fields, 0));
+        });
     }
 
     /**
@@ -193,26 +201,15 @@ class ProductReservationTest extends DuskTestCase
     {
         $this->skipIfLocalPopplerUnavailable();
 
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $provider = $product->organization;
+            $provider->update(['reservation_user_note' => Product::RESERVATION_FIELD_NO]);
 
-        try {
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $provider->forceFill([
-                'reservation_user_note' => Product::RESERVATION_FIELD_NO,
-            ])->save();
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            $product->forceFill([
+            $product->update([
                 'reservation_fields_enabled' => true,
                 'reservation_fields_config' => Product::CUSTOM_RESERVATION_FIELDS_GLOBAL,
                 'reservation_note' => Product::RESERVATION_FIELD_NO,
-            ])->save();
+            ]);
 
             $field = $this->makeReservationFileField(
                 $provider,
@@ -221,50 +218,30 @@ class ProductReservationTest extends DuskTestCase
                 true,
             );
 
-            $fieldData = $this->makeReservationFieldBrowserData(
-                $field,
-                filePath: $this->pdfFixturePath(),
-                fileName: 'one-page.pdf',
-            );
+            $this->startVoucherReservation($browser, $product, $voucher);
+            $this->fillReservationNames($browser, 'Anne', 'Jansen');
 
-            $userData = [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ];
+            $browser
+                ->click('@modalProductReserve @btnSubmit')
+                ->waitFor("@customField{$field->id}Error1")
+                ->assertSeeIn("@customField$field->id", $field->label)
+                ->assertSeeIn("@customField$field->id", $field->description);
 
-            $this->browse(function (Browser $browser) use ($fund, $identity, $product, $userData, $fieldData, $field) {
-                $browser->visit($fund->getImplementation()->urlWebshop());
+            $this->attachReservationFile($browser, $field->id, $this->pdfFixturePath());
+            $browser->click("@customField$field->id @filePreviewButton");
+            $this->assertFilePdfPreviewModal($browser);
 
-                $this->loginAndGoToFundVoucher($browser, $identity, $fund);
-                $this->openProductFromAvailableVoucherProductsBlock($browser, $fund, $product);
+            $this->continueReservationTo($browser, 'Confirm');
 
-                $browser->waitFor('@productName');
-                $browser->assertSeeIn('@productName', $product->name);
+            $this->assertReservationSummary($browser, [
+                'first_name' => 'Anne',
+                "customField$field->id" => 'one-page.pdf',
+            ]);
 
-                $this->openReservationModal($browser, $fund);
-                $this->skipReservationModalEmailAndSelectVoucher($browser, $identity);
-                $this->fillReservationModalNameAndLastName($browser, $userData['first_name'], $userData['last_name'], true);
-                $this->uploadReservationModalFileCustomField($browser, $fieldData);
-
-                $browser->click('@filePreviewButton');
-                $this->assertFilePdfPreviewModal($browser);
-
-                $browser->within('@productReserveForm', fn (Browser $browser) => $browser->press('@btnSubmit'));
-
-                $this->assertReservationModalConfirmationDetails($browser, $userData['first_name'], null, [$fieldData]);
-                $this->submitReservationModal($browser);
-
-                $reservation = $this->findProductReservation($identity, $product, $fund, $userData);
-                $fieldValue = $reservation->custom_fields()->where('reservation_field_id', $field->id)->first();
-
-                $this->assertReservationCreatedWithProperAcceptanceStatus($reservation);
-                $this->assertSame(1, $fieldValue?->files()->count());
-
-                $this->logout($browser);
-            });
-        } finally {
-            $fund->archive($fund->organization->employees[0]);
-        }
+            $reservation = $this->submitDirectReservation($browser, $product, $voucher);
+            $answer = $reservation->custom_fields()->where('reservation_field_id', $field->id)->sole();
+            $this->assertSame(1, $answer->files()->count());
+        });
     }
 
     /**
@@ -332,435 +309,222 @@ class ProductReservationTest extends DuskTestCase
      * @throws Throwable
      * @return void
      */
-    public function testProductReservationProductCustomFields(): void
+    public function testReservationUsesProductOrProviderCustomFields(): void
     {
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $global = $this->makeRequesterField($product->organization, ReservationField::TYPE_TEXT, true);
+            $local = $this->makeRequesterField($product, ReservationField::TYPE_TEXT, true);
 
-        try {
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            // set reservation_fields_config 'yes' to use only product custom fields
-            $product->forceFill([
+            $product->update([
                 'reservation_fields_enabled' => true,
-                'reservation_fields_config' => $product::CUSTOM_RESERVATION_FIELDS_YES,
-            ])->save();
-
-            $organizationCustomFields = [[
-                'label' => 'organization custom field text',
-                'type' => ReservationField::TYPE_TEXT,
-                'description' => 'organization custom field text description',
-                'required' => true,
-                'value' => 'some text',
-                'fillable_by' => ReservationField::FILLABLE_BY_REQUESTER,
-            ]];
-
-            $productCustomFields = [[
-                'label' => 'product custom field text',
-                'type' => ReservationField::TYPE_TEXT,
-                'description' => 'product custom field text description',
-                'required' => true,
-                'value' => 'some text',
-                'fillable_by' => ReservationField::FILLABLE_BY_REQUESTER,
-            ]];
-
-            $organizationFields = [];
-
-            foreach ($organizationCustomFields as $order => $item) {
-                $field = $provider->reservation_fields()->create([
-                    ...Arr::only($item, ['label', 'type', 'description', 'required']),
-                    'order' => $order,
-                ]);
-
-                $organizationFields[] = [
-                    ...$item,
-                    'id' => $field->id,
-                    'field_type' => 'custom',
-                    'dusk' => "@customField$field->id",
-                    'dusk_description_btn' => "@customField{$field->id}InfoBtn",
-                ];
-            }
-
-            $productFields = [];
-
-            foreach ($productCustomFields as $order => $item) {
-                $field = $product->reservation_fields()->create([
-                    ...Arr::only($item, ['label', 'type', 'description', 'required']),
-                    'order' => $order,
-                    'organization_id' => $provider->id,
-                ]);
-
-                $productFields[] = [
-                    ...$item,
-                    'id' => $field->id,
-                    'field_type' => 'custom',
-                    'dusk' => "@customField$field->id",
-                    'dusk_description_btn' => "@customField{$field->id}InfoBtn",
-                ];
-            }
-
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $productFields);
-
-            // Assert if reservation_fields_config is 'global' - organization fields used
-            $product->forceFill([
-                'reservation_fields_config' => $product::CUSTOM_RESERVATION_FIELDS_GLOBAL,
-            ])->save();
-
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $organizationFields);
-
-            // Assert if reservation_fields_config is 'no' - no custom fields used
-            $product->forceFill([
-                'reservation_fields_config' => $product::CUSTOM_RESERVATION_FIELDS_NO,
-            ])->save();
-
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ]);
-        } finally {
-            $fund->archive($fund->organization->employees[0]);
-        }
-    }
-
-    /**
-     * @throws Throwable
-     * @return void
-     */
-    public function testProductReservationPhoneField(): void
-    {
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
-
-        try {
-            $fieldsOptional = [[
-                'id' => 'phone',
-                'type' => 'text',
-                'dusk' => '@productReserveFormPhone',
-                'value' => null,
-                'required' => false,
-                'field_type' => 'phone',
-            ]];
-
-            $fieldsRequired = [[
-                'id' => 'phone',
-                'type' => 'text',
-                'dusk' => '@productReserveFormPhone',
-                'value' => '1234545678',
-                'required' => true,
-                'field_type' => 'phone',
-            ]];
-
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $product->forceFill([
-                'reservation_phone' => Product::RESERVATION_FIELD_OPTIONAL,
-                'reservation_fields_enabled' => true,
-            ])->save();
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            // Test reservation with optional phone field
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $fieldsOptional);
-
-            $product->forceFill([
-                'reservation_phone' => Product::RESERVATION_FIELD_REQUIRED,
-                'reservation_fields_enabled' => true,
-            ])->save();
-
-            // Test required reservation phone
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $fieldsRequired);
-
-            // Set global configs for phone
-            $product->forceFill([
-                'reservation_phone' => Product::RESERVATION_FIELD_GLOBAL,
-                'reservation_fields_enabled' => true,
-            ])->save();
-
-            $provider->forceFill([
-                'reservation_phone' => Product::RESERVATION_FIELD_OPTIONAL,
-            ])->save();
-
-            // Test reservation with global optional phone field
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $fieldsOptional);
-
-            $provider->forceFill([
-                'reservation_phone' => Product::RESERVATION_FIELD_REQUIRED,
-            ])->save();
-
-            // Test global required reservation phone
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $fieldsRequired);
-
-            // Assert if reservation_fields_enabled is false - no phone field used
-            $product->forceFill([
-                'reservation_phone' => Product::RESERVATION_FIELD_REQUIRED,
-                'reservation_fields_enabled' => false,
-            ])->save();
-
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ]);
-        } finally {
-            $fund->archive($fund->organization->employees[0]);
-        }
-    }
-
-    /**
-     * @throws Throwable
-     * @return void
-     */
-    public function testProductReservationBirthDateField(): void
-    {
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
-
-        try {
-            $fieldsOptional = [[
-                'id' => 'birth_date',
-                'type' => 'date',
-                'dusk' => '@birthDate',
-                'value' => null,
-                'required' => false,
-                'field_type' => 'birth_date',
-            ]];
-
-            $fieldsRequired = [[
-                'id' => 'birth_date',
-                'type' => 'date',
-                'dusk' => '@birthDate',
-                'value' => '10-01-1980',
-                'required' => true,
-                'field_type' => 'birth_date',
-            ]];
-
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $product->forceFill([
-                'reservation_birth_date' => Product::RESERVATION_FIELD_OPTIONAL,
-                'reservation_fields_enabled' => true,
-            ])->save();
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            // Test reservation with optional birth_date field
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $fieldsOptional);
-
-            $product->forceFill([
-                'reservation_birth_date' => Product::RESERVATION_FIELD_REQUIRED,
-                'reservation_fields_enabled' => true,
-            ])->save();
-
-            // Test required reservation birth_date
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $fieldsRequired);
-
-            // Set global configs for birth_date
-            $product->forceFill([
-                'reservation_birth_date' => Product::RESERVATION_FIELD_GLOBAL,
-                'reservation_fields_enabled' => true,
-            ])->save();
-
-            $provider->forceFill([
-                'reservation_birth_date' => Product::RESERVATION_FIELD_OPTIONAL,
-            ])->save();
-
-            // Test reservation with global optional birth_date field
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $fieldsOptional);
-
-            $provider->forceFill([
-                'reservation_birth_date' => Product::RESERVATION_FIELD_REQUIRED,
-            ])->save();
-
-            // Test global required reservation birth_date
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], otherFields: $fieldsRequired);
-
-            // Assert if reservation_fields_enabled is false - no birth_date field used
-            $product->forceFill([
-                'reservation_birth_date' => Product::RESERVATION_FIELD_REQUIRED,
-                'reservation_fields_enabled' => false,
-            ])->save();
-
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ]);
-        } finally {
-            $fund->archive($fund->organization->employees[0]);
-        }
-    }
-
-    /**
-     * @throws Throwable
-     * @return void
-     */
-    public function testProductReservationUserNoteField(): void
-    {
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
-
-        try {
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $provider->forceFill([
-                'reservation_user_note' => Product::RESERVATION_FIELD_OPTIONAL,
-            ])->save();
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            // Test reservation with optional user note field
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
+                'reservation_fields_config' => Product::CUSTOM_RESERVATION_FIELDS_YES,
             ]);
 
-            $provider->forceFill([
-                'reservation_user_note' => Product::RESERVATION_FIELD_NO,
-            ])->save();
+            $this->assertReservationCustomFields($browser, $product, $voucher, [[$local, 'Local']], [$global]);
 
-            // Test without a user note
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], noteDisabled: true);
+            $product->update(['reservation_fields_config' => Product::CUSTOM_RESERVATION_FIELDS_GLOBAL]);
+            $this->assertReservationCustomFields($browser, $product, $voucher, [[$global, 'Global']], [$local]);
 
-            $provider->forceFill([
-                'reservation_user_note' => Product::RESERVATION_FIELD_REQUIRED,
-            ])->save();
-
-            // Test without a user note
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ]);
-        } finally {
-            $fund->archive($fund->organization->employees[0]);
-        }
-    }
-
-    /**
-     * @throws Throwable
-     * @return void
-     */
-    public function testProductReservationRequiredAddress(): void
-    {
-        $organization = Implementation::byKey('nijmegen')->organization;
-        $fund = null;
-
-        $this->rollbackModels([
-            [$organization, $organization->only(['allow_profiles'])],
-        ], function () use ($organization, &$fund) {
-            $organization->forceFill([
-                'allow_profiles' => true,
-            ])->save();
-
-            $fund = $this->makeTestFund($organization);
-
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $product->forceFill([
-                'reservation_address' => Product::RESERVATION_FIELD_OPTIONAL,
-                'reservation_fields_enabled' => true,
-            ])->save();
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            $addressData = [
-                'city' => 'Kraigmouth',
-                'street' => 'Hodkiewicz Parks',
-                'house_nr' => '8',
-                'house_nr_addition' => 'A',
-                'postal_code' => '1234AB',
-            ];
-
-            // Test reservation without optional address when no address is saved
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], [...$addressData, 'existing' => false, 'optional' => true]);
-
-            $product->forceFill([
-                'reservation_address' => Product::RESERVATION_FIELD_REQUIRED,
-                'reservation_fields_enabled' => true,
-            ])->save();
-
-            // Test required reservation address without saved address
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], [...$addressData, 'existing' => false]);
-
-            // Test required reservation address with saved address
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], [...$addressData, 'existing' => true]);
-
-            // Test required reservation address with saved address
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], [...$addressData, 'existing' => true, 'existing_update' => true]);
-
-            $product->forceFill([
-                'reservation_address' => Product::RESERVATION_FIELD_OPTIONAL,
-                'reservation_fields_enabled' => true,
-            ])->save();
-
-            // Test required reservation address with saved address
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], [...$addressData, 'existing' => true, 'optional' => true, 'skip' => true]);
-        }, function () use (&$fund) {
-            $fund?->archive($fund->organization->employees[0]);
+            $product->update(['reservation_fields_config' => Product::CUSTOM_RESERVATION_FIELDS_NO]);
+            $this->assertReservationCustomFields($browser, $product, $voucher, [], [$global, $local]);
         });
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testReservationPhoneFieldRespectsProductAndProviderSettings(): void
+    {
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $this->assertPersonalFieldSettings($browser, $product, $voucher, 'phone', '1234545678');
+        });
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testReservationBirthDateRespectsProductAndProviderSettings(): void
+    {
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $this->assertPersonalFieldSettings($browser, $product, $voucher, 'birth_date', '10-01-1980');
+        });
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testReservationSupportsOptionalRequiredAndDisabledNotes(): void
+    {
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $provider = $product->organization;
+            $provider->update(['reservation_user_note' => Product::RESERVATION_FIELD_OPTIONAL]);
+            $this->startVoucherReservation($browser, $product, $voucher);
+            $this->fillReservationNames($browser, 'Anne', 'Jansen');
+            $this->continueReservationTo($browser, 'Notes');
+            $this->continueReservationTo($browser, 'Confirm');
+            $this->assertReservationSummary($browser, ['user_note' => null]);
+            $reservation = $this->submitDirectReservation($browser, $product, $voucher);
+            $this->assertNull($reservation->user_note);
+            $this->cancelReservation($browser, $reservation);
+
+            $provider->update(['reservation_user_note' => Product::RESERVATION_FIELD_NO]);
+            $this->startVoucherReservation($browser, $product, $voucher);
+            $this->fillReservationNames($browser, 'Anne', 'Jansen');
+            $this->continueReservationTo($browser, 'Confirm');
+            $this->assertReservationSummary($browser, ['user_note' => null]);
+            $reservation = $this->submitDirectReservation($browser, $product, $voucher);
+            $this->assertNull($reservation->user_note);
+            $this->cancelReservation($browser, $reservation);
+
+            $provider->update(['reservation_user_note' => Product::RESERVATION_FIELD_REQUIRED]);
+            $this->startVoucherReservation($browser, $product, $voucher);
+            $this->fillReservationNames($browser, 'Anne', 'Jansen');
+            $this->continueReservationTo($browser, 'Notes');
+
+            $browser
+                ->click('@modalProductReserve @btnSubmit')
+                ->waitFor('@userNoteError1')
+                ->type('@productReserveFormNote', 'Afhalen op maandag');
+
+            $this->continueReservationTo($browser, 'Confirm');
+            $this->assertReservationSummary($browser, ['first_name' => 'Anne', 'user_note' => 'Afhalen op maandag']);
+            $reservation = $this->submitDirectReservation($browser, $product, $voucher);
+            $this->assertSame('Afhalen op maandag', $reservation->user_note);
+            $this->cancelReservation($browser, $reservation);
+        });
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testChangedNoteRequirementReloadsReservationForm(): void
+    {
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $provider = $product->organization;
+            $provider->update(['reservation_user_note' => Product::RESERVATION_FIELD_NO]);
+
+            $this->startVoucherReservation($browser, $product, $voucher);
+            $this->fillReservationNames($browser, 'Anne', 'Jansen');
+
+            $provider->update(['reservation_user_note' => Product::RESERVATION_FIELD_REQUIRED]);
+            $product->update(['name' => 'Updated offer ' . $product->id]);
+
+            $browser->click('@modalProductReserve @btnSubmit');
+            $this->assertAndCloseDangerNotification($browser);
+            $browser->waitUntilMissing('@modalProductReserve')->waitForTextIn('@productName', $product->name);
+            $this->assertFalse($product->product_reservations()->exists());
+
+            $this->openReservationModal($browser);
+            $this->selectReservationVoucher($browser, $voucher);
+            $this->continueReservationTo($browser, 'Details');
+            $browser->assertInputValue('@productReserveFormFirstName', '');
+
+            $this->fillReservationNames($browser, 'Piet', 'Visser');
+            $this->continueReservationTo($browser, 'Notes');
+
+            $browser
+                ->click('@modalProductReserve @btnSubmit')
+                ->waitFor('@userNoteError1')
+                ->assertVisible('@reservationStepNotes')
+                ->assertMissing('@dangerNotification')
+                ->type('@productReserveFormNote', 'Afhalen op dinsdag');
+
+            $this->continueReservationTo($browser, 'Confirm');
+
+            $this->assertReservationSummary($browser, [
+                'first_name' => 'Piet',
+                'last_name' => 'Visser',
+                'user_note' => 'Afhalen op dinsdag',
+            ]);
+
+            $reservation = $this->submitDirectReservation($browser, $product, $voucher);
+            $this->assertSame('Afhalen op dinsdag', $reservation->user_note);
+            $this->cancelReservation($browser, $reservation);
+        });
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testReservationCanSaveUpdateAndSkipProfileAddress(): void
+    {
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $address = $this->reservationAddress();
+            $profile = $voucher->fund->organization->findOrMakeProfile($voucher->identity);
+
+            $product->update([
+                'reservation_fields_enabled' => true,
+                'reservation_address' => Product::RESERVATION_FIELD_OPTIONAL,
+            ]);
+
+            $this->startAddressStep($browser, $product, $voucher);
+            $browser->waitFor('@reservationSaveAddress')->assertMissing('@modalProductReserve @btnSubmit');
+            $browser->click('@modalProductReserve @btnSkip')->waitFor('@reservationStepNotes');
+            $this->confirmAddressAndCancel($browser, $product, $voucher, null);
+
+            $product->update(['reservation_address' => Product::RESERVATION_FIELD_REQUIRED]);
+            $this->startAddressStep($browser, $product, $voucher);
+            $browser->waitFor('@reservationSaveAddress')->assertMissing('@modalProductReserve @btnSkip');
+            $this->fillReservationAddress($browser, [...$address, 'postal_code' => '---']);
+
+            $browser
+                ->click('@modalProductReserve @btnSubmit')
+                ->waitFor('@postalCodeError1')
+                ->click('@productReserveAddressFormClear')
+                ->assertInputValue('@productReserveFormStreet', '')
+                ->assertDisabled('@productReserveAddressFormClear');
+
+            $this->fillReservationAddress($browser, [...$address, 'postal_code' => '1234 ab']);
+            $browser->click('@reservationSaveAddress');
+            $this->continueReservationTo($browser, 'Notes');
+            $this->assertProfileAddress($profile, $address);
+            $this->confirmAddressAndCancel($browser, $product, $voucher, $address);
+
+            $this->startAddressStep($browser, $product, $voucher);
+
+            $browser
+                ->waitForTextIn('@productReserveAddressPreviewText', 'Kraigmouth, Testlaan, 8, A, 1234AB')
+                ->click('@productReserveAddressPreviewEdit')
+                ->waitFor('@reservationCancelAddressEdit')
+                ->type('@productReserveFormStreet', 'Andere straat')
+                ->click('@reservationCancelAddressEdit')
+                ->waitUntilMissing('@productReserveAddressForm')
+                ->assertSeeIn('@productReserveAddressPreviewText', 'Testlaan');
+
+            $this->continueReservationTo($browser, 'Notes');
+            $this->confirmAddressAndCancel($browser, $product, $voucher, $address);
+
+            $updated = [...$address, 'street' => 'Sesame'];
+            $this->startAddressStep($browser, $product, $voucher);
+
+            $browser
+                ->waitFor('@productReserveAddressPreviewEdit')
+                ->click('@productReserveAddressPreviewEdit')
+                ->waitFor('@reservationSaveAddress')
+                ->type('@productReserveFormStreet', $updated['street'])
+                ->click('@reservationSaveAddress');
+
+            $this->continueReservationTo($browser, 'Notes');
+            $this->assertProfileAddress($profile, $updated);
+            $this->confirmAddressAndCancel($browser, $product, $voucher, $updated);
+
+            $product->update(['reservation_address' => Product::RESERVATION_FIELD_OPTIONAL]);
+            $this->startAddressStep($browser, $product, $voucher);
+
+            $browser
+                ->waitForTextIn('@productReserveAddressPreviewText', $updated['street'])
+                ->assertVisible('@modalProductReserve @btnSubmit')
+                ->click('@modalProductReserve @btnSkip')
+                ->waitFor('@reservationStepNotes');
+
+            $this->confirmAddressAndCancel($browser, $product, $voucher, null);
+            $this->assertProfileAddress($profile, $updated);
+        }, allowProfiles: true);
     }
 
     /**
@@ -769,149 +533,94 @@ class ProductReservationTest extends DuskTestCase
      */
     public function testProductReservationAddressCombinedWithUserNoteField(): void
     {
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $provider = $product->organization;
+            $provider->update(['reservation_user_note' => Product::RESERVATION_FIELD_NO]);
 
-        try {
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            $provider->forceFill([
-                'reservation_user_note' => Product::RESERVATION_FIELD_NO,
-            ])->save();
-
-            $product->forceFill([
-                'reservation_address' => Product::RESERVATION_FIELD_OPTIONAL,
+            $product->update([
                 'reservation_fields_enabled' => true,
-            ])->save();
-
-            $addressData = [
-                'city' => 'Kraigmouth',
-                'street' => 'Hodkiewicz Parks',
-                'house_nr' => '8',
-                'house_nr_addition' => 'A',
-                'postal_code' => '1234AB',
-            ];
-
-            // Test without a user note
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], [...$addressData, 'existing' => false, 'optional' => true], noteDisabled: true);
-
-            $provider->forceFill([
-                'reservation_user_note' => Product::RESERVATION_FIELD_OPTIONAL,
-            ])->save();
-
-            // Test with a user note and address
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], [...$addressData, 'existing' => false, 'optional' => true, 'fill_optional' => true]);
-
-            $provider->forceFill([
-                'reservation_user_note' => Product::RESERVATION_FIELD_REQUIRED,
-            ])->save();
-
-            $product->forceFill([
-                'reservation_address' => Product::RESERVATION_FIELD_NO,
-            ])->save();
-
-            // Test with a user note and without address
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
+                'reservation_address' => Product::RESERVATION_FIELD_OPTIONAL,
             ]);
-        } finally {
-            $fund->archive($fund->organization->employees[0]);
-        }
+
+            $this->startAddressStep($browser, $product, $voucher);
+            $browser->click('@modalProductReserve @btnSkip')->waitFor('@reservationStepConfirm');
+            $this->assertReservationSummary($browser, ['address' => null, 'user_note' => null]);
+            $this->cancelReservation($browser, $this->submitDirectReservation($browser, $product, $voucher));
+
+            $provider->update(['reservation_user_note' => Product::RESERVATION_FIELD_OPTIONAL]);
+            $this->startAddressStep($browser, $product, $voucher);
+            $this->fillReservationAddress($browser, $this->reservationAddress());
+            $browser->assertVisible('@modalProductReserve @btnSkip');
+            $this->continueReservationTo($browser, 'Notes');
+            $this->confirmAddressAndCancel($browser, $product, $voucher, $this->reservationAddress());
+
+            $provider->update(['reservation_user_note' => Product::RESERVATION_FIELD_REQUIRED]);
+            $product->update(['reservation_address' => Product::RESERVATION_FIELD_NO]);
+            $this->startVoucherReservation($browser, $product, $voucher);
+            $this->fillReservationNames($browser, 'Anne', 'Jansen');
+            $this->continueReservationTo($browser, 'Notes');
+            $this->confirmAddressAndCancel($browser, $product, $voucher, null);
+        });
     }
 
     /**
      * @throws Throwable
      * @return void
      */
-    public function testProductReservationRequiredAddressWithoutProfile(): void
+    public function testReservationValidatesManualAddressWithoutProfile(): void
     {
-        $organization = Implementation::byKey('nijmegen')->organization;
-        $fund = null;
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $address = $this->reservationAddress();
 
-        $this->rollbackModels([
-            [$organization, $organization->only(['allow_profiles'])],
-        ], function () use ($organization, &$fund) {
-            $organization->forceFill([
-                'allow_profiles' => false,
-            ])->save();
-
-            $fund = $this->makeTestFund($organization);
-
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $product->forceFill([
-                'reservation_address' => Product::RESERVATION_FIELD_OPTIONAL,
+            $product->update([
                 'reservation_fields_enabled' => true,
-            ])->save();
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            $addressData = [
-                'city' => 'Kraigmouth',
-                'street' => 'Hodkiewicz Parks',
-                'house_nr' => '8',
-                'house_nr_addition' => 'A',
-                'postal_code' => '1234AB',
-            ];
-
-            // Test reservation without optional address when no address is saved
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], [...$addressData, 'existing' => false, 'optional' => true, 'hidden_controls' => true]);
-
-            $userData = [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ];
-
-            // Test clearing an optional address after entering it
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, $userData, [
-                ...$addressData,
-                'existing' => false,
-                'optional' => true,
-                'hidden_controls' => true,
-                'clear_after_apply' => true,
+                'reservation_address' => Product::RESERVATION_FIELD_OPTIONAL,
             ]);
 
-            $reservation = $this->findProductReservation($identity, $product, $fund, $userData);
+            $this->startAddressStep($browser, $product, $voucher);
 
-            $this->assertNull($reservation->street);
-            $this->assertNull($reservation->house_nr);
-            $this->assertNull($reservation->house_nr_addition);
-            $this->assertSame('', $reservation->postal_code);
-            $this->assertNull($reservation->city);
-            $this->assertSame('', $reservation->address);
+            $browser
+                ->waitFor('@productReserveAddressForm')
+                ->assertMissing('@productReserveAddressActions')
+                ->click('@modalProductReserve @btnSkip')
+                ->waitFor('@reservationStepNotes');
 
-            $product->forceFill([
-                'reservation_address' => Product::RESERVATION_FIELD_REQUIRED,
-                'reservation_fields_enabled' => true,
-            ])->save();
+            $this->confirmAddressAndCancel($browser, $product, $voucher, null);
 
-            // Test required reservation address without saved address
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], [...$addressData, 'existing' => false, 'hidden_controls' => true]);
-        }, function () use (&$fund) {
-            $fund?->archive($fund->organization->employees[0]);
-        });
+            $this->startAddressStep($browser, $product, $voucher);
+
+            $browser
+                ->type('@productReserveFormStreet', $address['street'])
+                ->waitFor('@modalProductReserve @btnSubmit')
+                ->click('@modalProductReserve @btnSubmit')
+                ->waitFor('@cityError1');
+
+            $this->fillReservationAddress($browser, $address);
+            $this->continueReservationTo($browser, 'Notes');
+            $browser->click('@btnBack')->waitFor('@reservationStepAddress');
+            $browser->assertInputValue('@productReserveFormStreet', $address['street']);
+
+            $selectAll = [PHP_OS_FAMILY === 'Darwin' ? '{command}' : '{control}', 'a'];
+
+            foreach (['Street', 'HouseNumber', 'HouseNumberAddition', 'PostalCode', 'City'] as $field) {
+                $input = "@productReserveForm$field";
+                $browser->keys($input, $selectAll)->keys($input, '{backspace}')->assertInputValue($input, '');
+            }
+
+            $browser
+                ->waitUntilMissing('@modalProductReserve @btnSubmit')
+                ->click('@modalProductReserve @btnSkip')
+                ->waitFor('@reservationStepNotes');
+
+            $this->confirmAddressAndCancel($browser, $product, $voucher, null);
+
+            $product->update(['reservation_address' => Product::RESERVATION_FIELD_REQUIRED]);
+            $this->startAddressStep($browser, $product, $voucher);
+            $browser->assertMissing('@productReserveAddressActions')->assertMissing('@modalProductReserve @btnSkip');
+            $this->fillReservationAddress($browser, $address);
+            $this->continueReservationTo($browser, 'Notes');
+            $this->confirmAddressAndCancel($browser, $product, $voucher, $address);
+        }, allowProfiles: false);
     }
 
     /**
@@ -920,85 +629,7 @@ class ProductReservationTest extends DuskTestCase
      */
     public function testProductReservationDropsSavedAddressWhenAddressNotRequested(): void
     {
-        $implementation = Implementation::byKey('nijmegen');
-        $organization = $implementation->organization;
-        $organizationState = $organization->only(['allow_profiles']);
-        $fund = $this->makeTestFund($organization);
-
-        try {
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $userData = [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ];
-
-            $organization->forceFill([
-                'allow_profiles' => true,
-            ])->save();
-
-            $this->storeProfileAddress($organization, $identity, [
-                'city' => 'Kraigmouth',
-                'street' => 'Hodkiewicz Parks',
-                'house_number' => '8',
-                'house_number_addition' => 'A',
-                'postal_code' => '1234AB',
-            ]);
-
-            $product->forceFill([
-                'reservation_fields_enabled' => true,
-                'reservation_address' => Product::RESERVATION_FIELD_NO,
-            ])->save();
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            $this->browse(function (Browser $browser) use ($fund, $identity, $product, $userData) {
-                $browser->visit($fund->getImplementation()->urlWebshop());
-
-                $this->loginAndGoToFundVoucher($browser, $identity, $fund);
-                $this->openProductFromAvailableVoucherProductsBlock($browser, $fund, $product);
-
-                $browser->waitFor('@productName');
-                $browser->assertSeeIn('@productName', $product->name);
-
-                $this->openReservationModal($browser, $fund);
-                $this->skipReservationModalEmailAndSelectVoucher($browser, $identity);
-                $this->fillReservationModalNameAndLastName($browser, $userData['first_name'], $userData['last_name']);
-
-                $browser->waitFor('@productReserveNotes');
-                $browser->assertMissing('@productReserveAddress');
-
-                $this->fillReservationModalNote($browser);
-                $this->assertReservationModalConfirmationDetails($browser, $userData['first_name'], null, null);
-                $browser->assertMissing('@overviewValueStreet');
-                $browser->assertMissing('@overviewValueHouseNr');
-                $browser->assertMissing('@overviewValueHouseNrAddition');
-                $browser->assertMissing('@overviewValuePostalCode');
-                $browser->assertMissing('@overviewValueCity');
-
-                $this->submitReservationModal($browser);
-
-                $reservation = $this->findProductReservation($identity, $product, $fund, $userData);
-
-                $this->assertReservationCreatedWithProperAcceptanceStatus($reservation);
-                $this->assertNull($reservation->street);
-                $this->assertNull($reservation->house_nr);
-                $this->assertNull($reservation->house_nr_addition);
-                $this->assertNull($reservation->postal_code);
-                $this->assertNull($reservation->city);
-                $this->assertSame('', $reservation->address);
-
-                $this->cancelReservation($browser, $reservation);
-                $this->logout($browser);
-            });
-        } finally {
-            $organization->forceFill($organizationState)->save();
-            $fund->archive($fund->organization->employees[0]);
-        }
+        $this->assertSavedAddressOmitted(Product::RESERVATION_FIELD_NO, Product::RESERVATION_FIELD_REQUIRED);
     }
 
     /**
@@ -1007,86 +638,7 @@ class ProductReservationTest extends DuskTestCase
      */
     public function testProductReservationDropsSavedAddressWhenAddressIsGlobalAndOrganizationDoesNotRequestIt(): void
     {
-        $implementation = Implementation::byKey('nijmegen');
-        $organization = $implementation->organization;
-        $organizationState = $organization->only(['allow_profiles', 'reservation_address']);
-        $fund = $this->makeTestFund($organization);
-
-        try {
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $userData = [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ];
-
-            $organization->forceFill([
-                'allow_profiles' => true,
-                'reservation_address' => Product::RESERVATION_FIELD_NO,
-            ])->save();
-
-            $this->storeProfileAddress($organization, $identity, [
-                'city' => 'Kraigmouth',
-                'street' => 'Hodkiewicz Parks',
-                'house_number' => '8',
-                'house_number_addition' => 'A',
-                'postal_code' => '1234AB',
-            ]);
-
-            $product->forceFill([
-                'reservation_fields_enabled' => true,
-                'reservation_address' => Product::RESERVATION_FIELD_GLOBAL,
-            ])->save();
-
-            $this->makeTestVoucher($fund, $identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            $this->browse(function (Browser $browser) use ($fund, $identity, $product, $userData) {
-                $browser->visit($fund->getImplementation()->urlWebshop());
-
-                $this->loginAndGoToFundVoucher($browser, $identity, $fund);
-                $this->openProductFromAvailableVoucherProductsBlock($browser, $fund, $product);
-
-                $browser->waitFor('@productName');
-                $browser->assertSeeIn('@productName', $product->name);
-
-                $this->openReservationModal($browser, $fund);
-                $this->skipReservationModalEmailAndSelectVoucher($browser, $identity);
-                $this->fillReservationModalNameAndLastName($browser, $userData['first_name'], $userData['last_name']);
-
-                $browser->waitFor('@productReserveNotes');
-                $browser->assertMissing('@productReserveAddress');
-
-                $this->fillReservationModalNote($browser);
-                $this->assertReservationModalConfirmationDetails($browser, $userData['first_name'], null, null);
-                $browser->assertMissing('@overviewValueStreet');
-                $browser->assertMissing('@overviewValueHouseNr');
-                $browser->assertMissing('@overviewValueHouseNrAddition');
-                $browser->assertMissing('@overviewValuePostalCode');
-                $browser->assertMissing('@overviewValueCity');
-
-                $this->submitReservationModal($browser);
-
-                $reservation = $this->findProductReservation($identity, $product, $fund, $userData);
-
-                $this->assertReservationCreatedWithProperAcceptanceStatus($reservation);
-                $this->assertNull($reservation->street);
-                $this->assertNull($reservation->house_nr);
-                $this->assertNull($reservation->house_nr_addition);
-                $this->assertNull($reservation->postal_code);
-                $this->assertNull($reservation->city);
-                $this->assertSame('', $reservation->address);
-
-                $this->cancelReservation($browser, $reservation);
-                $this->logout($browser);
-            });
-        } finally {
-            $organization->forceFill($organizationState)->save();
-            $fund->archive($fund->organization->employees[0]);
-        }
+        $this->assertSavedAddressOmitted(Product::RESERVATION_FIELD_GLOBAL, Product::RESERVATION_FIELD_NO);
     }
 
     /**
@@ -1149,121 +701,44 @@ class ProductReservationTest extends DuskTestCase
      * @throws Throwable
      * @return void
      */
-    public function testGeneralReservationNote(): void
+    public function testAcceptanceEmailIncludesProviderNote(): void
     {
-        $startTime = Carbon::now();
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
-
-        try {
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $fund->makeVoucher($identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            $provider->update([
-                'reservation_note' => true,
-                'reservation_note_text' => 'global-note',
-            ]);
-
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], cancelReservation: false);
-
-            $product->product_reservations()->first()->acceptProvider();
-
-            $log = $this->findEmailLog($identity, ProductReservationAcceptedMail::class, $startTime);
-            $this->assertStringContainsString('global-note', $log->content);
-        } finally {
-            $fund->archive($fund->organization->employees[0]);
-        }
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $content = $this->reservationAcceptanceEmail($browser, $product, $voucher);
+            $this->assertStringContainsString('global-note', $content);
+        });
     }
 
     /**
      * @throws Throwable
      * @return void
      */
-    public function testGeneralReservationNoteOverrideInProduct(): void
+    public function testAcceptanceEmailOmitsDisabledProviderNote(): void
     {
-        $startTime = Carbon::now();
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
+            $product->update(['reservation_note' => Product::RESERVATION_FIELD_NO]);
 
-        try {
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $fund->makeVoucher($identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            $provider->update([
-                'reservation_note' => true,
-                'reservation_note_text' => 'global-note',
-            ]);
-
-            $product->update([
-                'reservation_note' => Product::RESERVATION_FIELD_NO,
-            ]);
-
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], cancelReservation: false);
-
-            $product->product_reservations()->first()->acceptProvider();
-
-            $log = $this->findEmailLog($identity, ProductReservationAcceptedMail::class, $startTime);
-            $this->assertStringNotContainsString('global-note', $log->content);
-        } finally {
-            $fund->archive($fund->organization->employees[0]);
-        }
+            $content = $this->reservationAcceptanceEmail($browser, $product, $voucher);
+            $this->assertStringNotContainsString('global-note', $content);
+        });
     }
 
     /**
      * @throws Throwable
      * @return void
      */
-    public function testProductCustomReservationNote(): void
+    public function testAcceptanceEmailUsesProductNoteInsteadOfProviderNote(): void
     {
-        $startTime = Carbon::now();
-        $fund = $this->makeTestFund(Implementation::byKey('nijmegen')->organization);
-
-        try {
-            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-            $product = $this->makeTestProductForReservation($provider);
-            $identity = $this->makeIdentity($this->makeUniqueEmail());
-
-            $fund->makeVoucher($identity);
-            $this->makeTestFundProvider($provider, $fund);
-            $this->assertFundHasApprovedProviders($fund);
-
-            $provider->update([
-                'reservation_note' => true,
-                'reservation_note_text' => 'global-note',
-            ]);
-
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) {
             $product->update([
                 'reservation_note' => Product::RESERVATION_FIELD_CUSTOM,
                 'reservation_note_text' => 'custom-local-note',
             ]);
 
-            $this->assertProductCanBeReservedByIdentity($fund, $product, $identity, [
-                'first_name' => $this->faker->firstName(),
-                'last_name' => $this->faker->lastName(),
-            ], cancelReservation: false);
-
-            $product->product_reservations()->first()->acceptProvider();
-
-            $log = $this->findEmailLog($identity, ProductReservationAcceptedMail::class, $startTime);
-            $this->assertStringContainsString('custom-local-note', $log->content);
-            $this->assertStringNotContainsString('global-note', $log->content);
-        } finally {
-            $fund->archive($fund->organization->employees[0]);
-        }
+            $content = $this->reservationAcceptanceEmail($browser, $product, $voucher);
+            $this->assertStringContainsString('custom-local-note', $content);
+            $this->assertStringNotContainsString('global-note', $content);
+        });
     }
 
     /**
@@ -1355,29 +830,317 @@ class ProductReservationTest extends DuskTestCase
     }
 
     /**
-     * @param Identity $identity
+     * @param Browser $browser
      * @param Product $product
-     * @param Fund $fund
-     * @param array $data
+     * @param Voucher $voucher
+     * @throws Throwable
      * @return ProductReservation
      */
-    protected function findProductReservation(
-        Identity $identity,
+    private function submitDirectReservation(Browser $browser, Product $product, Voucher $voucher): ProductReservation
+    {
+        $reservation = $this->submitReservation($browser, $product, $voucher);
+        $this->assertNull($reservation->voucher_pass_id);
+        $this->assertSame($voucher->identity_id, $reservation->created_by_identity_id);
+        $this->assertSame(ProductReservation::STATE_PENDING, $reservation->state);
+        $this->openBookedReservation($browser, $reservation);
+
+        return $reservation;
+    }
+
+    /**
+     * @param Organization|Product $owner
+     * @param string $type
+     * @param bool $required
+     * @throws Throwable
+     * @return ReservationField
+     */
+    private function makeRequesterField(Organization|Product $owner, string $type, bool $required): ReservationField
+    {
+        $label = class_basename($owner) . ' ' . $type . ($required ? ' required' : ' optional');
+
+        return $owner->reservation_fields()->create([
+            'organization_id' => $owner instanceof Product ? $owner->organization_id : $owner->id,
+            'label' => $label,
+            'description' => $required ? "Help for $label" : null,
+            'type' => $type,
+            'required' => $required,
+            'fillable_by' => ReservationField::FILLABLE_BY_REQUESTER,
+            'order' => $owner->reservation_fields()->count(),
+        ]);
+    }
+
+    /**
+     * @param Browser $browser
+     * @param Product $product
+     * @param Voucher $voucher
+     * @param array<array{ReservationField, string|null}> $fields
+     * @param ReservationField[] $excluded
+     * @throws Throwable
+     * @return void
+     */
+    private function assertReservationCustomFields(
+        Browser $browser,
         Product $product,
-        Fund $fund,
-        array $data,
-    ): ProductReservation {
-        // Assert reservation is created
-        $productReservation = ProductReservation::query()
-            ->where($data)
-            ->whereRelation('voucher.identity', 'address', $identity->address)
-            ->whereRelation('voucher.fund', 'id', $fund->id)
-            ->whereRelation('product', 'id', $product->id)
-            ->first();
+        Voucher $voucher,
+        array $fields,
+        array $excluded,
+    ): void {
+        $this->startVoucherReservation($browser, $product, $voucher);
+        $this->fillReservationNames($browser, 'Anne', 'Jansen');
 
-        self::assertNotEmpty($productReservation);
+        $summary = [];
 
-        return $productReservation;
+        foreach ($excluded as $field) {
+            $browser->assertMissing("@customField$field->id");
+            $summary["customField$field->id"] = null;
+        }
+
+        if ($fields) {
+            $browser->click('@modalProductReserve @btnSubmit');
+        }
+
+        foreach ($fields as [$field, $value]) {
+            $control = "@customField$field->id";
+            $summary["customField$field->id"] = $value;
+            $browser->assertSeeIn('@productReserveForm', $field->label)->assertVisible($control);
+
+            if ($field->required) {
+                $browser->waitFor($control . 'Error1');
+            } else {
+                $browser->assertMissing($control . 'Error1');
+            }
+
+            if ($field->description) {
+                $browser
+                    ->click($control . 'InfoBtn')
+                    ->waitFor($control . 'InfoContent')
+                    ->assertSeeIn($control . 'InfoContent', $field->description);
+            } else {
+                $browser->assertMissing($control . 'InfoBtn');
+            }
+
+            if ($value !== null) {
+                $this->fillReservationCustomField($browser, $field, $value);
+            }
+        }
+
+        $this->continueReservationTo($browser, 'Notes');
+        $this->continueReservationTo($browser, 'Confirm');
+        $this->assertReservationSummary($browser, ['first_name' => 'Anne', ...$summary]);
+
+        $reservation = $this->submitDirectReservation($browser, $product, $voucher);
+        $answers = $reservation->custom_fields->keyBy('reservation_field_id');
+
+        foreach ($fields as [$field, $value]) {
+            $this->assertSame($value, $answers->get($field->id)?->value);
+        }
+
+        foreach ($excluded as $field) {
+            $this->assertNull($answers->get($field->id)?->value);
+
+            if ($product->reservation_fields_enabled) {
+                $this->assertFalse($answers->has($field->id));
+            }
+        }
+
+        $this->cancelReservation($browser, $reservation);
+    }
+
+    /**
+     * @param Browser $browser
+     * @param Product $product
+     * @param Voucher $voucher
+     * @param string $field
+     * @param string $value
+     * @throws Throwable
+     * @return void
+     */
+    private function assertPersonalFieldSettings(
+        Browser $browser,
+        Product $product,
+        Voucher $voucher,
+        string $field,
+        string $value,
+    ): void {
+        $setting = "reservation_$field";
+        $birthDate = $field === 'birth_date';
+        $input = $birthDate ? '@productReserveFormBirthDate input' : '@productReserveFormPhone';
+        $error = $birthDate ? '@birthDateError1' : '@phoneError1';
+
+        $optional = Product::RESERVATION_FIELD_OPTIONAL;
+        $required = Product::RESERVATION_FIELD_REQUIRED;
+        $global = Product::RESERVATION_FIELD_GLOBAL;
+
+        $cases = [
+            [$optional, $required, true, $optional],
+            [$required, $optional, true, $required],
+            [$global, $optional, true, $optional],
+            [$global, $required, true, $required],
+            [$required, $required, false, Product::RESERVATION_FIELD_NO],
+        ];
+
+        foreach ($cases as [$policy, $providerPolicy, $enabled, $expected]) {
+            $product->organization->update([$setting => $providerPolicy]);
+            $product->update([$setting => $policy, 'reservation_fields_enabled' => $enabled]);
+
+            $this->startVoucherReservation($browser, $product, $voucher);
+            $this->fillReservationNames($browser, 'Anne', 'Jansen');
+
+            if ($expected === Product::RESERVATION_FIELD_NO) {
+                $browser->assertMissing($input);
+            } else {
+                $browser->assertVisible($input);
+            }
+
+            if ($expected === $required) {
+                $browser->click('@modalProductReserve @btnSubmit')->waitFor($error);
+                $browser->type($input, $value)->keys($input, '{tab}');
+            }
+
+            $expectedValue = $expected === $required ? $value : null;
+            $this->continueReservationTo($browser, 'Notes');
+            $this->continueReservationTo($browser, 'Confirm');
+            $this->assertReservationSummary($browser, ['first_name' => 'Anne', $field => $expectedValue]);
+
+            $reservation = $this->submitDirectReservation($browser, $product, $voucher);
+            $actual = $birthDate ? $reservation->birth_date?->format('d-m-Y') : $reservation->phone;
+            $this->assertSame($expectedValue, $actual);
+            $this->cancelReservation($browser, $reservation);
+        }
+    }
+
+    /**
+     * @param string $policy
+     * @param string $providerPolicy
+     * @throws Throwable
+     * @return void
+     */
+    private function assertSavedAddressOmitted(string $policy, string $providerPolicy): void
+    {
+        $this->withReservationVoucher(function (Browser $browser, Product $product, Voucher $voucher) use (
+            $policy,
+            $providerPolicy,
+        ) {
+            $profile = $voucher->fund->organization->findOrMakeProfile($voucher->identity);
+            $profile->updateRecords($this->reservationAddress());
+
+            $product->organization->update(['reservation_address' => $providerPolicy]);
+            $product->update(['reservation_fields_enabled' => true, 'reservation_address' => $policy]);
+
+            $this->startVoucherReservation($browser, $product, $voucher);
+            $this->fillReservationNames($browser, 'Anne', 'Jansen');
+            $this->continueReservationTo($browser, 'Notes');
+            $this->confirmAddressAndCancel($browser, $product, $voucher, null);
+            $this->assertProfileAddress($profile, $this->reservationAddress());
+        }, allowProfiles: true);
+    }
+
+    /**
+     * @return array
+     */
+    private function reservationAddress(): array
+    {
+        return [
+            'street' => 'Testlaan',
+            'house_number' => '8',
+            'house_number_addition' => 'A',
+            'postal_code' => '1234AB',
+            'city' => 'Kraigmouth',
+        ];
+    }
+
+    /**
+     * @param Profile $profile
+     * @param array $expected
+     * @throws Throwable
+     * @return void
+     */
+    private function assertProfileAddress(Profile $profile, array $expected): void
+    {
+        $records = $profile->profile_records()->with('record_type')->get()->unique('record_type_id');
+
+        foreach ($expected as $key => $value) {
+            $this->assertSame($value, $records->firstWhere('record_type.key', $key)?->value, $key);
+        }
+    }
+
+    /**
+     * @param Browser $browser
+     * @param Product $product
+     * @param Voucher $voucher
+     * @throws Throwable
+     * @return void
+     */
+    private function startAddressStep(Browser $browser, Product $product, Voucher $voucher): void
+    {
+        $this->startVoucherReservation($browser, $product, $voucher);
+        $this->fillReservationNames($browser, 'Anne', 'Jansen');
+        $this->continueReservationTo($browser, 'Address');
+    }
+
+    /**
+     * @param Browser $browser
+     * @param Product $product
+     * @param Voucher $voucher
+     * @param array|null $address
+     * @throws Throwable
+     * @return void
+     */
+    private function confirmAddressAndCancel(
+        Browser $browser,
+        Product $product,
+        Voucher $voucher,
+        ?array $address,
+    ): void {
+        $browser->type('@productReserveFormNote', 'Afhalen op maandag');
+        $this->continueReservationTo($browser, 'Confirm');
+
+        $this->assertReservationSummary($browser, [
+            'first_name' => 'Anne',
+            'user_note' => 'Afhalen op maandag',
+            'address' => $address ? $address['street'] . ' 8 A, 1234AB, Kraigmouth' : null,
+        ]);
+
+        $reservation = $this->submitDirectReservation($browser, $product, $voucher);
+        $this->assertSame('Afhalen op maandag', $reservation->user_note);
+        $this->assertSame($address['street'] ?? null, $reservation->street);
+        $this->assertSame($address['house_number'] ?? null, $reservation->house_nr);
+        $this->assertSame($address['house_number_addition'] ?? null, $reservation->house_nr_addition);
+        $this->assertSame($address['city'] ?? null, $reservation->city);
+
+        $emptyPostcode = $product->reservation_address === Product::RESERVATION_FIELD_OPTIONAL ? '' : null;
+        $this->assertSame($address['postal_code'] ?? $emptyPostcode, $reservation->postal_code);
+
+        if ($address === null) {
+            $this->assertSame('', $reservation->address);
+        }
+
+        $this->cancelReservation($browser, $reservation);
+    }
+
+    /**
+     * @param Browser $browser
+     * @param Product $product
+     * @param Voucher $voucher
+     * @throws Throwable
+     * @return string
+     */
+    private function reservationAcceptanceEmail(Browser $browser, Product $product, Voucher $voucher): string
+    {
+        $product->organization->update(['reservation_note' => true, 'reservation_note_text' => 'global-note']);
+
+        $this->startVoucherReservation($browser, $product, $voucher);
+        $this->fillReservationNames($browser, 'Anne', 'Jansen');
+        $this->continueReservationTo($browser, 'Notes');
+        $browser->type('@productReserveFormNote', 'Afhalen op maandag');
+        $this->continueReservationTo($browser, 'Confirm');
+        $this->assertReservationSummary($browser, ['first_name' => 'Anne', 'user_note' => 'Afhalen op maandag']);
+
+        $reservation = $this->submitDirectReservation($browser, $product, $voucher);
+        $startTime = Carbon::now();
+        $reservation->acceptProvider();
+
+        return $this->findEmailLog($voucher->identity, ProductReservationAcceptedMail::class, $startTime)->content;
     }
 
     /**
@@ -1394,85 +1157,56 @@ class ProductReservationTest extends DuskTestCase
     }
 
     /**
-     * @param Fund $fund
-     * @param Product $product
-     * @param Identity $identity
-     * @param array|null $userData
-     * @param array|null $addressData
-     * @param array|null $otherFields
-     * @param bool $cancelReservation
-     * @param bool $noteDisabled
+     * @param Closure(Browser, Product, Voucher): void $scenario
+     * @param bool|null $allowProfiles
      * @throws Throwable
      * @return void
      */
-    private function assertProductCanBeReservedByIdentity(
-        Fund $fund,
-        Product $product,
-        Identity $identity,
-        array $userData = null,
-        array $addressData = null,
-        array $otherFields = null,
-        bool $cancelReservation = true,
-        bool $noteDisabled = false,
-    ): void {
-        Cache::clear();
-        $implementation = $fund->getImplementation();
+    private function withReservationVoucher(Closure $scenario, ?bool $allowProfiles = null): void
+    {
+        $implementation = Implementation::byKey('nijmegen');
+        $sponsor = $implementation->organization;
+        $fund = $this->makeTestFund($sponsor, implementation: $implementation);
+        $models = $allowProfiles === null ? [] : [[$sponsor, $sponsor->only(['allow_profiles'])]];
 
-        $this->browse(function (Browser $browser) use (
-            $implementation,
-            $identity,
-            $fund,
-            $userData,
-            $addressData,
-            $product,
-            $otherFields,
-            $cancelReservation,
-            $noteDisabled
-        ) {
-            $browser->visit($implementation->urlWebshop());
-
-            $this->loginAndGoToFundVoucher($browser, $identity, $fund);
-            $this->openProductFromAvailableVoucherProductsBlock($browser, $fund, $product);
-
-            $browser->waitFor('@productName');
-            $browser->assertSeeIn('@productName', $product->name);
-
-            $this->openReservationModal($browser, $fund);
-            $this->skipReservationModalEmailAndSelectVoucher($browser, $identity);
-
-            $this->fillReservationModalNameAndLastName(
-                $browser,
-                $userData['first_name'],
-                $userData['last_name'],
-                !!count($otherFields ?? [])
-            );
-
-            if ($otherFields) {
-                $this->fillReservationModalCustomFields($browser, $otherFields);
+        $this->rollbackModels($models, function () use ($implementation, $sponsor, $fund, $allowProfiles, $scenario) {
+            if ($allowProfiles !== null) {
+                $sponsor->forceFill(['allow_profiles' => $allowProfiles])->save();
             }
 
-            if ($addressData) {
-                $this->fillReservationModalAddress($browser, $addressData);
-            }
+            $provider = $this->makeTestProviderOrganization($this->makeIdentity());
+            $product = $this->makeTestProductForReservation($provider);
+            $identity = $this->makeIdentity($this->makeUniqueEmail());
+            $voucher = $this->makeTestVoucher($fund, $identity);
+            $this->makeTestFundProvider($provider, $fund);
+            $this->assertFundHasApprovedProviders($fund);
 
-            if (!$noteDisabled) {
-                $this->fillReservationModalNote($browser);
-            }
+            $this->browse(function (Browser $browser) use ($implementation, $identity, $scenario, $product, $voucher) {
+                $browser->visit($implementation->urlWebshop());
+                $this->loginIdentity($browser, $identity);
+                $this->assertIdentityAuthenticatedOnWebshop($browser, $identity);
 
-            $this->assertReservationModalConfirmationDetails($browser, $userData['first_name'], $addressData, $otherFields);
-            $this->submitReservationModal($browser);
-
-            $reservation = $this->findProductReservation($identity, $product, $fund, $userData);
-
-            $this->assertReservationCreatedWithProperAcceptanceStatus($reservation);
-
-            if ($cancelReservation) {
-                $this->cancelReservation($browser, $reservation);
-            }
-
-            // Logout user
-            $this->logout($browser);
+                $scenario($browser, $product, $voucher);
+                $this->logout($browser);
+            });
+        }, function () use ($fund, $sponsor) {
+            $fund->archive($sponsor->employees[0]);
         });
+    }
+
+    /**
+     * @param Browser $browser
+     * @param Product $product
+     * @param Voucher $voucher
+     * @throws Throwable
+     * @return void
+     */
+    private function startVoucherReservation(Browser $browser, Product $product, Voucher $voucher): void
+    {
+        $this->visitReservationProduct($browser, $voucher->fund->getImplementation(), $product);
+        $this->openReservationModal($browser);
+        $this->selectReservationVoucher($browser, $voucher);
+        $this->continueReservationTo($browser, 'Details');
     }
 
     /**
@@ -1486,181 +1220,6 @@ class ProductReservationTest extends DuskTestCase
     {
         $browser->waitFor("@listProductsRow$product->id")->press("@listProductsRow$product->id");
         $browser->waitFor("@listFundsRow$fund->id");
-    }
-
-    /**
-     * @param Browser $browser
-     * @param Fund $fund
-     * @throws ElementClickInterceptedException
-     * @throws NoSuchElementException
-     * @throws TimeoutException
-     * @return void
-     */
-    private function openReservationModal(Browser $browser, Fund $fund): void
-    {
-        // Find available fund and reserve product
-        $browser->click("@listFundsRow$fund->id @reserveProduct");
-
-        // Wait for the reservation modal and submit with no data
-        $browser->waitFor('@modalProductReserve');
-    }
-
-    /**
-     * @param Browser $browser
-     * @param Identity $identity
-     * @param Fund $fund
-     * @throws TimeoutException
-     * @return void
-     */
-    private function loginAndGoToFundVoucher(Browser $browser, Identity $identity, Fund $fund): void
-    {
-        $this->loginIdentity($browser, $identity);
-        $this->assertIdentityAuthenticatedOnWebshop($browser, $identity);
-
-        $browser->waitFor('@headerTitle');
-
-        $this->goToVouchersPage($browser, $identity);
-        $this->goToVoucherPage($browser, $fund->vouchers()->where('identity_id', $identity->id)->first());
-    }
-
-    /**
-     * @param Browser $browser
-     * @param Identity $identity
-     * @throws TimeoutException
-     * @return void
-     */
-    private function skipReservationModalEmailAndSelectVoucher(Browser $browser, Identity $identity): void
-    {
-        $browser->waitFor('@modalProductReserve');
-
-        $browser->within('@modalProductReserve', function (Browser $browser) use ($identity) {
-            if (!$identity->email) {
-                $browser->waitFor('@reserveSkipEmailStep');
-                $browser->click('@reserveSkipEmailStep');
-            }
-
-            $browser->waitFor('@btnSelectVoucher');
-            $browser->click('@btnSelectVoucher');
-        });
-    }
-
-    /**
-     * @param Browser $browser
-     * @param string $firstName
-     * @param string $lastName
-     * @param bool $skipSubmit
-     * @throws TimeoutException
-     * @return void
-     */
-    private function fillReservationModalNameAndLastName(
-        Browser $browser,
-        string $firstName,
-        string $lastName,
-        bool $skipSubmit = false
-    ): void {
-        $browser->waitFor('@productReserveForm');
-
-        $browser->within('@productReserveForm', function (Browser $browser) use ($firstName, $lastName, $skipSubmit) {
-            $browser->press('@btnSubmit');
-            $browser->waitFor('.form-error');
-
-            // Fill form with data and submit again
-            $browser->type('@productReserveFormFirstName', $firstName);
-            $browser->type('@productReserveFormLastName', $lastName);
-
-            if (!$skipSubmit) {
-                $browser->press('@btnSubmit');
-            }
-        });
-    }
-
-    /**
-     * @param Browser $browser
-     * @param array $fields
-     * @throws TimeoutException
-     * @return void
-     */
-    private function fillReservationModalCustomFields(Browser $browser, array $fields): void
-    {
-        $browser->waitFor('@productReserveForm');
-
-        $browser->within('@productReserveForm', function (Browser $browser) use ($fields) {
-            foreach ($fields as $field) {
-                // if field required - try to submit form and assert form error visible
-                if ($field['required']) {
-                    $browser->press('@btnSubmit');
-                    $browser->waitFor('.form-error');
-                }
-
-                // if custom - assert label and description
-                if ($field['field_type'] === 'custom') {
-                    $browser->assertSee($field['label']);
-
-                    if (!empty($field['description'])) {
-                        if ($field['type'] === ReservationField::TYPE_FILE) {
-                            $browser->assertSee($field['description']);
-                        } else {
-                            $browser->click($field['dusk_description_btn']);
-                            $browser->waitForText($field['description']);
-                        }
-                    } elseif ($field['type'] !== ReservationField::TYPE_FILE) {
-                        $browser->assertMissing($field['dusk_description_btn']);
-                    }
-                }
-
-                $browser->waitFor($field['dusk']);
-
-                if ($field['type'] === ReservationField::TYPE_FILE && !empty($field['file_path'])) {
-                    $this->attachFilesToFileUploader($browser, filePath: $field['file_path']);
-
-                    continue;
-                }
-
-                if (!empty($field['value'])) {
-                    switch ($field['type']) {
-                        case 'boolean':
-                            $this->changeSelectControl($browser, $field['dusk'], $field['value']);
-                            break;
-                        case 'number':
-                        case 'text':
-                            $browser->type($field['dusk'], $field['value']);
-                            break;
-                        case 'date':
-                            $browser->type("{$field['dusk']} input[type='text']", $field['value']);
-                            break;
-                    }
-                }
-            }
-
-            $browser->press('@btnSubmit');
-        });
-    }
-
-    /**
-     * @param Browser $browser
-     * @param array $field
-     * @throws TimeoutException
-     * @return void
-     */
-    private function uploadReservationModalFileCustomField(Browser $browser, array $field): void
-    {
-        $browser->waitFor('@productReserveForm');
-
-        $browser->within('@productReserveForm', function (Browser $browser) use ($field) {
-            if ($field['required']) {
-                $browser->press('@btnSubmit');
-                $browser->waitFor('.form-error');
-            }
-
-            $browser
-                ->assertSee($field['label'])
-                ->assertSee($field['description'])
-                ->waitFor($field['dusk']);
-        });
-
-        $this->attachFilesToFileUploader($browser, filePath: $field['file_path']);
-
-        $browser->waitForText($field['file_name']);
     }
 
     /**
@@ -1682,34 +1241,6 @@ class ProductReservationTest extends DuskTestCase
             ->waitFor('@modalFilePdfPreviewClose')
             ->click('@modalFilePdfPreviewClose')
             ->waitUntilMissing('@modalFilePdfPreview');
-    }
-
-    /**
-     * @param ReservationField $field
-     * @param mixed|null $value
-     * @param string|null $filePath
-     * @param string|null $fileName
-     * @return array
-     */
-    private function makeReservationFieldBrowserData(
-        ReservationField $field,
-        mixed $value = null,
-        ?string $filePath = null,
-        ?string $fileName = null,
-    ): array {
-        return [
-            'id' => $field->id,
-            'label' => $field->label,
-            'type' => $field->type,
-            'description' => $field->description,
-            'required' => $field->required,
-            'value' => $value,
-            'field_type' => 'custom',
-            'dusk' => "@customField$field->id",
-            'dusk_description_btn' => "@customField{$field->id}InfoBtn",
-            'file_path' => $filePath,
-            'file_name' => $fileName,
-        ];
     }
 
     /**
@@ -1845,266 +1376,6 @@ class ProductReservationTest extends DuskTestCase
     }
 
     /**
-     * @param array $data
-     * @return string
-     */
-    private function makeAddressString(array $data): string
-    {
-        return implode(', ', array_filter([
-            $data['city'],
-            $data['street'],
-            $data['house_nr'],
-            $data['house_nr_addition'],
-            $data['postal_code'],
-        ]));
-    }
-
-    /**
-     * @param Browser $browser
-     * @param array $data
-     * @throws TimeoutException
-     * @return void
-     */
-    private function fillReservationModalAddress(Browser $browser, array $data): void
-    {
-        $browser->waitFor('@productReserveAddress', 100000);
-
-        $browser->within('@productReserveAddress', function (Browser $browser) use ($data) {
-            $skip = $data['skip'] ?? false;
-            $optional = $data['optional'] ?? false;
-            $existing = $data['existing'] ?? false;
-            $fillOptional = $data['fill_optional'] ?? false;
-            $hiddenControls = $data['hidden_controls'] ?? false;
-            $clearAfterApply = $data['clear_after_apply'] ?? false;
-            $existingUpdate = $data['existing_update'] ?? false;
-
-            $apply = fn () => $hiddenControls
-                ? $browser->click('@btnSubmit')
-                : $browser->click('@productReserveAddressFormApply');
-
-            if (!$existing) {
-                $browser->waitFor('@productReserveAddressForm');
-
-                if ($hiddenControls) {
-                    $browser->assertMissing('@productReserveAddressActions');
-                } else {
-                    $browser->assertDisabled('@productReserveAddressFormApply');
-                }
-
-                if ($optional && !$fillOptional && !$clearAfterApply) {
-                    $browser->assertMissing('@btnSkip');
-                    $browser->press('@btnSubmit');
-
-                    return;
-                }
-
-                // Fill form with data and submit again
-                $browser->type('@productReserveFormStreet', $data['street']);
-                $browser->type('@productReserveFormHouseNumber', $data['house_nr']);
-                $browser->type('@productReserveFormHouseNumberAddition', $data['house_nr_addition']);
-                $browser->type('@productReserveFormPostalCode', '---');
-                $browser->type('@productReserveFormCity', $data['city']);
-
-                $apply();
-
-                $browser->waitFor('.form-error');
-
-                if (!$hiddenControls) {
-                    $browser->click('@productReserveAddressFormClear');
-                    $browser->assertDisabled('@productReserveAddressFormApply');
-                }
-
-                $browser->type('@productReserveFormStreet', $data['street']);
-                $browser->type('@productReserveFormHouseNumber', $data['house_nr']);
-                $browser->type('@productReserveFormHouseNumberAddition', $data['house_nr_addition']);
-                $browser->type('@productReserveFormPostalCode', $data['postal_code']);
-                $browser->type('@productReserveFormCity', $data['city']);
-
-                $apply();
-
-                $browser->waitFor('@productReserveAddressPreview');
-
-                $browser->assertSeeIn('@productReserveAddressPreviewText', $this->makeAddressString($data));
-
-                if ($clearAfterApply) {
-                    $browser->waitFor('@productReserveAddressPreviewEdit');
-                    $browser->click('@productReserveAddressPreviewEdit');
-                    $browser->waitFor('@productReserveAddressForm');
-
-                    $this->clearField($browser, '@productReserveFormStreet');
-                    $this->clearField($browser, '@productReserveFormHouseNumber');
-                    $this->clearField($browser, '@productReserveFormHouseNumberAddition');
-                    $this->clearField($browser, '@productReserveFormPostalCode');
-                    $this->clearField($browser, '@productReserveFormCity');
-                    $browser->press('@btnSubmit');
-
-                    return;
-                }
-
-                if (!$hiddenControls) {
-                    $browser->waitFor('@productReserveAddressPreviewEdit');
-                    $browser->assertPresent('@productReserveAddressPreviewEdit');
-                    $browser->click('@productReserveAddressPreviewEdit');
-
-                    $browser->assertPresent('@productReserveAddressFormApply');
-                    $browser->click('@productReserveAddressFormSave');
-                }
-            } else {
-                $browser->waitFor('@productReserveAddressPreview');
-                $browser->assertSeeIn('@productReserveAddressPreviewText', $this->makeAddressString($data));
-            }
-
-            if (!$hiddenControls) {
-                $browser->waitFor('@productReserveAddressPreviewEdit');
-                $browser->click('@productReserveAddressPreviewEdit');
-
-                $browser->waitFor('@productReserveAddressForm');
-
-                $browser->waitUntilMissing('@productReserveAddressFormApply');
-                $browser->assertMissing('@productReserveAddressFormApply');
-            }
-
-            if ($existingUpdate) {
-                $browser->waitFor('@productReserveFormStreet');
-                $browser->clear('@productReserveFormStreet');
-                $browser->type('@productReserveFormStreet', 'Sesame');
-                $browser->click('@productReserveAddressFormSave');
-
-                $browser->waitForTextIn('@productReserveAddressPreviewText', $this->makeAddressString([
-                    ...$data, 'street' => 'Sesame',
-                ]));
-
-                $browser->waitFor('@productReserveAddressPreviewEdit');
-                $browser->click('@productReserveAddressPreviewEdit');
-
-                $browser->waitFor('@productReserveFormStreet');
-                $browser->clear('@productReserveFormStreet');
-                $browser->type('@productReserveFormStreet', $data['street']);
-                $browser->click('@productReserveAddressFormSave');
-
-                $browser->waitForTextIn('@productReserveAddressPreviewText', $this->makeAddressString($data));
-            } elseif (!$hiddenControls) {
-                $browser->click('@productReserveAddressFormCancel');
-            }
-
-            if ($optional && ($existing || $fillOptional)) {
-                $browser->assertPresent('@btnSkip');
-            } else {
-                $browser->assertMissing('@btnSkip');
-            }
-
-            if ($skip) {
-                $browser->press('@btnSkip');
-
-                return;
-            }
-
-            $browser->press('@btnSubmit');
-        });
-    }
-
-    /**
-     * @param Browser $browser
-     * @throws TimeoutException
-     * @return void
-     */
-    private function fillReservationModalNote(Browser $browser): void
-    {
-        $browser->waitFor('@productReserveNotes');
-
-        $browser->within('@productReserveNotes', function (Browser $browser) {
-            // Fill form with data and submit again
-            $browser->type('@productReserveFormNote', $this->faker->text(100));
-            $browser->press('@btnSubmit');
-        });
-    }
-
-    /**
-     * @param Browser $browser
-     * @param string $firstName
-     * @param array|null $address
-     * @param array|null $otherFields
-     * @throws TimeoutException
-     * @return void
-     */
-    private function assertReservationModalConfirmationDetails(
-        Browser $browser,
-        string $firstName,
-        ?array $address,
-        ?array $otherFields
-    ): void {
-        // Assert success
-        $browser->waitForTextIn('@productReserveConfirmDetails', $firstName);
-
-        if (!is_null($address)) {
-            if (!Arr::get($address, 'optional', false) || Arr::get($address, 'fill_optional', false)) {
-                $browser->waitForTextIn('@overviewValueStreet', Arr::get($address, 'street', 'Leeg'));
-                $browser->waitForTextIn('@overviewValueHouseNr', Arr::get($address, 'house_nr', 'Leeg'));
-                $browser->waitForTextIn('@overviewValueHouseNrAddition', Arr::get($address, 'house_nr_addition', 'Leeg'));
-                $browser->waitForTextIn('@overviewValuePostalCode', Arr::get($address, 'postal_code', 'Leeg'));
-                $browser->waitForTextIn('@overviewValueCity', Arr::get($address, 'city', 'Leeg'));
-            } else {
-                $browser->waitForTextIn('@overviewValueStreet', 'Leeg');
-                $browser->waitForTextIn('@overviewValueHouseNr', 'Leeg');
-                $browser->waitForTextIn('@overviewValueHouseNrAddition', 'Leeg');
-                $browser->waitForTextIn('@overviewValuePostalCode', 'Leeg');
-                $browser->waitForTextIn('@overviewValueCity', 'Leeg');
-            }
-        }
-
-        foreach ($otherFields ?? [] as $field) {
-            if ($field['type'] === ReservationField::TYPE_FILE) {
-                $browser->waitFor("@overviewValueCustomField{$field['id']}");
-
-                if (empty($field['file_name'])) {
-                    $browser->waitForTextIn("@overviewValueCustomField{$field['id']}", 'Leeg');
-                } else {
-                    $browser->within(
-                        "@overviewValueCustomField{$field['id']}",
-                        fn (Browser $browser) => $browser->assertSee($field['file_name'])
-                    );
-                }
-
-                continue;
-            }
-
-            $browser->waitForTextIn(
-                "@overviewValueCustomField{$field['id']}",
-                empty($field['value']) ? 'Leeg' : $field['value']
-            );
-        }
-    }
-
-    /**
-     * @param Browser $browser
-     * @throws TimeoutException
-     * @return void
-     */
-    private function submitReservationModal(Browser $browser): void
-    {
-        $browser->press('@btnConfirmSubmit');
-
-        $browser->waitFor('@productReserveSuccess');
-        $browser->within('@productReserveSuccess', fn (Browser $el) => $el->click('@btnReservationFinish'));
-
-        // Assert redirected to reservations list
-        $browser->waitFor('@reservationsTitle');
-    }
-
-    /**
-     * @param ProductReservation $reservation
-     * @return void
-     */
-    private function assertReservationCreatedWithProperAcceptanceStatus(ProductReservation $reservation): void
-    {
-        $autoAccept = $reservation->product->organization->reservations_auto_accept;
-        $stateIsValid = $autoAccept ? $reservation->isAccepted() : $reservation->isPending();
-
-        $this->assertNotNull($reservation, 'Reservation not created');
-        $this->assertTrue($stateIsValid, 'Wrong reservation status');
-    }
-
-    /**
      * @param Browser $browser
      * @param ProductReservation $reservation
      * @throws TimeoutException
@@ -2112,7 +1383,8 @@ class ProductReservationTest extends DuskTestCase
      */
     private function cancelReservation(Browser $browser, ProductReservation $reservation): void
     {
-        // find reserved product in list with pending label
+        $this->goToIdentityReservations($browser);
+        $browser->waitFor('@reservationsTitle');
         $this->assertReservationElementExists($browser, $reservation);
 
         // cancel reservation
@@ -2121,8 +1393,7 @@ class ProductReservationTest extends DuskTestCase
         $browser->waitFor('@modalProductReserveCancel');
         $browser->within('@modalProductReserveCancel', fn (Browser $el) => $el->press('@btnSubmit'));
 
-        $browser->waitUntilMissingText($reservation->code);
-        $browser->assertMissing("@listReservationsRow$reservation->id");
+        $browser->waitUntilMissing("@listReservationsRow$reservation->id")->assertDontSee($reservation->code);
 
         $reservation->refresh();
         $this->assertTrue($reservation->isCanceledByClient(), 'Reservation not canceled.');
@@ -2153,31 +1424,6 @@ class ProductReservationTest extends DuskTestCase
             $browser->assertSeeIn('@reservationProduct', $reservation->product->name);
             $browser->assertSeeIn('@reservationCode', $reservation->code);
         });
-    }
-
-    /**
-     * @param Organization $organization
-     * @param Identity $identity
-     * @param array $records
-     * @return void
-     */
-    private function storeProfileAddress(Organization $organization, Identity $identity, array $records): void
-    {
-        $organization->findOrMakeProfile($identity)->updateRecords($records);
-    }
-
-    /**
-     * @param Browser $browser
-     * @param Identity $identity
-     * @throws TimeOutException
-     * @return void
-     */
-    private function goToVouchersPage(Browser $browser, Identity $identity): void
-    {
-        $this->assertIdentityAuthenticatedOnWebshop($browser, $identity);
-
-        $browser->waitFor('@userVouchers');
-        $browser->element('@userVouchers')->click();
     }
 
     /**

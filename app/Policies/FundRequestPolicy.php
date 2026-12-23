@@ -74,6 +74,10 @@ class FundRequestPolicy
             return $this->deny(__('policies.fund_requests.fund_not_active'));
         }
 
+        if (!$fund->fund_config->allow_fund_requests) {
+            return $this->deny(__('policies.misc.unauthorized_action'));
+        }
+
         if ($fund->fund_config->implementation->digid_required && !$identity->bsn) {
             return $this->deny(__('policies.fund_requests.bsn_is_required'));
         }
@@ -205,10 +209,6 @@ class FundRequestPolicy
         Organization $organization,
         bool $checkResolvingIssues = false,
     ): Response|bool {
-        if (!$organization->identityCan($identity, Permission::VALIDATE_RECORDS)) {
-            return $this->deny(__('policies.fund_requests.invalid_validator'));
-        }
-
         return $this->baseResolveAsValidator($identity, $fundRequest, $organization, $checkResolvingIssues);
     }
 
@@ -286,7 +286,7 @@ class FundRequestPolicy
         FundRequest $fundRequest,
         Organization $organization,
     ): Response|bool {
-        return $this->baseResolveAsValidator($identity, $fundRequest, $organization);
+        return $this->baseResolveAsValidator($identity, $fundRequest, $organization, requireValidationPermission: false);
     }
 
     /**
@@ -320,11 +320,14 @@ class FundRequestPolicy
         FundRequest $fundRequest,
         Organization $organization
     ): Response|bool {
-        if ($fundRequest->expired) {
-            return $this->deny(__('policies.fund_requests.expired'));
-        }
+        $response = $this->baseResolveAsValidator(
+            $identity,
+            $fundRequest,
+            $organization,
+            requiredState: FundRequest::STATE_DISREGARDED,
+        );
 
-        if (!$response = $this->resolveAsValidator($identity, $fundRequest, $organization)) {
+        if ($response !== true) {
             return $response;
         }
 
@@ -334,16 +337,16 @@ class FundRequestPolicy
         ])->where('id', '!=', $fundRequest->id);
 
         // has other pending requests
-        if ((clone $query->where('state', $fundRequest::STATE_PENDING))->exists()) {
+        if ((clone $query)->where('state', $fundRequest::STATE_PENDING)->exists()) {
             return $this->deny(__('policies.fund_requests.fund_request_replaced'));
         }
 
         // has other approved requests
-        if (FundRequestQuery::whereApprovedAndVoucherIsActive((clone $query), $fundRequest->identity->id)->exists()) {
+        if (FundRequestQuery::whereApprovedAndVoucherIsActive($query, $fundRequest->identity_id)->exists()) {
             return $this->deny(__('policies.fund_requests.approved_request_exists'));
         }
 
-        return $fundRequest->isDisregarded();
+        return true;
     }
 
     /**
@@ -360,7 +363,9 @@ class FundRequestPolicy
         FundRequest $fundRequest,
         Organization $organization
     ): Response|bool {
-        if (!$response = $this->resolveAsValidator($identity, $fundRequest, $organization)) {
+        $response = $this->resolveAsValidator($identity, $fundRequest, $organization);
+
+        if ($response !== true) {
             return $response;
         }
 
@@ -512,6 +517,8 @@ class FundRequestPolicy
      * @param FundRequest $fundRequest
      * @param Organization $organization
      * @param bool $checkResolvingIssues
+     * @param string $requiredState
+     * @param bool $requireValidationPermission
      * @return Response|bool
      */
     private function baseResolveAsValidator(
@@ -519,14 +526,21 @@ class FundRequestPolicy
         FundRequest $fundRequest,
         Organization $organization,
         bool $checkResolvingIssues = false,
+        string $requiredState = FundRequest::STATE_PENDING,
+        bool $requireValidationPermission = true,
     ): Response|bool {
+        if ($requireValidationPermission && !$organization->identityCan($identity, Permission::VALIDATE_RECORDS)) {
+            return $this->deny(__('policies.fund_requests.invalid_validator'));
+        }
+
         if (!$this->checkIntegrityValidator($organization, $fundRequest)) {
             return $this->deny(__('policies.fund_requests.invalid_endpoint'));
         }
 
-        // only pending requests could be updated by fund validators
-        if (!$fundRequest->isPending()) {
-            return $this->deny(__('policies.fund_requests.not_pending'));
+        if ($fundRequest->state !== $requiredState) {
+            return $requiredState === FundRequest::STATE_PENDING
+                ? $this->deny(__('policies.fund_requests.not_pending'))
+                : false;
         }
 
         // should be properly configured

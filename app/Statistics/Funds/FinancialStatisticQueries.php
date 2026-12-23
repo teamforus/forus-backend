@@ -37,6 +37,12 @@ class FinancialStatisticQueries
                 $builder->whereHas('product_category', function (Builder $builder) {
                     $builder->whereColumn('categories.id', 'root_id');
                 });
+
+                $builder->orWhereHas('voucher.product.product_category', function (Builder $builder) {
+                    $builder->whereColumn('categories.id', 'root_id');
+                });
+
+                $builder->orWhereColumn('voucher_transactions.product_category_id', 'categories.id');
             })->selectRaw('count(*)'),
         ])->orderByDesc('transactions');
 
@@ -207,6 +213,8 @@ class FinancialStatisticQueries
                 $builder->orWhereHas('voucher.product.product_category', function (Builder $builder) use ($productCategoryIds) {
                     $builder->whereIn('root_id', $productCategoryIds);
                 });
+
+                $builder->orWhereIn('voucher_transactions.product_category_id', $productCategoryIds);
             });
         }
 

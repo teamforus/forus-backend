@@ -2,7 +2,11 @@
 
 namespace App\Scopes\Builders;
 
+use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\WebshopWalletMode;
+use App\Models\Implementation;
 use App\Models\Permission;
+use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\Reimbursement;
 use App\Models\Voucher;
@@ -16,16 +20,69 @@ use Illuminate\Support\Facades\DB;
 class VoucherQuery
 {
     /**
+     * @param Builder<Voucher> $query
+     * @param Product $product
+     * @return Builder<Voucher>
+     */
+    public static function whereReservationCandidate(Builder $query, Product $product): Builder
+    {
+        $funds = FundQuery::whereProductsAreApprovedAndActiveFilter(Implementation::activeFundsQuery(), $product);
+
+        if (Implementation::activeKey() === Implementation::KEY_GENERAL) {
+            $query->withExists([
+                'fund as reservation_pass_required' => static function (Builder $fund) {
+                    $fund->whereRelation(
+                        'fund_config.implementation',
+                        'webshop_reservation_mode',
+                        WebshopWalletMode::PassesOnly,
+                    );
+                },
+            ]);
+        }
+
+        return self::whereNotExpiredAndActive($query)
+            ->whereIn('fund_id', $funds->select('funds.id'))
+            ->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER)
+            ->whereNull('product_id')
+            ->whereNull('product_reservation_id');
+    }
+
+    /**
+     * @param Builder<Voucher> $query
+     * @param int $productId
+     * @return Builder<Voucher>
+     */
+    public static function withReservationActivity(Builder $query, int $productId): Builder
+    {
+        return $query->withExists([
+            'product_reservations as has_unpaid_reservation' => static function (Builder $query) use ($productId) {
+                ProductReservationQuery::whereWaitingForPayment($query->where('product_id', $productId));
+            },
+        ])->withCount([
+            'product_reservations as pending_count' => static function (Builder $query) use ($productId) {
+                $query->where('product_id', $productId)->where('state', ProductReservation::STATE_PENDING);
+            },
+            'product_reservations as recently_canceled_count' => static function (Builder $query) use ($productId) {
+                ProductReservationQuery::whereRecentlyCanceledByClient($query->where('product_id', $productId));
+            },
+        ]);
+    }
+
+    /**
+     * Limit product vouchers to those scannable through the legacy provider API.
+     * Reservations use saved terms. Only discounts without a subsidy can be paid externally.
+     *
+     * @deprecated Used exclusively by the legacy provider API. Remove when the legacy provider endpoints are retired.
      * @param Builder|Relation|Voucher $builder
      * @param string $identity_address
-     * @param $fund_id
+     * @param int $fund_id
      * @param Builder|int|array|null $organization_id Provider organization id
      * @return Builder|Relation|Voucher
      */
-    public static function whereProductVouchersCanBeScannedForFundBy(
+    public static function whereProductVouchersScannableByLegacyProvider(
         Builder|Relation|Voucher $builder,
         string $identity_address,
-        $fund_id,
+        int $fund_id,
         Builder|int|array|null $organization_id,
     ): Builder|Relation|Voucher {
         $builder->whereHas('product', static function (Builder $builder) use (
@@ -53,14 +110,42 @@ class VoucherQuery
                 });
             });
 
-            ProductQuery::approvedForFundsFilter($builder, $fund_id);
+            ProductQuery::whereNotInformational($builder);
+            ProductQuery::whereNotExpired($builder->whereNull('products.deleted_at'));
+            ProductQuery::approvedForFundsFilter($builder, $fund_id, true);
+
+            $builder->where(function (Builder $query) use ($fund_id) {
+                $query->whereNotNull('vouchers.product_reservation_id');
+
+                $query->orWhere(function (Builder $issued) use ($fund_id) {
+                    $issued->where('products.sold_out', false);
+
+                    self::whereLegacyIssuedPayment($issued, $fund_id);
+                });
+            });
         });
 
-        return $builder->where(function (Builder $builder) {
-            $builder->whereDoesntHave('transactions');
-            $builder->whereDoesntHave('product_reservation', function (Builder $builder) {
-                $builder->where('state', '!=', ProductReservation::STATE_PENDING);
-                $builder->orWhereDate('expire_at', '<', now());
+        self::whereNotExpiredAndActive($builder);
+
+        return $builder->whereDoesntHave('transactions')->where(function (Builder $query) use ($fund_id) {
+            $query->whereNull('vouchers.product_reservation_id');
+
+            $query->orWhereHas('product_reservation', function (Builder $reservation) use ($fund_id) {
+                $reservation->where('state', ProductReservation::STATE_PENDING);
+                $reservation->whereNull('voucher_transaction_id');
+                $reservation->whereColumn('product_reservations.product_id', 'vouchers.product_id');
+                $reservation->whereColumn('product_reservations.voucher_id', 'vouchers.parent_id');
+
+                $reservation->where(function (Builder $payment) use ($fund_id) {
+                    $payment->where(function (Builder $voucher) {
+                        $voucher->where('payment_source', ProductPaymentSource::Voucher);
+                        $voucher->whereNotIn('price_type', Product::CHECKOUT_PRICE_TYPES);
+                    });
+
+                    $payment->orWhere(function (Builder $discount) use ($fund_id) {
+                        self::whereLegacyDiscountReservation($discount, $fund_id);
+                    });
+                });
             });
         });
     }
@@ -212,6 +297,10 @@ class VoucherQuery
             $builder->orWhereHas('voucher_records', function (Builder $builder) use ($q) {
                 $builder->where('value', 'LIKE', "%$q%");
             });
+
+            if (ctype_digit($q)) {
+                $builder->orWhere('id', '=', $q);
+            }
         });
     }
 
@@ -353,18 +442,24 @@ class VoucherQuery
     public static function addBalanceFields(
         Builder|Relation|Voucher $query,
     ): Builder|Relation|Voucher {
+        return $query->addSelect([
+            'balance' => self::balanceSubQuery(),
+        ]);
+    }
+
+    /**
+     * @return QBuilder
+     */
+    public static function balanceSubQuery(): QBuilder
+    {
         $selectQuery = DB::query()->select([
             'amount_total' => static::voucherTotalAmountSubQuery(),
             'amount_spent' => static::voucherAmountSpentSubQuery(),
         ]);
 
-        $query->addSelect([
-            'balance' => DB::query()
-                ->fromSub($selectQuery, 'voucher_payouts')
-                ->selectRaw('`voucher_payouts`.`amount_total` - `voucher_payouts`.`amount_spent`'),
-        ]);
-
-        return $query;
+        return DB::query()
+            ->fromSub($selectQuery, 'voucher_payouts')
+            ->selectRaw('`voucher_payouts`.`amount_total` - `voucher_payouts`.`amount_spent`');
     }
 
     /**
@@ -388,6 +483,73 @@ class VoucherQuery
             $builder->whereNull('product_id');
             $builder->whereNull('product_reservation_id');
             $builder->whereRelation('fund.fund_config', 'allow_reimbursements', true);
+        });
+    }
+
+    /**
+     * @param Builder $product
+     * @param int $fundId
+     * @return void
+     */
+    private static function whereLegacyIssuedPayment(Builder $product, int $fundId): void
+    {
+        $product->where(function (Builder $query) use ($fundId) {
+            ProductQuery::whereWithoutApproval($query, $fundId);
+
+            $query->orWhereHas('fund_provider_products', function (Builder $approval) use ($fundId) {
+                $latest = FundProviderProductQuery::latestApprovalIdForFund($fundId);
+
+                $approval->where('fund_provider_products.id', $latest);
+
+                $approval->where(function (Builder $source) {
+                    $source->where('payment_source', ProductPaymentSource::Voucher);
+                    $source->orWhereIn('products.price_type', Product::PRICE_DISCOUNT_TYPES);
+                });
+
+                FundProviderProductQuery::whereCompatibleWithoutCheckoutPrice($approval);
+            });
+        });
+
+        $product->where(function (Builder $query) {
+            $query->whereNotIn('products.price_type', Product::PRICE_DISCOUNT_TYPES);
+
+            $query->orWhereExists(DB::table('funds')
+                ->whereColumn('funds.id', 'vouchers.fund_id')
+                ->where('funds.external_payment_min_voucher_balance', '<=', self::voucherTotalAmountSubQuery()));
+        });
+    }
+
+    /**
+     * @param Builder $reservation
+     * @param int $fundId
+     * @return void
+     */
+    private static function whereLegacyDiscountReservation(Builder $reservation, int $fundId): void
+    {
+        $reservation->whereIn('price_type', Product::PRICE_DISCOUNT_TYPES);
+        $reservation->where('payment_source', ProductPaymentSource::External);
+        $reservation->where('vouchers.amount', 0);
+        $reservation->where('amount', 0);
+        $reservation->whereRaw('COALESCE(amount_voucher, 0) = 0');
+        $reservation->whereRaw('COALESCE(amount_extra, 0) = 0');
+        $reservation->where('amount_external', 0);
+
+        $reservation->where(function (Builder $terms) use ($fundId) {
+            $terms->whereNull('fund_provider_product_id');
+
+            $terms->orWhereHas('fund_provider_product_with_trashed', function (Builder $approval) use ($fundId) {
+                $approval->whereColumn('fund_provider_products.product_id', 'product_reservations.product_id');
+
+                $approval->whereHas('fund_provider', function (Builder $provider) use ($fundId) {
+                    $provider->where('fund_id', $fundId);
+
+                    $provider->whereExists(DB::table('products')
+                        ->whereColumn('products.id', 'product_reservations.product_id')
+                        ->whereColumn('products.organization_id', 'fund_providers.organization_id'));
+                });
+
+                FundProviderProductQuery::whereNoSubsidyDue($approval);
+            });
         });
     }
 

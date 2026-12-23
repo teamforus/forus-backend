@@ -54,8 +54,8 @@ class ProviderFundsAvailableTest extends TestCase
             ->assertJsonPath('meta.implementations.*.id', fn ($ids) => in_array($fund->getImplementation()->id, $ids))
             ->assertJsonPath('meta.tags.*.id', fn ($ids) => in_array($fund->tags()->first()->id, $ids));
 
-        // assert fund doesn't exists in a list of funds available for provider as allow_provider_sign_up = false
-        // and meta doesn't contains organization, implementation and tag
+        // assert fund doesn't exist in a list of funds available for provider as allow_provider_sign_up = false
+        // and meta doesn't contain organization, implementation and tag
         $fund->fund_config->update(['allow_provider_sign_up' => false]);
 
         $this->makeProviderAvailableFundsRequest($provider)

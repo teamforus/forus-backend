@@ -408,6 +408,22 @@ trait MakesApiRequests
     }
 
     /**
+     * @param Identity $identity
+     * @param string $clientType
+     * @param array $query
+     * @return TestResponse
+     */
+    public function apiGetNotificationsRequest(Identity $identity, string $clientType, array $query = []): TestResponse
+    {
+        $queryString = $query ? '?' . http_build_query($query) : '';
+
+        return $this->getJson(
+            "/api/v1/platform/notifications$queryString",
+            $this->makeApiHeaders($identity, ['Client-Type' => $clientType]),
+        );
+    }
+
+    /**
      * @param IdentityEmail $email
      * @param Identity|IdentityProxy $identity
      * @return TestResponse
@@ -952,6 +968,16 @@ trait MakesApiRequests
     }
 
     /**
+     * @param array $filters
+     * @param array $headers
+     * @return TestResponse
+     */
+    public function apiGetWebshopFundsRequest(array $filters = [], array $headers = []): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/funds?' . http_build_query($filters), $headers);
+    }
+
+    /**
      * @param Fund $fund
      * @param Identity $identity
      * @return TestResponse
@@ -1167,11 +1193,48 @@ trait MakesApiRequests
     /**
      * @param Product $product
      * @param Identity|IdentityProxy $identity
+     * @param array $headers
      * @return TestResponse
      */
-    public function apiGetProductRequest(Product $product, Identity|IdentityProxy $identity): TestResponse
-    {
-        return $this->getJson("/api/v1/platform/products/$product->id", $this->makeApiHeaders($identity));
+    public function apiGetProductRequest(
+        Product $product,
+        Identity|IdentityProxy $identity,
+        array $headers = [],
+    ): TestResponse {
+        return $this->getJson("/api/v1/platform/products/$product->id", $this->makeApiHeaders($identity, $headers));
+    }
+
+    /**
+     * @param FundProvider $fundProvider
+     * @param array $query
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    public function apiGetSponsorFundProviderProductsRequest(
+        FundProvider $fundProvider,
+        array $query,
+        Identity $identity,
+    ): TestResponse {
+        $url = $this->sponsorFundProviderProductsUrl($fundProvider);
+        $queryString = $query ? '?' . http_build_query($query) : '';
+
+        return $this->getJson($url . $queryString, $this->makeApiHeaders($identity, ['Client-Type' => 'sponsor']));
+    }
+
+    /**
+     * @param FundProvider $fundProvider
+     * @param Product $product
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    public function apiGetSponsorFundProviderProductRequest(
+        FundProvider $fundProvider,
+        Product $product,
+        Identity $identity,
+    ): TestResponse {
+        $url = $this->sponsorFundProviderProductsUrl($fundProvider);
+
+        return $this->getJson("$url/$product->id", $this->makeApiHeaders($identity, ['Client-Type' => 'sponsor']));
     }
 
     /**
@@ -1351,14 +1414,16 @@ trait MakesApiRequests
     /**
      * @param Voucher $voucher
      * @param Identity $identity
+     * @param string|null $scanCode
      * @return TestResponse
      */
     public function apiMeAppVoucherAsProviderRequest(
         Voucher $voucher,
-        Identity $identity
+        Identity $identity,
+        ?string $scanCode = null,
     ): TestResponse {
         return $this->getJson(
-            '/api/v1/platform/provider/vouchers/' . $voucher->token_without_confirmation->address,
+            '/api/v1/platform/provider/vouchers/' . ($scanCode ?? $voucher->address),
             $this->makeApiHeaders($identity),
         );
     }
@@ -1380,16 +1445,21 @@ trait MakesApiRequests
     }
 
     /**
-     * @param Voucher $voucher
+     * @param Voucher|string $voucher
      * @param Identity $identity
+     * @param array $query
      * @return TestResponse
      */
     public function apiMeAppVoucherProductsAsProviderRequest(
-        Voucher $voucher,
-        Identity $identity
+        Voucher|string $voucher,
+        Identity $identity,
+        array $query = [],
     ): TestResponse {
+        $address = $voucher instanceof Voucher ? $voucher->address : $voucher;
+        $queryString = $query ? '?' . http_build_query($query) : '';
+
         return $this->getJson(
-            '/api/v1/platform/provider/vouchers/' . $voucher->token_without_confirmation->address . '/products',
+            "/api/v1/platform/provider/vouchers/$address/products$queryString",
             $this->makeApiHeaders($identity),
         );
     }
@@ -1421,7 +1491,7 @@ trait MakesApiRequests
         Organization $organization,
         Identity $identity
     ): TestResponse {
-        $address = $voucher->token_without_confirmation->address;
+        $address = $voucher->address;
 
         return $this->getJson(
             "/api/v1/platform/provider/vouchers/$address/product-vouchers?organization_id=$organization->id",
@@ -1456,8 +1526,22 @@ trait MakesApiRequests
         array $data,
         Identity $identity,
     ): TestResponse {
+        return $this->apiStoreProductReservationRequest($data, $this->makeApiHeaders($identity));
+    }
+
+    /**
+     * @param Organization $organization
+     * @param array $data
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    public function apiMakeProductReservationAsProviderRequest(
+        Organization $organization,
+        array $data,
+        Identity $identity,
+    ): TestResponse {
         return $this->postJson(
-            '/api/v1/platform/product-reservations',
+            "/api/v1/platform/organizations/$organization->id/product-reservations",
             $data,
             $this->makeApiHeaders($identity),
         );
@@ -1488,11 +1572,7 @@ trait MakesApiRequests
         ProductReservation $reservation,
         Identity $identity,
     ): TestResponse {
-        return $this->postJson(
-            "/api/v1/platform/product-reservations/$reservation->id/cancel",
-            [],
-            $this->makeApiHeaders($identity),
-        );
+        return $this->apiCancelWebshopReservationRequest($reservation, $this->makeApiHeaders($identity));
     }
 
     /**
@@ -1711,6 +1791,709 @@ trait MakesApiRequests
         ], [
             $fund->fund_config->csv_primary_key => $primaryKey ?: token_generator()->generate(32),
         ]);
+    }
+
+    /**
+     * @param int $productId
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetReservationOptionsRequest(int $productId, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/products/$productId/reservation-options", $headers);
+    }
+
+    /**
+     * @param array $data
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiValidateReservationFieldsRequest(array $data, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/platform/product-reservations/validate-fields', $data, $headers);
+    }
+
+    /**
+     * @param array $data
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiValidateReservationAddressRequest(array $data, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/platform/product-reservations/validate-address', $data, $headers);
+    }
+
+    /**
+     * @param array $data
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiStoreProductReservationRequest(array $data, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/platform/product-reservations', $data, $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopReservationsRequest(array $headers): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/product-reservations', $headers);
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopReservationRequest(ProductReservation $reservation, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/product-reservations/$reservation->id", $headers);
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiCancelWebshopReservationRequest(ProductReservation $reservation, array $headers): TestResponse
+    {
+        return $this->postJson("/api/v1/platform/product-reservations/$reservation->id/cancel", [], $headers);
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiResumeWebshopReservationPayment(ProductReservation $reservation, array $headers): TestResponse
+    {
+        return $this->postJson(
+            "/api/v1/platform/product-reservations/$reservation->id/extra-payment/checkout",
+            [],
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassReservationsRequest(VoucherPass $pass, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/voucher-passes/$pass->id/reservations", $headers);
+    }
+
+    /**
+     * @param Identity|IdentityProxy|false $actor
+     * @param string $clientType
+     * @return array
+     */
+    protected function makeProviderAppHeaders(
+        Identity|IdentityProxy|false $actor = false,
+        string $clientType = Implementation::ME_APP_PROVIDER_ANDROID,
+    ): array {
+        return $this->makeApiHeaders($actor, [
+            'Client-Type' => $clientType,
+            'Client-Key' => Implementation::KEY_GENERAL,
+            'Client-Version' => '1',
+        ]);
+    }
+
+    /**
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetProviderOrganizations(array $headers): TestResponse
+    {
+        return $this->getJson(route('mobile.provider.v1.organizations.index'), $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $query
+     * @return TestResponse
+     */
+    protected function apiGetProviderTransactions(array $headers, array $query): TestResponse
+    {
+        return $this->getJson(route('mobile.provider.v1.transactions.index', $query), $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $query
+     * @return TestResponse
+     */
+    protected function apiGetProviderProductCategories(array $headers, array $query): TestResponse
+    {
+        return $this->getJson(route('mobile.provider.v1.product-categories.index', $query), $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetProviderPaymentMethods(array $headers): TestResponse
+    {
+        return $this->getJson(route('mobile.provider.v1.payment-methods.index'), $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiStartProviderEmailLogin(array $headers, array $data): TestResponse
+    {
+        return $this->postJson(route('mobile.provider.v1.identity.store'), $data, $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetProviderIdentity(array $headers): TestResponse
+    {
+        return $this->getJson(route('mobile.provider.v1.identity.show'), $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiLogoutProvider(array $headers): TestResponse
+    {
+        return $this->deleteJson(route('mobile.provider.v1.identity.proxy.destroy'), [], $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiRegisterProviderPushToken(array $headers, array $data): TestResponse
+    {
+        return $this->postJson(route('mobile.provider.v1.devices.register-push'), $data, $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiDeleteProviderPushToken(array $headers, array $data): TestResponse
+    {
+        return $this->deleteJson(route('mobile.provider.v1.devices.delete-push'), $data, $headers);
+    }
+
+    /**
+     * @return TestResponse
+     */
+    protected function apiGetProviderStatus(): TestResponse
+    {
+        return $this->getJson(route('mobile.provider.v1.status'));
+    }
+
+    /**
+     * @param string $credential
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiGetProviderVoucherScan(string $credential, array $headers, array $data): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.provider.v1.vouchers.show', ['voucher_address_or_physical_code' => $credential, ...$data]),
+            $headers,
+        );
+    }
+
+    /**
+     * @param string $credential
+     * @param int $reservationId
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiQuoteProviderVoucherReservation(
+        string $credential,
+        int $reservationId,
+        array $headers,
+        array $data,
+    ): TestResponse {
+        return $this->getJson(route('mobile.provider.v1.vouchers.reservations.quote', [
+            'voucher_address_or_physical_code' => $credential,
+            'reservation_id' => $reservationId,
+            ...$data,
+        ]), $headers);
+    }
+
+    /**
+     * @param string $credential
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiGetProviderVoucherReservations(string $credential, array $headers, array $data): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.provider.v1.vouchers.reservations.index', [
+                'voucher_address_or_physical_code' => $credential,
+                ...$data,
+            ]),
+            $headers,
+        );
+    }
+
+    /**
+     * @param string $credential
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiGetProviderVoucherProducts(string $credential, array $headers, array $data): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.provider.v1.vouchers.products.index', [
+                'voucher_address_or_physical_code' => $credential,
+                ...$data,
+            ]),
+            $headers,
+        );
+    }
+
+    /**
+     * @param string $credential
+     * @param array $headers
+     * @param array $data
+     * @param Product $product
+     * @return TestResponse
+     */
+    protected function apiGetProviderVoucherProductQuote(
+        string $credential,
+        array $headers,
+        array $data,
+        Product $product,
+    ): TestResponse {
+        return $this->getJson(
+            route('mobile.provider.v1.vouchers.products.quote', [
+                'voucher_address_or_physical_code' => $credential,
+                'product_id' => $product->id,
+                ...$data,
+            ]),
+            $headers,
+        );
+    }
+
+    /**
+     * @param string $credential
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiStoreProviderVoucherPayment(string $credential, array $headers, array $data): TestResponse
+    {
+        return $this->postJson(
+            route('mobile.provider.v1.vouchers.transactions.store', [
+                'voucher_address_or_physical_code' => $credential,
+            ]),
+            $data,
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiGetProviderPassScan(VoucherPass $pass, array $headers, array $data): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.provider.v1.voucher-passes.show', ['pass_code' => $pass->code, ...$data]),
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiGetProviderPassBudgetVouchers(VoucherPass $pass, array $headers, array $data): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.provider.v1.voucher-passes.budget-vouchers.index', ['pass_code' => $pass->code, ...$data]),
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param int $reservationId
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiQuoteProviderPassReservation(
+        VoucherPass $pass,
+        int $reservationId,
+        array $headers,
+        array $data,
+    ): TestResponse {
+        return $this->getJson(route('mobile.provider.v1.voucher-passes.reservations.quote', [
+            'pass_code' => $pass->code,
+            'reservation_id' => $reservationId,
+            ...$data,
+        ]), $headers);
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiGetProviderPassReservations(VoucherPass $pass, array $headers, array $data): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.provider.v1.voucher-passes.reservations.index', ['pass_code' => $pass->code, ...$data]),
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiGetProviderPassProducts(VoucherPass $pass, array $headers, array $data): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.provider.v1.voucher-passes.products.index', ['pass_code' => $pass->code, ...$data]),
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $data
+     * @param Product $product
+     * @return TestResponse
+     */
+    protected function apiGetProviderPassProductVoucherChoices(
+        VoucherPass $pass,
+        array $headers,
+        array $data,
+        Product $product,
+    ): TestResponse {
+        return $this->getJson(
+            route('mobile.provider.v1.voucher-passes.products.vouchers.index', [
+                'pass_code' => $pass->code,
+                'product_id' => $product->id,
+                ...$data,
+            ]),
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiStoreProviderPassPayment(VoucherPass $pass, array $headers, array $data): TestResponse
+    {
+        return $this->postJson(
+            route('mobile.provider.v1.voucher-passes.transactions.store', ['pass_code' => $pass->code]),
+            $data,
+            $headers,
+        );
+    }
+
+    /**
+     * @param array $headers
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassesRequest(array $headers, array $filters = []): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/voucher-passes?' . http_build_query($filters), $headers);
+    }
+
+    /**
+     * @param Identity $identity
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppPassesRequest(Identity $identity, array $filters = []): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.requester.v1.voucher-passes.index', $filters),
+            $this->makeRequesterAppHeaders($identity),
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppPassRequest(VoucherPass $pass, Identity $identity): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.requester.v1.voucher-passes.show', $pass),
+            $this->makeRequesterAppHeaders($identity),
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param Identity $identity
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppPassVouchersRequest(
+        VoucherPass $pass,
+        Identity $identity,
+        array $filters = [],
+    ): TestResponse {
+        return $this->getJson(
+            route('mobile.requester.v1.voucher-passes.vouchers', ['voucherPass' => $pass, ...$filters]),
+            $this->makeRequesterAppHeaders($identity),
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param Identity $identity
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppPassTransactionsRequest(
+        VoucherPass $pass,
+        Identity $identity,
+        array $filters = [],
+    ): TestResponse {
+        return $this->getJson(
+            route('mobile.requester.v1.voucher-passes.transactions', ['voucherPass' => $pass, ...$filters]),
+            $this->makeRequesterAppHeaders($identity),
+        );
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppVoucherRequest(Voucher $voucher, Identity $identity): TestResponse
+    {
+        return $this->getJson(
+            route('mobile.requester.v1.vouchers.show', $voucher->number),
+            $this->makeRequesterAppHeaders($identity),
+        );
+    }
+
+    /**
+     * @param array $headers
+     * @param array $query
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppVouchers(array $headers, array $query): TestResponse
+    {
+        return $this->getJson(route('mobile.requester.v1.vouchers.index', $query), $headers);
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppVoucherHistory(Voucher $voucher, array $headers): TestResponse
+    {
+        return $this->getJson(route('mobile.requester.v1.vouchers.transactions', $voucher->number), $headers);
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiEmailRequesterAppVoucher(Voucher $voucher, array $headers): TestResponse
+    {
+        return $this->postJson(route('mobile.requester.v1.vouchers.send-email', $voucher->number), [], $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $query
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppProducts(array $headers, array $query): TestResponse
+    {
+        return $this->getJson(route('mobile.requester.v1.products.index', $query), $headers);
+    }
+
+    /**
+     * @param Product $product
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppProduct(Product $product, array $headers): TestResponse
+    {
+        return $this->getJson(route('mobile.requester.v1.products.show', $product->id), $headers);
+    }
+
+    /**
+     * @param Product $product
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiBookmarkRequesterAppProduct(Product $product, array $headers): TestResponse
+    {
+        return $this->postJson(route('mobile.requester.v1.products.bookmark', $product->id), [], $headers);
+    }
+
+    /**
+     * @param Product $product
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiRemoveRequesterAppBookmark(Product $product, array $headers): TestResponse
+    {
+        return $this->deleteJson(route('mobile.requester.v1.products.remove-bookmark', $product->id), [], $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $query
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppFunds(array $headers, array $query): TestResponse
+    {
+        return $this->getJson(route('mobile.requester.v1.funds.index', $query), $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $query
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppProviders(array $headers, array $query): TestResponse
+    {
+        return $this->getJson(route('mobile.requester.v1.providers.index', $query), $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $query
+     * @return TestResponse
+     */
+    protected function apiGetRequesterAppCategories(array $headers, array $query): TestResponse
+    {
+        return $this->getJson(route('mobile.requester.v1.product-categories.index', $query), $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiStartRequesterEmailLogin(array $headers, array $data): TestResponse
+    {
+        return $this->postJson(route('mobile.requester.v1.identity.store'), $data, $headers);
+    }
+
+    /**
+     * @param string $app
+     * @param array $headers
+     * @param string|null $comment
+     * @return TestResponse
+     */
+    protected function apiStoreMobileIdentityDeletionRequest(string $app, array $headers, ?string $comment): TestResponse
+    {
+        $url = match ($app) {
+            'requester' => route('mobile.requester.v1.identity.deletion-requests.store'),
+            'provider' => route('mobile.provider.v1.identity.deletion-requests.store'),
+        };
+
+        return $comment === null
+            ? $this->post($url, [], $headers)
+            : $this->postJson($url, ['comment' => $comment], $headers);
+    }
+
+    /**
+     * @param Identity|false $identity
+     * @return array
+     */
+    protected function makeRequesterAppHeaders(Identity|false $identity = false): array
+    {
+        return $this->makeApiHeaders($identity, [
+            'Client-Type' => Implementation::ME_APP_REQUESTER_ANDROID,
+            'Client-Key' => Implementation::KEY_GENERAL,
+            'Client-Version' => '1',
+        ]);
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassRequest(VoucherPass $pass, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/voucher-passes/$pass->id", $headers);
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassVouchersRequest(
+        VoucherPass $pass,
+        array $headers,
+        array $filters = [],
+    ): TestResponse {
+        return $this->getJson(
+            "/api/v1/platform/voucher-passes/$pass->id/vouchers?" . http_build_query($filters),
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassTransactionsRequest(
+        VoucherPass $pass,
+        array $headers,
+        array $filters = [],
+    ): TestResponse {
+        return $this->getJson(
+            "/api/v1/platform/voucher-passes/$pass->id/transactions?" . http_build_query($filters),
+            $headers,
+        );
+    }
+
+    /**
+     * @param array $headers
+     * @param array $filters
+     * @return TestResponse
+     */
+    protected function apiGetWebshopVouchersRequest(array $headers, array $filters = []): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/vouchers?' . http_build_query($filters), $headers);
     }
 
     /**
@@ -2904,6 +3687,7 @@ trait MakesApiRequests
      * @param Organization $providerOrganization
      * @param array $data
      * @param Identity $identity
+     * @param bool $fallback
      * @return TestResponse
      */
     protected function makeProviderVoucherTransactionRequest(
@@ -2911,10 +3695,11 @@ trait MakesApiRequests
         Organization $providerOrganization,
         array $data,
         Identity $identity,
+        bool $fallback = false,
     ): TestResponse {
-        $manualVoucherToken = $voucher->token_without_confirmation->address;
+        $prefix = $fallback ? '/api/v1/platform' : '/api/v1/platform/provider';
 
-        return $this->postJson("/api/v1/platform/provider/vouchers/$manualVoucherToken/transactions", [
+        return $this->postJson("$prefix/vouchers/$voucher->address/transactions", [
             'organization_id' => $providerOrganization->id,
             ...$data,
         ], $this->makeApiHeaders($identity));
@@ -2977,6 +3762,18 @@ trait MakesApiRequests
         fclose($fp);
 
         return $csvContent;
+    }
+
+    /**
+     * @param FundProvider $fundProvider
+     * @return string
+     */
+    private function sponsorFundProviderProductsUrl(FundProvider $fundProvider): string
+    {
+        $fund = $fundProvider->fund;
+
+        return "/api/v1/platform/organizations/$fund->organization_id/funds/$fund->id" .
+            "/providers/$fundProvider->id/products";
     }
 
     /**

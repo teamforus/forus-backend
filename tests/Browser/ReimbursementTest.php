@@ -81,7 +81,7 @@ class ReimbursementTest extends DuskTestCase
             $this->assertIdentityAuthenticatedOnWebshop($browser, $identity);
 
             $this->makeTestVoucher($implementation->funds[0], $identity);
-            $this->goToReimbursementsPage($browser);
+            $this->goToWebshopReimbursementsPage($browser);
 
             $browser->waitFor('@reimbursementsEmptyBlock');
             $browser->waitFor('@btnEmptyBlock');
@@ -283,7 +283,7 @@ class ReimbursementTest extends DuskTestCase
      */
     protected function prepareReimbursementRequestForm(Browser $browser, Voucher $voucher): array
     {
-        $this->goToReimbursementsPage($browser);
+        $this->goToWebshopReimbursementsPage($browser);
 
         $browser->waitFor('@reimbursementsEmptyBlock');
         $browser->assertVisible('@reimbursementsEmptyBlock');
@@ -379,7 +379,7 @@ class ReimbursementTest extends DuskTestCase
         $browser->visit($reimbursement->voucher->fund->fund_config->implementation->urlWebshop());
         $this->loginIdentity($browser, $reimbursement->voucher->identity);
         $this->assertIdentityAuthenticatedOnWebshop($browser, $reimbursement->voucher->identity);
-        $this->goToReimbursementsPage($browser);
+        $this->goToWebshopReimbursementsPage($browser);
 
         $duskSelector = "@listReimbursementsRow$reimbursement->id";
 
