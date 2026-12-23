@@ -92,7 +92,7 @@ class Payment extends BaseObject
      */
     public function isCanceled(): bool
     {
-        return $this->status === PaymentStatus::CANCELED;
+        return $this->status === PaymentStatus::Canceled->value;
     }
 
     /**
@@ -100,7 +100,7 @@ class Payment extends BaseObject
      */
     public function isExpired(): bool
     {
-        return $this->status === PaymentStatus::EXPIRED;
+        return $this->status === PaymentStatus::Expired->value;
     }
 
     /**
@@ -108,7 +108,7 @@ class Payment extends BaseObject
      */
     public function isOpen(): bool
     {
-        return $this->status === PaymentStatus::OPEN;
+        return $this->status === PaymentStatus::Open->value;
     }
 
     /**
@@ -116,7 +116,7 @@ class Payment extends BaseObject
      */
     public function isPending(): bool
     {
-        return $this->status === PaymentStatus::PENDING;
+        return $this->status === PaymentStatus::Pending->value;
     }
 
     /**
@@ -124,7 +124,7 @@ class Payment extends BaseObject
      */
     public function isAuthorized(): bool
     {
-        return $this->status === PaymentStatus::AUTHORIZED;
+        return $this->status === PaymentStatus::Authorized->value;
     }
 
     /**
@@ -132,7 +132,7 @@ class Payment extends BaseObject
      */
     public function isFailed(): bool
     {
-        return $this->status === PaymentStatus::FAILED;
+        return $this->status === PaymentStatus::Failed->value;
     }
 
     /**

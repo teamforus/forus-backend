@@ -12,6 +12,7 @@ use App\Services\MollieService\Objects\PaymentMethod;
 use App\Services\MollieService\Objects\Profile;
 use App\Services\MollieService\Objects\Refund;
 use App\Services\MollieService\Objects\ResourceOwner;
+use BackedEnum;
 use Carbon\Carbon;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Arr;
@@ -173,7 +174,7 @@ class MollieService implements MollieServiceInterface
      */
     public function getOnboardingState(): string
     {
-        return $this->getMollie()->onboarding->status()->status;
+        return $this->enumToString($this->getMollie()->onboarding->status()->status);
     }
 
     /**
@@ -268,7 +269,7 @@ class MollieService implements MollieServiceInterface
         try {
             return collect($this->getMollie()->methods->allEnabled([
                 'profileId' => $profileId,
-            ], testMode: $this->testMode))->map(fn (Method $method) => $this->mapPaymentMethod($method));
+            ], testmode: $this->testMode))->map(fn (Method $method) => $this->mapPaymentMethod($method));
         } catch (ApiException $e) {
             $this->processApiException($e, 'readActivePaymentMethods');
         }
@@ -559,7 +560,7 @@ class MollieService implements MollieServiceInterface
             'name' => $profile->name,
             'email' => $profile->email,
             'phone' => $profile->phone,
-            'status' => $profile->status,
+            'status' => $this->enumToString($profile->status),
             'website' => $profile->website,
             'created_at' => $profile->createdAt ? Carbon::parse($profile->createdAt, 'UTC') : null,
         ]);
@@ -573,7 +574,7 @@ class MollieService implements MollieServiceInterface
     {
         return new PaymentMethod([
             'id' => $method->id,
-            'status' => $method->status,
+            'status' => $this->enumToString($method->status),
             'description' => $method->description,
         ]);
     }
@@ -587,8 +588,8 @@ class MollieService implements MollieServiceInterface
         return new Payment([
             'id' => $payment->id,
             'amount' => $payment->amount->value,
-            'status' => $payment->status,
-            'method' => $payment->method,
+            'status' => $this->enumToString($payment->status),
+            'method' => $this->enumToString($payment->method),
             'paid_at' => $payment->paidAt ? Carbon::parse($payment->paidAt, 'UTC') : null,
             'currency' => $payment->amount->currency,
             'profile_id' => $payment->profileId,
@@ -612,13 +613,22 @@ class MollieService implements MollieServiceInterface
     {
         return new Refund([
             'id' => $refund->id,
-            'status' => $refund->status,
+            'status' => $this->enumToString($refund->status),
             'amount' => $refund->amount->value,
             'currency' => $refund->amount->currency,
             'payment_id' => $refund->paymentId,
             'created_at' => $refund->createdAt ? Carbon::parse($refund->createdAt, 'UTC') : null,
             'description' => $refund->description,
         ]);
+    }
+
+    /**
+     * @param BackedEnum|string|null $value
+     * @return string|null
+     */
+    private function enumToString(BackedEnum|string|null $value): ?string
+    {
+        return $value instanceof BackedEnum ? (string) $value->value : $value;
     }
 
     /**
