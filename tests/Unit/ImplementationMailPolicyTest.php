@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Mail\Auth\IdentityProviderLoginMail;
+use App\Mail\Auth\ProviderMobileLoginMail;
 use App\Mail\Auth\UserLoginMail;
 use App\Mail\BankConnections\BankConnectionExpiringMail;
 use App\Mail\ContactForm\ContactFormMail;
@@ -58,6 +59,7 @@ use App\Mail\Vouchers\VoucherExpireSoonBudgetMail;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
 use ReflectionClass;
+use ReflectionException;
 use Tests\TestCase;
 
 class ImplementationMailPolicyTest extends TestCase
@@ -65,6 +67,7 @@ class ImplementationMailPolicyTest extends TestCase
     private const array CUSTOM_MAILER_POLICY = [
         IdentityProviderLoginMail::class => false,
         UserLoginMail::class => false,
+        ProviderMobileLoginMail::class => false,
         BankConnectionExpiringMail::class => false,
         ContactFormMail::class => false,
         FeedbackFormMail::class => false,
@@ -118,8 +121,8 @@ class ImplementationMailPolicyTest extends TestCase
     ];
 
     /**
+     * @throws ReflectionException
      * @return void
-     * @throws \ReflectionException
      */
     public function testEveryImplementationMailHasExplicitCustomMailerPolicy(): void
     {
