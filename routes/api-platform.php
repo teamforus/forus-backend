@@ -34,38 +34,36 @@ $router->group([], static function () use ($router) {
     $router->resource('business-types', "Api\Platform\BusinessTypeController")->only('index', 'show');
     $router->resource('product-categories', "Api\Platform\ProductCategoriesController")->only('index', 'show');
 
-    if (config('forus.features.webshop.funds.fund_requests', false)) {
-        $router->resource(
-            'funds/{fund}/requests',
-            "Api\Platform\Funds\FundRequestsController",
-            [
-                'only' => [
-                    'index', 'show', 'store',
-                ],
-                'parameters' => [
-                    'requests' => 'fund_request',
-                ],
+    $router->resource(
+        'funds/{fund}/requests',
+        "Api\Platform\Funds\FundRequestsController",
+        [
+            'only' => [
+                'index', 'show', 'store',
             ],
-        );
-
-        $router->post(
-            'funds/{fund}/requests/validate',
-            "Api\Platform\Funds\FundRequestsController@storeValidate"
-        );
-
-        $router->resource(
-            'funds/{fund}/requests/{fund_request}/records',
-            "Api\Platform\Funds\Requests\FundRequestRecordsController",
-            [
-                'only' => [
-                    'index', 'show',
-                ],
-                'parameters' => [
-                    'records' => 'fund_request_record',
-                ],
+            'parameters' => [
+                'requests' => 'fund_request',
             ],
-        );
-    }
+        ],
+    );
+
+    $router->post(
+        'funds/{fund}/requests/validate',
+        "Api\Platform\Funds\FundRequestsController@storeValidate"
+    );
+
+    $router->resource(
+        'funds/{fund}/requests/{fund_request}/records',
+        "Api\Platform\Funds\Requests\FundRequestRecordsController",
+        [
+            'only' => [
+                'index', 'show',
+            ],
+            'parameters' => [
+                'records' => 'fund_request_record',
+            ],
+        ],
+    );
 
     $router->resource(
         'offices',
@@ -84,6 +82,7 @@ $router->group([], static function () use ($router) {
         ->only('index');
 
     $router->get('products/sample', "Api\Platform\ProductsController@sample");
+    $router->get('products/{product_with_trashed}/reservation-options', 'Api\Platform\ProductsController@reservationOptions');
     $router->post('products/{product}/bookmark', "Api\Platform\ProductsController@bookmark");
     $router->post('products/{product}/remove-bookmark', "Api\Platform\ProductsController@removeBookmark");
 
@@ -368,8 +367,8 @@ $router->group(['middleware' => 'api.auth'], static function () use ($router) {
     $router->resource('product-reservations', "Api\Platform\ProductReservationsController")
         ->only('index', 'store', 'show');
 
-    $router->post('product-reservations/validate-fields', "Api\Platform\ProductReservationsController@storeValidateFields");
-    $router->post('product-reservations/validate-address', "Api\Platform\ProductReservationsController@storeValidateAddress");
+    $router->post('product-reservations/validate-fields', "Api\Platform\ProductReservationsController@validateFields");
+    $router->post('product-reservations/validate-address', "Api\Platform\ProductReservationsController@validateAddress");
 
     $router->group(['prefix' => '/provider'], static function () use ($router) {
         $router->resource('vouchers', "Api\Platform\Provider\VouchersController")
@@ -611,122 +610,120 @@ $router->group(['middleware' => 'api.auth'], static function () use ($router) {
         'provider-invitations' => 'fund_provider_invitations',
     ])->only('index', 'show', 'store');
 
-    if (config('forus.features.dashboard.organizations.funds.fund_requests', false)) {
-        $router->get(
-            'organizations/{organization}/fund-requests/{fund_request}/formula',
-            "Api\Platform\Organizations\FundRequestsController@formula"
-        );
+    $router->get(
+        'organizations/{organization}/fund-requests/{fund_request}/formula',
+        "Api\Platform\Organizations\FundRequestsController@formula"
+    );
 
-        $router->get(
-            'organizations/{organization}/fund-requests/{fund_request}/profile-copy-preview',
-            "Api\Platform\Organizations\FundRequestsController@profileCopyPreview"
-        );
+    $router->get(
+        'organizations/{organization}/fund-requests/{fund_request}/profile-copy-preview',
+        "Api\Platform\Organizations\FundRequestsController@profileCopyPreview"
+    );
 
-        $router->patch(
-            'organizations/{organization}/fund-requests/{fund_request}/assign',
-            "Api\Platform\Organizations\FundRequestsController@assign"
-        );
+    $router->patch(
+        'organizations/{organization}/fund-requests/{fund_request}/assign',
+        "Api\Platform\Organizations\FundRequestsController@assign"
+    );
 
-        $router->patch(
-            'organizations/{organization}/fund-requests/{fund_request}/resign',
-            "Api\Platform\Organizations\FundRequestsController@resign"
-        );
+    $router->patch(
+        'organizations/{organization}/fund-requests/{fund_request}/resign',
+        "Api\Platform\Organizations\FundRequestsController@resign"
+    );
 
-        $router->patch(
-            'organizations/{organization}/fund-requests/{fund_request}/assign-employee',
-            "Api\Platform\Organizations\FundRequestsController@assignEmployee"
-        );
+    $router->patch(
+        'organizations/{organization}/fund-requests/{fund_request}/assign-employee',
+        "Api\Platform\Organizations\FundRequestsController@assignEmployee"
+    );
 
-        $router->patch(
-            'organizations/{organization}/fund-requests/{fund_request}/resign-employee',
-            "Api\Platform\Organizations\FundRequestsController@resignEmployee"
-        );
+    $router->patch(
+        'organizations/{organization}/fund-requests/{fund_request}/resign-employee',
+        "Api\Platform\Organizations\FundRequestsController@resignEmployee"
+    );
 
-        $router->patch(
-            'organizations/{organization}/fund-requests/{fund_request}/approve',
-            "Api\Platform\Organizations\FundRequestsController@approve"
-        );
+    $router->patch(
+        'organizations/{organization}/fund-requests/{fund_request}/approve',
+        "Api\Platform\Organizations\FundRequestsController@approve"
+    );
 
-        $router->patch(
-            'organizations/{organization}/fund-requests/{fund_request}/decline',
-            "Api\Platform\Organizations\FundRequestsController@decline"
-        );
+    $router->patch(
+        'organizations/{organization}/fund-requests/{fund_request}/decline',
+        "Api\Platform\Organizations\FundRequestsController@decline"
+    );
 
-        $router->patch(
-            'organizations/{organization}/fund-requests/{fund_request}/disregard',
-            "Api\Platform\Organizations\FundRequestsController@disregard"
-        );
+    $router->patch(
+        'organizations/{organization}/fund-requests/{fund_request}/disregard',
+        "Api\Platform\Organizations\FundRequestsController@disregard"
+    );
 
-        $router->patch(
-            'organizations/{organization}/fund-requests/{fund_request}/disregard-undo',
-            "Api\Platform\Organizations\FundRequestsController@disregardUndo"
-        );
+    $router->patch(
+        'organizations/{organization}/fund-requests/{fund_request}/disregard-undo',
+        "Api\Platform\Organizations\FundRequestsController@disregardUndo"
+    );
 
-        $router->patch(
-            'organizations/{organization}/fund-requests/{fund_request}/approve-missed-records',
-            "Api\Platform\Organizations\FundRequestsController@approveMissedRecords"
-        );
+    $router->patch(
+        'organizations/{organization}/fund-requests/{fund_request}/approve-missed-records',
+        "Api\Platform\Organizations\FundRequestsController@approveMissedRecords"
+    );
 
-        $router->resource(
-            'organizations/{organization}/fund-requests/{fund_request}/records',
-            "Api\Platform\Organizations\FundRequests\FundRequestRecordsController"
-        )->parameters([
-            'records' => 'fund_request_record',
-        ])->only('index', 'show', 'update', 'store');
+    $router->resource(
+        'organizations/{organization}/fund-requests/{fund_request}/records',
+        "Api\Platform\Organizations\FundRequests\FundRequestRecordsController"
+    )->parameters([
+        'records' => 'fund_request_record',
+    ])->only('index', 'show', 'update', 'store');
 
-        $router->resource(
-            'organizations/{organization}/fund-requests/{fund_request}/clarifications',
-            "Api\Platform\Organizations\FundRequests\FundRequestClarificationsController"
-        )->parameters([
-            'clarifications' => 'fund_request_clarification',
-        ])->only('index', 'store', 'show', 'update');
+    $router->resource(
+        'organizations/{organization}/fund-requests/{fund_request}/clarifications',
+        "Api\Platform\Organizations\FundRequests\FundRequestClarificationsController"
+    )->parameters([
+        'clarifications' => 'fund_request_clarification',
+    ])->only('index', 'store', 'show', 'update');
 
-        $router->post(
-            'organizations/{organization}/fund-requests/{fund_request}/clarifications/{fund_request_clarification}/close',
-            "Api\Platform\Organizations\FundRequests\FundRequestClarificationsController@close"
-        );
+    $router->post(
+        'organizations/{organization}/fund-requests/{fund_request}/clarifications/{fund_request_clarification}/close',
+        "Api\Platform\Organizations\FundRequests\FundRequestClarificationsController@close"
+    );
 
-        $router->get(
-            'organizations/{organization}/fund-requests/export-fields',
-            "Api\Platform\Organizations\FundRequestsController@getExportFields"
-        );
+    $router->get(
+        'organizations/{organization}/fund-requests/export-fields',
+        "Api\Platform\Organizations\FundRequestsController@getExportFields"
+    );
 
-        $router->get(
-            'organizations/{organization}/fund-requests/export',
-            "Api\Platform\Organizations\FundRequestsController@export"
-        );
+    $router->get(
+        'organizations/{organization}/fund-requests/export',
+        "Api\Platform\Organizations\FundRequestsController@export"
+    );
 
-        // Fund requests notes
-        $router->group(['prefix' => 'organizations/{organization}/fund-requests/{fund_request}'], function () use ($router) {
-            $router->get('notes', "Api\Platform\Organizations\FundRequestsController@notes");
-            $router->post('notes', "Api\Platform\Organizations\FundRequestsController@storeNote");
-            $router->delete('notes/{note}', "Api\Platform\Organizations\FundRequestsController@destroyNote");
-        });
+    // Fund requests notes
+    $router->group(['prefix' => 'organizations/{organization}/fund-requests/{fund_request}'], function () use ($router) {
+        $router->get('notes', "Api\Platform\Organizations\FundRequestsController@notes");
+        $router->post('notes', "Api\Platform\Organizations\FundRequestsController@storeNote");
+        $router->delete('notes/{note}', "Api\Platform\Organizations\FundRequestsController@destroyNote");
+    });
 
-        $router->resource(
-            'organizations/{organization}/fund-requests',
-            "Api\Platform\Organizations\FundRequestsController",
-            [
-                'only' => [
-                    'index', 'show',
-                ],
-                'parameters' => [
-                    'requests' => 'fund_request',
-                ],
+    $router->resource(
+        'organizations/{organization}/fund-requests',
+        "Api\Platform\Organizations\FundRequestsController",
+        [
+            'only' => [
+                'index', 'show',
             ],
-        );
+            'parameters' => [
+                'requests' => 'fund_request',
+            ],
+        ],
+    );
 
-        $router->resource('fund-requests', "Api\Platform\FundRequestsController")->only([
-            'index', 'show',
-        ]);
+    $router->resource('fund-requests', "Api\Platform\FundRequestsController")->only([
+        'index', 'show',
+    ]);
 
-        $router->resource(
-            'fund-requests/{fund_request}/clarifications',
-            'Api\Platform\FundRequests\FundRequestClarificationsController'
-        )->parameters([
-            'clarifications' => 'fund_request_clarification',
-        ])->only('update');
-    }
+    $router->resource(
+        'fund-requests/{fund_request}/clarifications',
+        'Api\Platform\FundRequests\FundRequestClarificationsController'
+    )->parameters([
+        'clarifications' => 'fund_request_clarification',
+    ])->only('update');
 
     $router->resource('payouts', "Api\Platform\PayoutsController")->only([
         'index', 'store',

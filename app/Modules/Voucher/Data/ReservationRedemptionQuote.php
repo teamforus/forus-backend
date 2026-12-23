@@ -4,6 +4,8 @@ namespace App\Modules\Voucher\Data;
 
 use App\Models\ProductReservation;
 use App\Modules\Voucher\Exceptions\CheckoutUnavailableException;
+use App\Scopes\Builders\ProductSubQuery;
+use App\Scopes\Builders\VoucherQuery;
 use Illuminate\Validation\ValidationException;
 
 final readonly class ReservationRedemptionQuote
@@ -45,16 +47,27 @@ final readonly class ReservationRedemptionQuote
             $checkoutPrice,
         );
 
+        $funding = $reservation->usesExternalPayment() ? null : $reservation->voucher()
+            ->selectSub(VoucherQuery::balanceSubQuery(), 'balance')
+            ->selectSub(ProductSubQuery::remainingFundAmount($reservation->product_id), 'fund_amount_remaining')
+            ->firstOrFail();
+
         $quote = ProviderProductQuote::calculate(
             $reservation->payment_source,
             $reservation->fund_provider_product_with_trashed,
             $price,
-            $reservation->usesExternalPayment() ? '0.00' : $reservation->voucher->amount_available,
+            $funding?->balance ?? '0.00',
         );
 
         if (!$quote->hasValidPaymentSplit()) {
             throw ValidationException::withMessages([
                 'checkout_price' => __('voucher_pass::validation.invalid_payment_split'),
+            ]);
+        }
+
+        if (!$quote->fitsFundAmountLimit($funding?->fund_amount_remaining)) {
+            throw ValidationException::withMessages([
+                'checkout_price' => __('validation.product_reservation.no_identity_stock'),
             ]);
         }
 

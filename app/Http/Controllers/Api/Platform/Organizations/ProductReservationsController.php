@@ -554,10 +554,12 @@ class ProductReservationsController extends Controller
             throw ValidationException::withMessages(['number' => __('validation.exists', ['attribute' => 'number'])]);
         }
 
-        return Voucher::withReservationBookingLock(
+        return Voucher::withReservationCreationLock(
             $voucherId,
             $item['product_id'],
             function (Voucher $voucher, Product $product) use ($request, $organization, $item, $index) {
+                $product->validateStockForVoucher($voucher);
+
                 if ($request instanceof StoreProductReservationBatchRequest) {
                     $this->authorize('createProviderBatch', [ProductReservation::class, $organization]);
                     $request->validateRows([$index => $item])->validate();

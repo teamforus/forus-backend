@@ -7,9 +7,25 @@ use App\Models\Voucher;
 use App\Models\VoucherTransaction;
 use App\Modules\VoucherPass\Models\VoucherPass;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class VoucherPassQuery
 {
+    /**
+     * @param HasMany $query
+     * @param string[] $extraKeys
+     * @return void
+     */
+    public static function loadOwnerProfileRecords(HasMany $query, array $extraKeys = []): void
+    {
+        $query->whereNull('deleted_at')->whereHas('record_type', static function (Builder $query) use ($extraKeys) {
+            $query->whereIn('key', [
+                'given_name', 'family_name_prefix', 'family_name', 'birth_date', 'municipality_code',
+                ...$extraKeys,
+            ]);
+        })->with('record_type');
+    }
+
     /**
      * @param int $identityId
      * @return Builder<VoucherPass>

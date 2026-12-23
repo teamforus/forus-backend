@@ -6,6 +6,7 @@ use App\Http\Requests\BaseFormRequest;
 use App\Http\Resources\AnnouncementResource;
 use App\Http\Resources\ImplementationPageResource;
 use App\Http\Resources\MediaResource;
+use App\Models\Enums\PassReservationProfileMode;
 use App\Models\Enums\WebshopWalletMode;
 use App\Models\Traits\ValidatesValues;
 use App\Modules\DCP\Models\DCPConnection;
@@ -88,6 +89,8 @@ use Throwable;
  * @property bool $show_provider_map
  * @property bool $show_office_map
  * @property WebshopWalletMode $webshop_wallet_mode
+ * @property WebshopWalletMode $webshop_reservation_mode
+ * @property PassReservationProfileMode $pass_reservation_profile_mode
  * @property bool $webshop_fund_filter_in_wallet
  * @property bool $show_voucher_map
  * @property bool $show_product_map
@@ -350,6 +353,8 @@ class Implementation extends Model
         'digid_saml_context' => 'json',
         'show_voucher_map' => 'boolean',
         'webshop_wallet_mode' => WebshopWalletMode::class,
+        'webshop_reservation_mode' => WebshopWalletMode::class,
+        'pass_reservation_profile_mode' => PassReservationProfileMode::class,
         'webshop_fund_filter_in_wallet' => 'boolean',
         'show_product_map' => 'boolean',
         'show_fund_image_list' => 'boolean',
@@ -949,7 +954,12 @@ class Implementation extends Model
                 resolve(IdentityProviderAccessService::class)->isLoginConfigured(),
             ...($configKey === self::FRONTEND_WEBSHOP ? [
                 'has_provider_sign_up' => self::hasProviderSignUp(),
+                'has_funds_accepting_requests' => self::hasFundsAcceptingRequests(),
                 'webshop_wallet_mode' => $implementation->webshop_wallet_mode?->value ?? WebshopWalletMode::VouchersOnly->value,
+                'webshop_reservation_mode' => $implementation->webshop_reservation_mode?->value
+                    ?? WebshopWalletMode::VouchersOnly->value,
+                'pass_reservation_profile_mode' => $implementation->pass_reservation_profile_mode?->value
+                    ?? PassReservationProfileMode::Prefill->value,
                 'webshop_fund_filter_in_wallet' => $implementation->webshop_fund_filter_in_wallet ?? false,
                 'auth_page' => $implementation->authPageConfig(),
             ] : []),
@@ -1033,6 +1043,18 @@ class Implementation extends Model
     public static function hasInternalFunds(): bool
     {
         return FundQuery::whereIsInternal(self::activeFundsQuery())->exists();
+    }
+
+    /**
+     * @return bool
+     */
+    public static function hasFundsAcceptingRequests(): bool
+    {
+        return FundQuery::whereActiveFilter(ImplementationQuery::queryFunds())
+            ->where('archived', false)
+            ->where('external', false)
+            ->whereRelation('fund_config', 'allow_fund_requests', true)
+            ->exists();
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\Fund;
 use App\Models\Identity;
 use App\Models\Organization;
+use App\Models\Profile;
 use App\Models\Traits\HasDbTokens;
 use App\Modules\DCP\Contracts\DCPOrderable;
 use App\Modules\DCP\Models\DCPOrder;
@@ -124,14 +125,73 @@ class VoucherPass extends Model implements DCPOrderable
     }
 
     /**
+     * @return VoucherPassType|null
+     */
+    public function issuerType(): ?VoucherPassType
+    {
+        return $this->type?->organization_id === $this->organization_id ? $this->type : null;
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    public function holderProfileValues(): array
+    {
+        $profile = $this->owner_identity->profiles->first(
+            fn (Profile $profile) => $profile->organization_id === $this->organization_id,
+        );
+
+        return $profile?->profile_records->unique('record_type.key')->pluck('value', 'record_type.key')->all() ?? [];
+    }
+
+    /**
+     * @return array{
+     *     owner_name: ?string,
+     *     first_name: ?string,
+     *     last_name: ?string,
+     *     birth_date: ?string,
+     *     municipality_code: ?string,
+     * }
+     */
+    public function holderProfileData(): array
+    {
+        return self::holderDataFromValues($this->holderProfileValues());
+    }
+
+    /**
+     * @param array<string, string|null> $records
+     * @return array<string, string|null>
+     */
+    public static function holderDataFromValues(array $records): array
+    {
+        $firstName = $records['given_name'] ?? null;
+
+        $family = [
+            $records['family_name_prefix'] ?? null,
+            $records['family_name'] ?? null,
+        ];
+
+        $lastName = trim(implode(' ', array_filter($family, filled(...))));
+        $name = trim(implode(' ', array_filter([$firstName, ...$family], filled(...))));
+
+        return [
+            'owner_name' => $name !== '' ? $name : null,
+            'first_name' => filled($firstName) ? trim($firstName) : null,
+            'last_name' => $lastName !== '' ? $lastName : null,
+            'birth_date' => $records['birth_date'] ?? null,
+            'municipality_code' => $records['municipality_code'] ?? null,
+        ];
+    }
+
+    /**
      * @return list<int>
      */
     public function effectiveFundIds(): array
     {
         $funds = $this->explicit_funds;
 
-        if ($funds->isEmpty() && $this->type?->organization_id === $this->organization_id) {
-            $funds = $this->type->funds;
+        if ($funds->isEmpty() && ($type = $this->issuerType())) {
+            $funds = $type->funds;
         }
 
         return $funds
