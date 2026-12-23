@@ -1193,11 +1193,15 @@ trait MakesApiRequests
     /**
      * @param Product $product
      * @param Identity|IdentityProxy $identity
+     * @param array $headers
      * @return TestResponse
      */
-    public function apiGetProductRequest(Product $product, Identity|IdentityProxy $identity): TestResponse
-    {
-        return $this->getJson("/api/v1/platform/products/$product->id", $this->makeApiHeaders($identity));
+    public function apiGetProductRequest(
+        Product $product,
+        Identity|IdentityProxy $identity,
+        array $headers = [],
+    ): TestResponse {
+        return $this->getJson("/api/v1/platform/products/$product->id", $this->makeApiHeaders($identity, $headers));
     }
 
     /**
@@ -1441,16 +1445,21 @@ trait MakesApiRequests
     }
 
     /**
-     * @param Voucher $voucher
+     * @param Voucher|string $voucher
      * @param Identity $identity
+     * @param array $query
      * @return TestResponse
      */
     public function apiMeAppVoucherProductsAsProviderRequest(
-        Voucher $voucher,
-        Identity $identity
+        Voucher|string $voucher,
+        Identity $identity,
+        array $query = [],
     ): TestResponse {
+        $address = $voucher instanceof Voucher ? $voucher->address : $voucher;
+        $queryString = $query ? '?' . http_build_query($query) : '';
+
         return $this->getJson(
-            '/api/v1/platform/provider/vouchers/' . $voucher->address . '/products',
+            "/api/v1/platform/provider/vouchers/$address/products$queryString",
             $this->makeApiHeaders($identity),
         );
     }
@@ -1517,8 +1526,22 @@ trait MakesApiRequests
         array $data,
         Identity $identity,
     ): TestResponse {
+        return $this->apiStoreProductReservationRequest($data, $this->makeApiHeaders($identity));
+    }
+
+    /**
+     * @param Organization $organization
+     * @param array $data
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    public function apiMakeProductReservationAsProviderRequest(
+        Organization $organization,
+        array $data,
+        Identity $identity,
+    ): TestResponse {
         return $this->postJson(
-            '/api/v1/platform/product-reservations',
+            "/api/v1/platform/organizations/$organization->id/product-reservations",
             $data,
             $this->makeApiHeaders($identity),
         );
@@ -1549,11 +1572,7 @@ trait MakesApiRequests
         ProductReservation $reservation,
         Identity $identity,
     ): TestResponse {
-        return $this->postJson(
-            "/api/v1/platform/product-reservations/$reservation->id/cancel",
-            [],
-            $this->makeApiHeaders($identity),
-        );
+        return $this->apiCancelWebshopReservationRequest($reservation, $this->makeApiHeaders($identity));
     }
 
     /**
@@ -1772,6 +1791,99 @@ trait MakesApiRequests
         ], [
             $fund->fund_config->csv_primary_key => $primaryKey ?: token_generator()->generate(32),
         ]);
+    }
+
+    /**
+     * @param int $productId
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetReservationOptionsRequest(int $productId, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/products/$productId/reservation-options", $headers);
+    }
+
+    /**
+     * @param array $data
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiValidateReservationFieldsRequest(array $data, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/platform/product-reservations/validate-fields', $data, $headers);
+    }
+
+    /**
+     * @param array $data
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiValidateReservationAddressRequest(array $data, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/platform/product-reservations/validate-address', $data, $headers);
+    }
+
+    /**
+     * @param array $data
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiStoreProductReservationRequest(array $data, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/platform/product-reservations', $data, $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopReservationsRequest(array $headers): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/product-reservations', $headers);
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopReservationRequest(ProductReservation $reservation, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/product-reservations/$reservation->id", $headers);
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiCancelWebshopReservationRequest(ProductReservation $reservation, array $headers): TestResponse
+    {
+        return $this->postJson("/api/v1/platform/product-reservations/$reservation->id/cancel", [], $headers);
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiResumeWebshopReservationPayment(ProductReservation $reservation, array $headers): TestResponse
+    {
+        return $this->postJson(
+            "/api/v1/platform/product-reservations/$reservation->id/extra-payment/checkout",
+            [],
+            $headers,
+        );
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetWebshopPassReservationsRequest(VoucherPass $pass, array $headers): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/voucher-passes/$pass->id/reservations", $headers);
     }
 
     /**

@@ -15,6 +15,9 @@ abstract class CmsBlockConfig
     public const string TYPE_COLOR = 'color';
     public const string CONTROL_SELECT = 'select';
     public const string CONTROL_TEXTAREA = 'textarea';
+    public const string CONTENT_ALIGNMENT_LEFT = 'left';
+    public const string CONTENT_ALIGNMENT_CENTER = 'center';
+    public const string CONTENT_ALIGNMENT_RIGHT = 'right';
     public const string SECTION_SPACING_DEFAULT = 'default';
     public const string SECTION_SPACING_NONE = 'none';
     public const string SECTION_SPACING_NO_TOP = 'no_top';
@@ -151,6 +154,33 @@ abstract class CmsBlockConfig
             'max' => 1000,
             'translatable' => true,
         ], $overrides);
+    }
+
+    /**
+     * @param string $default
+     * @return array
+     */
+    protected function contentAlignmentField(string $default = self::CONTENT_ALIGNMENT_LEFT): array
+    {
+        return [
+            'key' => 'content_alignment',
+            'name' => $this->fieldText('content_alignment', 'name'),
+            'type' => self::TYPE_TEXT,
+            'control' => self::CONTROL_SELECT,
+            'options' => [[
+                'value' => self::CONTENT_ALIGNMENT_LEFT,
+                'name' => $this->fieldOptionText('content_alignment', self::CONTENT_ALIGNMENT_LEFT),
+            ], [
+                'value' => self::CONTENT_ALIGNMENT_CENTER,
+                'name' => $this->fieldOptionText('content_alignment', self::CONTENT_ALIGNMENT_CENTER),
+            ], [
+                'value' => self::CONTENT_ALIGNMENT_RIGHT,
+                'name' => $this->fieldOptionText('content_alignment', self::CONTENT_ALIGNMENT_RIGHT),
+            ]],
+            'required' => false,
+            'default' => $default,
+            'translatable' => false,
+        ];
     }
 
     /**

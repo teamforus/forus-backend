@@ -540,6 +540,100 @@ return [
                 ],
             ],
         ],
+        'cards' => [
+            'name' => 'Kaarten',
+            'fields' => [
+                'section_title' => [
+                    'name' => 'Sectietitel',
+                    'placeholder' => 'Titel...',
+                ],
+                'section_description' => [
+                    'name' => 'Sectieomschrijving',
+                    'placeholder' => 'Omschrijving...',
+                ],
+                'content_alignment' => [
+                    'name' => 'Uitlijning',
+                    'options' => [
+                        'left' => [
+                            'name' => 'Links',
+                        ],
+                        'center' => [
+                            'name' => 'Midden',
+                        ],
+                        'right' => [
+                            'name' => 'Rechts',
+                        ],
+                    ],
+                ],
+                'section_background_color' => [
+                    'name' => 'Achtergrondkleur van sectie',
+                    'placeholder' => '#ffffff',
+                ],
+                'section_spacing' => [
+                    'name' => 'Ruimte boven/onder',
+                    'options' => [
+                        'default' => [
+                            'name' => 'Standaard',
+                        ],
+                        'none' => [
+                            'name' => 'Geen ruimte boven/onder',
+                        ],
+                        'no_top' => [
+                            'name' => 'Geen ruimte boven',
+                        ],
+                        'no_bottom' => [
+                            'name' => 'Geen ruimte onder',
+                        ],
+                    ],
+                ],
+                'columns' => [
+                    'name' => 'Aantal kolommen',
+                    'options' => [
+                        'columns_1' => [
+                            'name' => '1 kolom',
+                        ],
+                        'columns_2' => [
+                            'name' => '2 kolommen',
+                        ],
+                        'columns_3' => [
+                            'name' => '3 kolommen',
+                        ],
+                        'columns_4' => [
+                            'name' => '4 kolommen',
+                        ],
+                    ],
+                ],
+            ],
+            'items' => [
+                'card' => [
+                    'name' => 'Kaart',
+                    'fields' => [
+                        'image' => [
+                            'name' => 'Afbeelding',
+                        ],
+                        'title' => [
+                            'name' => 'Titel',
+                            'placeholder' => 'Titel...',
+                        ],
+                        'url' => [
+                            'name' => 'Link',
+                            'placeholder' => 'https://voorbeeld.nl',
+                        ],
+                        'target_blank' => [
+                            'name' => 'Link openen in',
+                            'options' => [
+                                'same_tab' => [
+                                    'name' => 'Hetzelfde tabblad',
+                                ],
+                                'new_tab' => [
+                                    'name' => 'Nieuw tabblad',
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
         'providers_map' => [
             'name' => 'Aanbiederskaart',
             'fields' => [

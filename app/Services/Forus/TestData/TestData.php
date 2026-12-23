@@ -1559,6 +1559,7 @@ class TestData
      */
     public function makeSponsorProfileRecords(): void
     {
+        $faker = fake('nl_NL');
         $municipality = collect($this->config('record_types', []))->firstWhere('key', 'municipality_code');
         $municipalityCodes = array_column($municipality['options'] ?? [], 0);
 
@@ -1581,6 +1582,14 @@ class TestData
             $records = [
                 ...$this->seededIdentityNames[$identityId],
                 'birth_date' => $this->faker->dateTimeBetween('-80 years', '-1 year')->format('Y-m-d'),
+                'street' => $faker->streetName(),
+                'house_number' => $faker->numberBetween(1, 200),
+                'postal_code' => $faker->postcode(),
+                'city' => $faker->city(),
+                'mailing_street' => $faker->streetName(),
+                'mailing_house_number' => $faker->numberBetween(1, 200),
+                'mailing_postal_code' => $faker->postcode(),
+                'mailing_city' => $faker->city(),
             ];
 
             if ($municipalityCodes) {

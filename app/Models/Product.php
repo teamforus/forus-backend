@@ -33,6 +33,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 
 /**
  * App\Models\Product.
@@ -669,6 +670,20 @@ class Product extends Model
         $reserved = $voucher->product_reservation_id === null ? $this->countReserved() : 0;
 
         return ($soldCount ?? $this->countSold()) + $reserved < $this->total_amount;
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @throws ValidationException
+     * @return void
+     */
+    public function validateStockForVoucher(Voucher $voucher): void
+    {
+        if (!$this->hasStockForVoucher($voucher)) {
+            throw ValidationException::withMessages([
+                'product_id' => __('validation.product_reservation.product_sold_out'),
+            ]);
+        }
     }
 
     /**

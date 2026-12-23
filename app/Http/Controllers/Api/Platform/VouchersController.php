@@ -38,7 +38,7 @@ class VouchersController extends Controller
 
         $search = new VouchersSearch($request->safe()->only([
             'type', 'state', 'archived', 'allow_reimbursements',
-            'implementation_id', 'implementation_key', 'product_id', 'fund_ids',
+            'implementation_id', 'implementation_key', 'fund_ids',
             'order_by', 'order_dir',
         ]), $query);
 
