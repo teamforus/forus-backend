@@ -10,6 +10,26 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 class ProductReservationQuery
 {
     /**
+     * @param Builder|Relation $query
+     * @return Builder|Relation
+     */
+    public static function whereWaitingForPayment(Builder|Relation $query): Builder|Relation
+    {
+        return $query->where('state', ProductReservation::STATE_WAITING)
+            ->whereDoesntHaveRelation('extra_payment', 'state', ReservationExtraPayment::STATE_PAID);
+    }
+
+    /**
+     * @param Builder|Relation $query
+     * @return Builder|Relation
+     */
+    public static function whereRecentlyCanceledByClient(Builder|Relation $query): Builder|Relation
+    {
+        return $query->where('state', ProductReservation::STATE_CANCELED_BY_CLIENT)
+            ->where('canceled_at', '>=', now()->subHour());
+    }
+
+    /**
      * @param Builder|Relation|ProductReservation $query
      * @param string $q
      * @param string|null $q_type

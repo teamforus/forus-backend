@@ -218,7 +218,7 @@ trait NavigatesFrontendDashboard
      * @throws TimeoutException
      * @return void
      */
-    protected function goToReimbursementsPage(Browser $browser): void
+    protected function goToDashboardReimbursementsPage(Browser $browser): void
     {
         $browser->waitFor('@asideMenuGroupVouchers');
         $browser->element('@asideMenuGroupVouchers')->click();

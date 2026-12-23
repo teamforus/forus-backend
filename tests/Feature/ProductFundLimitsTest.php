@@ -12,6 +12,7 @@ use App\Models\ProductReservation;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
 use App\Scopes\Builders\FundQuery;
+use App\Scopes\Builders\ProductSubQuery;
 use App\Services\Forus\TestData\TestData;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -1165,12 +1166,17 @@ class ProductFundLimitsTest extends TestCase
             ], [
                 'data' => ['identity' => 0, 'voucher' => 0, 'product' => 0],
                 'assert_success' => true,
-                'assert_limits' => [
-                    ['fund_id' => 1, 'limit_available' => null, 'products' => true, 'organizations' => true],
-                ],
             ], [
                 'data' => ['identity' => 0, 'voucher' => 0, 'product' => 0],
                 'assert_success' => false,
+            ]],
+        ], [
+            'type' => 'voucher_transactions',
+            'actions' => [[
+                'identity' => 0, 'voucher' => 0, 'product' => 0, 'assert_success' => false,
+                'assert_limits' => [
+                    ['fund_id' => 1, 'limit_available' => null, 'products' => false, 'organizations' => true],
+                ],
             ]],
         ]],
     ];
@@ -1816,10 +1822,9 @@ class ProductFundLimitsTest extends TestCase
     /**
      * Make one voucher for an identity in one fund and one product
      * Set the voucher multiplier to 1, the shared total limit to 2 and the individual allowance to unlimited
-     * Assert the product has null limit_available for the fund on the webshop
-     * Reserve the product twice and assert limit_available remains null after each reservation
-     * Assert the product remains available to the provider after the shared total limit is exhausted
-     * Assert a third reservation is rejected because the shared total limit is exhausted.
+     * Assert the product has null limit_available for the fund
+     * Reserve the product twice and assert a third reservation and a direct purchase are rejected
+     * Assert the exhausted product disappears from the provider list even with unlimited individual use.
      * @throws Throwable
      * @return void
      */
@@ -1831,7 +1836,7 @@ class ProductFundLimitsTest extends TestCase
     /**
      * Make one voucher for an identity in one fund and one product
      * Set the voucher multiplier to 1, the shared total to unlimited and the individual allowance to 2
-     * Assert the product has 2 available for the fund on the webshop
+     * Assert the product has 2 available for the fund
      * Reserve the product twice and assert the available allowance falls to 1 and then 0
      * Assert the product is no longer available to the provider for the voucher and a third reservation is rejected.
      * @throws Throwable
@@ -1848,7 +1853,7 @@ class ProductFundLimitsTest extends TestCase
      * Set product #1 limits to 3 in total and 2 per identity
      * Set product #2 limits to 2 in total and 3 per identity
      * Make 2 standalone product vouchers for each product, without reservations or transactions
-     * Assert each product's available allowance on the webshop falls from 2 to 1 to 0
+     * Assert each product's available allowance falls from 2 to 1 to 0
      * Assert product #1 remains available to the provider for the budget voucher (its voucher allowance is unused)
      * Assert product #2 is unavailable to the provider and cannot be reserved because its shared total is exhausted.
      * @throws Throwable
@@ -1862,7 +1867,7 @@ class ProductFundLimitsTest extends TestCase
     /**
      * Make 2 identities with one voucher each in the same fund and one product
      * Set both voucher multipliers to 1 and the product limits to 2 in total and 2 per identity
-     * Assert both identities see 2 available for the fund on the webshop
+     * Assert both identities see 2 available for the fund
      * Reserve the product with the first identity and assert both identities see 1 available
      * Reserve the product with the second identity and assert both identities see 0 available
      * Assert neither identity can reserve again, even though each still has one individual allowance remaining.
@@ -1877,7 +1882,7 @@ class ProductFundLimitsTest extends TestCase
     /**
      * Make 2 vouchers for the same identity in one fund and one product
      * Set voucher multipliers to 1 and 2, the shared total limit to 10 and the individual allowance to 2
-     * Assert the product has 6 available on the webshop, then 5 after reserving with voucher #2
+     * Assert the product has 6 available, then 5 after reserving with voucher #2
      * Change voucher #2 to pending and then deactivated, asserting 5 remains available after each change
      * Assert its multiplier and previous usage still count while it is unexpired
      * Reserve with active voucher #1 and assert the available allowance falls to 4.
@@ -1892,7 +1897,7 @@ class ProductFundLimitsTest extends TestCase
     /**
      * Make 2 vouchers for the same identity in one fund and one product
      * Set voucher multipliers to 1 and 2, the shared total limit to 10 and the individual allowance to 2
-     * Assert the product has 6 available on the webshop, then 5 after reserving with voucher #2
+     * Assert the product has 6 available, then 5 after reserving with voucher #2
      * Expire voucher #2 while keeping the fund and voucher #1 unexpired
      * Assert 2 remains available because both the expired voucher's multiplier and usage are excluded
      * Reserve with voucher #1 and assert the available allowance falls to 1.
@@ -2137,7 +2142,7 @@ class ProductFundLimitsTest extends TestCase
             $transaction = VoucherTransaction::find($response->json('data.id'));
             $this->assertNotNull($transaction, 'Voucher transaction not found');
         } else {
-            $response->assertJsonValidationErrorFor('product_id');
+            $response->assertUnprocessable()->assertJsonValidationErrorFor('product_id');
         }
     }
 
@@ -2324,7 +2329,18 @@ class ProductFundLimitsTest extends TestCase
             $fund = Arr::first(Arr::where($productFunds, fn ($item) => $assert['fund_id'] === $item['id']));
 
             $this->assertNotNull($fund, 'Fund not found');
-            $this->assertSame($assert['limit_available'], $fund['limit'], 'Unexpected product fund limit.');
+
+            $approval = $product->getFundProviderProduct($this->findFund($assert['fund_id']));
+            $configuredLimit = $approval?->limit_per_identity_unlimited ? null : $approval?->limit_per_identity;
+
+            $this->assertSame($configuredLimit, $fund['limit'], 'Unexpected configured limit.');
+
+            $remaining = ProductSubQuery::appendReservationStats([
+                'identity_id' => $identity->id,
+                'fund_id' => $assert['fund_id'],
+            ], Product::whereKey($product->id))->value('limit_available');
+
+            $this->assertSame($assert['limit_available'], $remaining, 'Unexpected remaining allowance.');
 
             $vouchers = array_filter($this->vouchers, fn (Voucher $item, int $index) => (
                 $assert['fund_id'] === $item->fund_id &&

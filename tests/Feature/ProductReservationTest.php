@@ -50,7 +50,86 @@ class ProductReservationTest extends TestCase
         $voucher = $this->makeTestVoucher($fund, identity: $this->makeIdentity());
         $product = $this->findProductForReservation($voucher);
 
-        $this->checkValidReservation($voucher, $product);
+        $product->update([
+            'reservation_fields_enabled' => true,
+            'reservation_address' => Product::RESERVATION_FIELD_REQUIRED,
+        ]);
+
+        $headers = $this->makeApiHeaders($voucher->identity);
+
+        $fields = $this->reservationFields($product, $voucher);
+
+        $address = [
+            'street' => 'Sesame Street',
+            'house_number' => '12',
+            'house_number_addition' => 'A',
+            'postal_code' => '1234ab',
+            'city' => 'Utrecht',
+        ];
+
+        $this->apiValidateReservationFieldsRequest($fields, $headers)->assertSuccessful();
+
+        $this
+            ->apiValidateReservationAddressRequest(['product_id' => $product->id], $headers)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['street', 'house_number', 'postal_code', 'city']);
+
+        $this
+            ->apiValidateReservationAddressRequest(['product_id' => $product->id, ...$address], $headers)
+            ->assertSuccessful();
+
+        $reservation = $this->makeReservation($voucher, $product, [...$fields, ...$address]);
+
+        $this->assertDatabaseHas('product_reservations', [
+            'street' => $address['street'],
+            'house_nr' => $address['house_number'],
+            'house_nr_addition' => $address['house_number_addition'],
+            'city' => $address['city'],
+            'postal_code' => '1234AB',
+            'id' => $reservation->id,
+            'voucher_id' => $voucher->id,
+            'created_by_identity_id' => $voucher->identity_id,
+            'voucher_pass_id' => null,
+        ]);
+
+        $this
+            ->makeReservationGetRequest($reservation)
+            ->assertSuccessful()
+            ->assertJsonStructure(['data' => $this->productReservationResourceStructure]);
+
+        $this->makeReservationCancelRequest($reservation)->assertSuccessful();
+        $this->assertTrue($reservation->refresh()->isCanceledByClient());
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testOptionalReservationAddressMustBeEmptyOrComplete(): void
+    {
+        ['product' => $product, 'voucher' => $voucher] = $this->makeReservationContext(withReservation: false);
+        $product->update(['reservation_address' => Product::RESERVATION_FIELD_OPTIONAL]);
+
+        $headers = $this->makeApiHeaders($voucher->identity);
+
+        $fields = $this->reservationFields($product, $voucher);
+
+        $missing = ['street', 'postal_code', 'city'];
+
+        foreach ([['house_number' => '12'], ['house_number_addition' => '0']] as $partial) {
+            $this
+                ->apiValidateReservationAddressRequest(['product_id' => $product->id, ...$partial], $headers)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors($missing);
+
+            $this
+                ->apiStoreProductReservationRequest([...$fields, ...$partial], $headers)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors($missing);
+        }
+
+        $this->apiValidateReservationAddressRequest(['product_id' => $product->id], $headers)->assertSuccessful();
+        $this->apiStoreProductReservationRequest($fields, $headers)->assertSuccessful();
     }
 
     /**
@@ -85,6 +164,77 @@ class ProductReservationTest extends TestCase
         $product = $this->findProductForReservation($voucher);
 
         $this->checkAcceptAndRejectByProvider($voucher, $product);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testProviderCreatesAcceptedReservationWithPhysicalCard(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_physical_cards' => true]);
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity(), [
+            'allow_provider_reservations_single' => true,
+        ]);
+
+        $product = $this->createProductForReservation($provider, [$fund], 30);
+        $voucher = $this->makeTestVoucher($fund, identity: $this->makeIdentity(), amount: 100);
+        $cardNumber = (string) random_int(1000000000000000, 9999999999999999);
+
+        $voucher->addPhysicalCard($cardNumber);
+
+        $response = $this->apiMakeProductReservationAsProviderRequest($provider, [
+            'number' => $cardNumber,
+            'product_id' => $product->id,
+        ], $provider->identity);
+
+        $response->assertSuccessful();
+        $response->assertJsonPath('data.state', ProductReservation::STATE_ACCEPTED);
+
+        $this->assertAcceptedProviderReservation(
+            ProductReservation::findOrFail($response->json('data.id')),
+            $voucher,
+            $product,
+        );
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDashboardHidesProductsAtTheTotalLimitWithUnlimitedIndividualUse(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_physical_cards' => true]);
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity(), [
+            'allow_provider_reservations_single' => true,
+        ]);
+
+        $limited = $this->createProductForReservation($provider, [$fund]);
+        $available = $this->createProductForReservation($provider, [$fund]);
+        $limited->getFundProviderProduct($fund)->update(['limit_total' => 1, 'limit_per_identity_unlimited' => true]);
+
+        $voucher = $this->makeTestVoucher($fund, $this->makeIdentity(), amount: 100);
+        $cardNumber = $this->faker->unique()->numerify('############');
+        $voucher->addPhysicalCard($cardNumber);
+
+        $this->withHeader('Client-Type', Implementation::FRONTEND_PROVIDER_DASHBOARD);
+        $query = ['organization_id' => $provider->id, 'reservable' => 1];
+        $products = fn () => $this->apiMeAppVoucherProductsAsProviderRequest($cardNumber, $provider->identity, $query);
+
+        $this->assertListIds($products(), [$limited->id, $available->id]);
+        $this->makeTestVoucher($fund, $this->makeIdentity(), amount: 100)->reserveProduct($limited);
+
+        $this
+            ->apiMakeProductReservationAsProviderRequest($provider, [
+                'number' => $cardNumber,
+                'product_id' => $limited->id,
+            ], $provider->identity)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['product_id' => __('validation.product_reservation.no_total_stock')]);
+
+        $this->assertListIds($products(), [$available->id]);
     }
 
     /**
@@ -341,6 +491,7 @@ class ProductReservationTest extends TestCase
 
         $voucher = $this->makeTestVoucher($fund, identity: $this->makeIdentity());
         $product = $this->findProductForReservation($voucher);
+        $product->organization->update(['reservation_user_note' => Product::RESERVATION_FIELD_NO]);
 
         $product->update([
             'reservation_fields_enabled' => true,
@@ -350,21 +501,24 @@ class ProductReservationTest extends TestCase
         ]);
 
         $response = $this->makeReservationStoreRequest($voucher, $product, [
+            'user_note' => 'This note should be ignored.',
             'phone' => '0612345678',
             'birth_date' => '1980-01-10',
             'street' => 'Sesame Street',
-            'house_nr' => '12',
-            'house_nr_addition' => 'A',
+            'house_number' => '12',
+            'house_number_addition' => 'A',
             'postal_code' => '1234ab',
             'city' => 'Utrecht',
         ]);
 
         $response->assertSuccessful();
         $response->assertJsonStructure(['data' => $this->productReservationResourceStructure]);
+        $response->assertJsonPath('data.user_note', null);
 
         $reservation = ProductReservation::find($response->json('data.id'));
 
         $this->assertNotNull($reservation);
+        $this->assertNull($reservation->user_note);
         $this->assertNull($reservation->phone);
         $this->assertNull($reservation->birth_date);
         $this->assertNull($reservation->street);
@@ -400,8 +554,8 @@ class ProductReservationTest extends TestCase
 
         $response = $this->makeReservationStoreRequest($voucher, $product, [
             'street' => 'Sesame Street',
-            'house_nr' => '12',
-            'house_nr_addition' => 'A',
+            'house_number' => '12',
+            'house_number_addition' => 'A',
             'postal_code' => '1234ab',
             'city' => 'Utrecht',
         ]);
@@ -655,25 +809,6 @@ class ProductReservationTest extends TestCase
 
         $this->assertTrue($reservation->refresh()->isPending());
         $this->assertNull($reservation->voucher_transaction_id);
-    }
-
-    /**
-     * @param Voucher $voucher
-     * @param Product $product
-     * @return void
-     */
-    private function checkValidReservation(Voucher $voucher, Product $product): void
-    {
-        $reservation = $this->makeReservation($voucher, $product);
-        $response = $this->makeReservationGetRequest($reservation);
-
-        $response->assertSuccessful();
-        $response->assertJsonStructure(['data' => $this->productReservationResourceStructure]);
-
-        $this->makeReservationCancelRequest($reservation)->assertSuccessful();
-
-        $reservation = ProductReservation::find($reservation->id);
-        $this->assertTrue($reservation->isCanceledByClient());
     }
 
     /**

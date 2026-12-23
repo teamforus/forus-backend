@@ -37,7 +37,6 @@ class IndexVouchersRequest extends BaseFormRequest
             'per_page' => $this->perPageRule(),
             'fund_ids' => ['sometimes', 'array', 'max:50'],
             'fund_ids.*' => ['integer', 'min:1'],
-            'product_id' => 'nullable|integer|exists:products,id',
             'type' => 'nullable|in:' . implode(',', Voucher::TYPES),
             'archived' => 'nullable|boolean',
             'allow_reimbursements' => 'nullable|boolean',

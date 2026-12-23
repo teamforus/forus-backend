@@ -3,6 +3,8 @@
 namespace App\Scopes\Builders;
 
 use App\Models\Enums\ProductPaymentSource;
+use App\Models\Enums\WebshopWalletMode;
+use App\Models\Implementation;
 use App\Models\Permission;
 use App\Models\Product;
 use App\Models\ProductReservation;
@@ -17,6 +19,55 @@ use Illuminate\Support\Facades\DB;
 
 class VoucherQuery
 {
+    /**
+     * @param Builder<Voucher> $query
+     * @param Product $product
+     * @return Builder<Voucher>
+     */
+    public static function whereReservationCandidate(Builder $query, Product $product): Builder
+    {
+        $funds = FundQuery::whereProductsAreApprovedAndActiveFilter(Implementation::activeFundsQuery(), $product);
+
+        if (Implementation::activeKey() === Implementation::KEY_GENERAL) {
+            $query->withExists([
+                'fund as reservation_pass_required' => static function (Builder $fund) {
+                    $fund->whereRelation(
+                        'fund_config.implementation',
+                        'webshop_reservation_mode',
+                        WebshopWalletMode::PassesOnly,
+                    );
+                },
+            ]);
+        }
+
+        return self::whereNotExpiredAndActive($query)
+            ->whereIn('fund_id', $funds->select('funds.id'))
+            ->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER)
+            ->whereNull('product_id')
+            ->whereNull('product_reservation_id');
+    }
+
+    /**
+     * @param Builder<Voucher> $query
+     * @param int $productId
+     * @return Builder<Voucher>
+     */
+    public static function withReservationActivity(Builder $query, int $productId): Builder
+    {
+        return $query->withExists([
+            'product_reservations as has_unpaid_reservation' => static function (Builder $query) use ($productId) {
+                ProductReservationQuery::whereWaitingForPayment($query->where('product_id', $productId));
+            },
+        ])->withCount([
+            'product_reservations as pending_count' => static function (Builder $query) use ($productId) {
+                $query->where('product_id', $productId)->where('state', ProductReservation::STATE_PENDING);
+            },
+            'product_reservations as recently_canceled_count' => static function (Builder $query) use ($productId) {
+                ProductReservationQuery::whereRecentlyCanceledByClient($query->where('product_id', $productId));
+            },
+        ]);
+    }
+
     /**
      * Limit product vouchers to those scannable through the legacy provider API.
      * Reservations use saved terms. Only discounts without a subsidy can be paid externally.
@@ -391,18 +442,24 @@ class VoucherQuery
     public static function addBalanceFields(
         Builder|Relation|Voucher $query,
     ): Builder|Relation|Voucher {
+        return $query->addSelect([
+            'balance' => self::balanceSubQuery(),
+        ]);
+    }
+
+    /**
+     * @return QBuilder
+     */
+    public static function balanceSubQuery(): QBuilder
+    {
         $selectQuery = DB::query()->select([
             'amount_total' => static::voucherTotalAmountSubQuery(),
             'amount_spent' => static::voucherAmountSpentSubQuery(),
         ]);
 
-        $query->addSelect([
-            'balance' => DB::query()
-                ->fromSub($selectQuery, 'voucher_payouts')
-                ->selectRaw('`voucher_payouts`.`amount_total` - `voucher_payouts`.`amount_spent`'),
-        ]);
-
-        return $query;
+        return DB::query()
+            ->fromSub($selectQuery, 'voucher_payouts')
+            ->selectRaw('`voucher_payouts`.`amount_total` - `voucher_payouts`.`amount_spent`');
     }
 
     /**

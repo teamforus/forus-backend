@@ -52,6 +52,7 @@ use Illuminate\Support\Str;
  * @property VoucherTransactionPaymentMethod|null $amount_external_payment_method
  * @property string|null $price_before_discount
  * @property string|null $price_after_discount
+ * @property string|null $product_price
  * @property string|null $iban_from
  * @property string|null $iban_to
  * @property string|null $iban_to_name
@@ -232,11 +233,11 @@ class VoucherTransaction extends Model
         'target_source_type', 'target_source_id',
         'branch_id', 'branch_name', 'branch_number', 'upload_batch_id', 'description',
         'amount_extra_cash', 'amount_extra_payment_method', 'payment_source', 'amount_external', 'amount_external_payment_method',
-        'voucher_pass_id', 'product_category_id', 'price_before_discount', 'price_after_discount',
+        'voucher_pass_id', 'product_category_id', 'price_before_discount', 'price_after_discount', 'product_price',
     ];
 
     protected $hidden = [
-        'voucher_id', 'last_attempt_at', 'attempts', 'notes',
+        'voucher_id', 'last_attempt_at', 'attempts', 'notes', 'product_price',
     ];
 
     /**
@@ -249,6 +250,7 @@ class VoucherTransaction extends Model
         'amount_external_payment_method' => VoucherTransactionPaymentMethod::class,
         'price_before_discount' => 'decimal:2',
         'price_after_discount' => 'decimal:2',
+        'product_price' => 'decimal:2',
         'transfer_at' => 'datetime',
         'non_cancelable_at' => 'datetime',
     ];

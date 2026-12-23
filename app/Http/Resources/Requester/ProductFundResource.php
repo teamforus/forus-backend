@@ -13,7 +13,6 @@ use App\Models\Fund;
 use App\Models\FundProviderProduct;
 use App\Models\Product;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 
 /**
  * @property-read Fund $resource
@@ -33,16 +32,12 @@ class ProductFundResource extends BaseJsonResource
     /**
      * @param Fund $fund
      * @param Product $product
-     * @param int|null $limit
-     * @param Carbon $expireAt
      * @param FundProviderProduct|null $fundProviderProduct
      * @param array $features
      */
     public function __construct(
         Fund $fund,
         private readonly Product $product,
-        private readonly ?int $limit,
-        private readonly Carbon $expireAt,
         private readonly ?FundProviderProduct $fundProviderProduct,
         public readonly array $features,
     ) {
@@ -57,7 +52,10 @@ class ProductFundResource extends BaseJsonResource
     {
         $fund = $this->resource;
         $product = $this->product;
-        $paymentSource = $product->paymentSourceFor($this->fundProviderProduct);
+        $approval = $this->fundProviderProduct;
+        $expires = array_filter([$fund->end_date, $product->expire_at]);
+
+        $paymentSource = $product->paymentSourceFor($approval);
         $external = $paymentSource === ProductPaymentSource::External;
         $paymentEnabled = !$external || $fund->allowsExternalPayments($product);
         $requiresPrice = ProductPriceType::forProduct($product)->requiresCheckoutPrice();
@@ -70,19 +68,19 @@ class ProductFundResource extends BaseJsonResource
                 'name',
             ])),
             'logo' => $fund->logo ? new MediaSmallResource($fund->logo) : null,
-            'limit' => $this->limit,
+            'limit' => $approval?->limit_per_identity_unlimited ? null : $approval?->limit_per_identity,
             'user_price' => new ProductUserPriceResource(
                 $product,
-                $this->fundPriceLabel($product, $paymentEnabled ? $this->fundProviderProduct : null),
+                $this->fundPriceLabel($product, $paymentEnabled ? $approval : null),
             ),
             'payment_source' => $paymentSource,
             'checkout_price_required' => $requiresPrice && !$product->isPayoutInformation(),
             'external_payment_required' => $external && $paymentEnabled && !$requiresPrice &&
-                ProductExternalPayment::forPrice($product->price, $this->fundProviderProduct)->requiresCollection(),
+                ProductExternalPayment::forPrice($product->price, $approval)->requiresCollection(),
             ...$this->features,
             ...$this->makeTimestamps([
                 'end_at' => $fund->end_date,
-                'expire_at' => $this->expireAt,
+                'expire_at' => $expires ? min($expires) : null,
             ], dateOnly: true),
         ];
     }

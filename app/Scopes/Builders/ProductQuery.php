@@ -445,7 +445,7 @@ class ProductQuery
         self::approvedForFundsAndActiveFilter($builder, $voucher->fund_id);
 
         if ($channel !== ProductCheckoutChannel::ProviderApp || $voucher->isBudgetType()) {
-            self::whereInLimitsFilter($builder, $voucher, $channel);
+            self::whereInLimitsFilter($builder, $voucher);
         }
 
         if ($voucher->product_id) {
@@ -573,26 +573,21 @@ class ProductQuery
     /**
      * @param Builder|Relation|Product $query
      * @param Voucher $voucher
-     * @param ProductCheckoutChannel $channel
      * @throws Exception
      * @return void
      */
-    private static function whereInLimitsFilter(
-        Builder|Relation|Product $query,
-        Voucher $voucher,
-        ProductCheckoutChannel $channel,
-    ): void {
+    private static function whereInLimitsFilter(Builder|Relation|Product $query, Voucher $voucher): void
+    {
         $limits = ProductSubQuery::appendReservationStats(['voucher_id' => $voucher->id], Product::query());
+
         $limits->where(function (Builder $query) {
-            $query->whereNull('limit_available')->orWhere('limit_available', '>', 0);
+            $query->whereNull('limit_available');
+            $query->orWhere('limit_available', '>', 0);
         });
 
-        $limits->where(function (Builder $query) use ($channel) {
-            $query->whereNull('limit_total_available')->orWhere('limit_total_available', '>', 0);
-
-            if ($channel !== ProductCheckoutChannel::ProviderApp) {
-                $query->orWhereNotIn('products.price_type', Product::PRICE_DISCOUNT_TYPES);
-            }
+        $limits->where(function (Builder $query) {
+            $query->whereNull('limit_total_available');
+            $query->orWhere('limit_total_available', '>', 0);
         });
 
         $query->whereIn('products.id', $limits->select('id'));
