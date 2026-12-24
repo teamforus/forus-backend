@@ -27,7 +27,7 @@ class IdentityEmailVerificationMail extends ImplementationMail
     {
         return [
             'link' => $this->makeLink($data['link'], 'link'),
-            'button' => $this->makeButton($data['link'], 'BEVESTIGEN'),
+            'button' => $this->makeButton($data['link'], 'Bevestigen'),
         ];
     }
 }

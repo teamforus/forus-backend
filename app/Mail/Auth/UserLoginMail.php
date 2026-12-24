@@ -28,7 +28,7 @@ class UserLoginMail extends ImplementationMail
     {
         return [
             'time' => Carbon::now()->addHour()->translatedFormat('j F H:i'),
-            'auth_button' => $this->makeButton($data['auth_link'], 'INLOGGEN'),
+            'auth_button' => $this->makeButton($data['auth_link'], 'Inloggen'),
         ];
     }
 }

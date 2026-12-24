@@ -51,7 +51,7 @@ class EmailActivationMail extends ImplementationMail
 
         return [
             'link' => $this->makeLink($data['link'], 'link'),
-            'button' => $this->makeButton($data['link'], 'BEVESTIGEN'),
+            'button' => $this->makeButton($data['link'], 'Bevestigen'),
             'platform' => $platform[$data['clientType'] ?? ''] ?? '',
         ];
     }

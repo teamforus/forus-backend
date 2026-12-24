@@ -29,7 +29,7 @@ class ProviderStateUnsubscribedMail extends ImplementationMail
 
         return [
             'sponsor_dashboard_link' => $this->makeLink($link, 'hier', '#315EFD'),
-            'sponsor_dashboard_button' => $this->makeButton($link, 'GA NAAR DE BEHEEROMGEVING', '#315EFD'),
+            'sponsor_dashboard_button' => $this->makeButton($link, 'Ga naar de beheeromgeving', '#315EFD'),
         ];
     }
 }
