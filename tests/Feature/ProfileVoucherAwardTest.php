@@ -82,6 +82,59 @@ class ProfileVoucherAwardTest extends TestCase
      * @throws Throwable
      * @return void
      */
+    public function testImportedDateCanUseAgeBoundsOrAnAbsoluteCutoff(): void
+    {
+        ['fund' => $ageFund, 'profile' => $younger, 'number' => $number, 'employee' => $employee] =
+            $this->makeAwardFixture();
+
+        $birthDate = $this->makeProfileRecordType($ageFund->organization, ['type' => RecordType::TYPE_DATE]);
+        $older = $this->makeAwardProfile($ageFund, $number);
+
+        $this->makeImportedAwardRecord($younger, $birthDate, '2014-01-02');
+        $this->makeImportedAwardRecord($older, $birthDate, '2014-01-01');
+
+        $ageFund->fund_config->update(['reference_date' => '2026-01-01']);
+
+        $ageFund->criteria()->create([
+            'record_type_key' => $birthDate->key,
+            'compare_as_completed_years' => true,
+            'operator' => '*',
+            'min' => '4',
+            'max' => '11',
+            'value' => '',
+            'show_attachment' => false,
+        ]);
+
+        $cutoffFund = $this->makeSiblingAwardFund($ageFund, '2026-01-01');
+        $cutoffFund->criteria()->create([
+            'record_type_key' => $birthDate->key,
+            'operator' => '<=',
+            'value' => '01-01-2014',
+            'show_attachment' => false,
+        ]);
+
+        $response = $this
+            ->apiStoreVouchersFromProfilesRequest($ageFund->organization, [
+                'fund_ids' => [$ageFund->id, $cutoffFund->id],
+                'profile_ids' => [$younger->id, $older->id],
+            ], $employee->identity, preview: true)
+            ->assertOk()
+            ->assertJsonCount(4, 'data');
+
+        $byFund = collect($response->json('data'))->groupBy('fund_id');
+        $ageResults = $byFund[$ageFund->id]->pluck('status', 'profile_id');
+        $cutoffResults = $byFund[$cutoffFund->id]->pluck('status', 'profile_id');
+
+        $this->assertSame('eligible', $ageResults[$younger->id]);
+        $this->assertSame('skipped', $ageResults[$older->id]);
+        $this->assertSame('skipped', $cutoffResults[$younger->id]);
+        $this->assertSame('eligible', $cutoffResults[$older->id]);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testLatestNonImportValueMasksOlderImportedValue(): void
     {
         foreach (['requester', 'employee', 'application', 'import'] as $source) {
@@ -190,6 +243,63 @@ class ProfileVoucherAwardTest extends TestCase
             $this->assertSame($present ? 'eligible' : 'skipped', $response->json('data.0.status'), $variant);
             $this->assertFalse($fund->vouchers()->exists());
         }
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testAgeDependencyControlsRequiredProfileCriterion(): void
+    {
+        ['fund' => $fund, 'profile' => $younger, 'number' => $number, 'employee' => $employee] =
+            $this->makeAwardFixture();
+
+        $fund->fund_config->update(['reference_date' => '2026-01-01']);
+        $older = $this->makeAwardProfile($fund, $number);
+        $birthDate = $this->makeProfileRecordType($fund->organization, ['type' => RecordType::TYPE_DATE]);
+
+        $this->makeImportedAwardRecord($younger, $birthDate, '2020-01-02');
+        $this->makeImportedAwardRecord($older, $birthDate, '2020-01-01');
+
+        $requiredAnswer = $this->makeProfileRecordType($fund->organization);
+        $criterion = $fund->criteria()->create([
+            'record_type_key' => $requiredAnswer->key,
+            'operator' => '*',
+            'value' => '',
+            'show_attachment' => false,
+        ]);
+
+        $criterion->fund_criterion_rules()->forceCreate([
+            'record_type_key' => $birthDate->key,
+            'compare_as_completed_years' => true,
+            'operator' => '<',
+            'value' => '6',
+        ]);
+
+        $preview = $this
+            ->apiStoreVouchersFromProfilesRequest($fund->organization, [
+                'fund_ids' => [$fund->id],
+                'profile_ids' => [$younger->id, $older->id],
+            ], $employee->identity, preview: true)
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $statuses = collect($preview->json('data'))->pluck('status', 'profile_id');
+
+        $this->assertSame('skipped', $statuses[$younger->id]);
+        $this->assertSame('eligible', $statuses[$older->id]);
+
+        $this->makeImportedAwardRecord($younger, $requiredAnswer, 'Provided');
+
+        $this
+            ->apiStoreVouchersFromProfilesRequest($fund->organization, [
+                'fund_ids' => [$fund->id],
+                'profile_ids' => [$younger->id],
+            ], $employee->identity, preview: true)
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'eligible');
+
+        $this->assertFalse($fund->vouchers()->exists());
     }
 
     /**
@@ -385,6 +495,139 @@ class ProfileVoucherAwardTest extends TestCase
      * @throws Throwable
      * @return void
      */
+    public function testEachFundUsesItsOwnReferenceDateForProfileAwards(): void
+    {
+        ['fund' => $januaryFund, 'profile' => $profile, 'number' => $number, 'employee' => $employee] =
+            $this->makeAwardFixture();
+
+        $januaryFund->fund_config->update(['reference_date' => '2026-01-01']);
+        $julyFund = $this->makeSiblingAwardFund($januaryFund, '2026-07-01');
+        $todayFund = $this->makeSiblingAwardFund($januaryFund, null);
+        $birthDate = $this->makeProfileRecordType($januaryFund->organization, ['type' => RecordType::TYPE_DATE]);
+
+        foreach ([$januaryFund, $julyFund, $todayFund] as $fund) {
+            $this->addUnderSixCriterion($fund, $birthDate);
+        }
+
+        $this->makeImportedAwardRecord($profile, $birthDate, '2020-06-15');
+        $payload = ['fund_ids' => [$januaryFund->id, $julyFund->id, $todayFund->id], 'profile_ids' => [$profile->id]];
+
+        $preview = $this
+            ->apiStoreVouchersFromProfilesRequest(
+                $januaryFund->organization,
+                $payload,
+                $employee->identity,
+                preview: true,
+            )
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        $results = collect($preview->json('data'))->keyBy('fund_id');
+
+        $this->assertSame('eligible', $results[$januaryFund->id]['status']);
+        $this->assertSame(1, $results[$januaryFund->id]['voucher_count']);
+        $this->assertSame('skipped', $results[$julyFund->id]['status']);
+        $this->assertSame(0, $results[$julyFund->id]['voucher_count']);
+        $this->assertSame('skipped', $results[$todayFund->id]['status']);
+        $this->assertSame(0, $results[$todayFund->id]['voucher_count']);
+
+        $award = $this
+            ->apiStoreVouchersFromProfilesRequest($januaryFund->organization, $payload, $employee->identity)
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        $results = collect($award->json('data'))->keyBy('fund_id');
+        $voucher = $januaryFund->vouchers()->sole();
+
+        $this->assertSame('created', $results[$januaryFund->id]['status']);
+        $this->assertSame([$voucher->id], $results[$januaryFund->id]['voucher_ids']);
+        $this->assertSame($profile->identity_id, $voucher->identity_id);
+        $this->assertEquals(30, $voucher->amount);
+        $this->assertSame('skipped', $results[$julyFund->id]['status']);
+        $this->assertSame('skipped', $results[$todayFund->id]['status']);
+        $this->assertFalse($julyFund->vouchers()->exists());
+        $this->assertFalse($todayFund->vouchers()->exists());
+
+        $youngerProfile = $this->makeAwardProfile($todayFund, $number);
+        $this->makeImportedAwardRecord($youngerProfile, $birthDate, '2021-01-01');
+        $payload = ['fund_ids' => [$todayFund->id], 'profile_ids' => [$youngerProfile->id]];
+
+        $this
+            ->apiStoreVouchersFromProfilesRequest(
+                $todayFund->organization,
+                $payload,
+                $employee->identity,
+                preview: true,
+            )
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'eligible')
+            ->assertJsonPath('data.0.voucher_count', 1);
+
+        $award = $this
+            ->apiStoreVouchersFromProfilesRequest($todayFund->organization, $payload, $employee->identity)
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'created');
+
+        $voucher = $todayFund->vouchers()->sole();
+
+        $this->assertSame([$voucher->id], $award->json('data.0.voucher_ids'));
+        $this->assertSame($youngerProfile->identity_id, $voucher->identity_id);
+        $this->assertEquals(30, $voucher->amount);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testAwardReevaluatesAgeWhenTheFundReferenceDateChanges(): void
+    {
+        ['fund' => $firstFund, 'profile' => $profile, 'employee' => $employee] = $this->makeAwardFixture();
+        $firstFund->fund_config->update(['reference_date' => '2026-01-01']);
+        $secondFund = $this->makeSiblingAwardFund($firstFund, '2026-01-01');
+        $birthDate = $this->makeProfileRecordType($firstFund->organization, ['type' => RecordType::TYPE_DATE]);
+        $this->addUnderSixCriterion($firstFund, $birthDate);
+        $this->addUnderSixCriterion($secondFund, $birthDate);
+        $this->makeImportedAwardRecord($profile, $birthDate, '2020-06-15');
+        $payload = ['fund_ids' => [$firstFund->id, $secondFund->id], 'profile_ids' => [$profile->id]];
+
+        $preview = $this
+            ->apiStoreVouchersFromProfilesRequest(
+                $firstFund->organization,
+                $payload,
+                $employee->identity,
+                preview: true,
+            )
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $statuses = collect($preview->json('data'))->pluck('status', 'fund_id');
+
+        $this->assertSame('eligible', $statuses[$firstFund->id]);
+        $this->assertSame('eligible', $statuses[$secondFund->id]);
+
+        $firstFund->fund_config->update(['reference_date' => '2026-06-14']);
+        $secondFund->fund_config->update(['reference_date' => '2026-06-15']);
+
+        $award = $this
+            ->apiStoreVouchersFromProfilesRequest($firstFund->organization, $payload, $employee->identity)
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $results = collect($award->json('data'))->keyBy('fund_id');
+        $voucher = $firstFund->vouchers()->sole();
+
+        $this->assertSame('created', $results[$firstFund->id]['status']);
+        $this->assertSame([$voucher->id], $results[$firstFund->id]['voucher_ids']);
+        $this->assertSame($profile->identity_id, $voucher->identity_id);
+        $this->assertEquals(30, $voucher->amount);
+        $this->assertSame('skipped', $results[$secondFund->id]['status']);
+        $this->assertFalse($secondFund->vouchers()->exists());
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testAwardRechecksEligibilityAfterPreview(): void
     {
         foreach (['record', 'fund'] as $variant) {
@@ -512,6 +755,97 @@ class ProfileVoucherAwardTest extends TestCase
             $this->assertSame($employee->id, $voucher->employee_id);
             $this->assertSame($profile->identity_id, $voucher->identity_id);
         }
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testAgeConditionsSelectTheBudgetAndProductActuallyAwarded(): void
+    {
+        ['fund' => $fund, 'profile' => $profile, 'number' => $quantity, 'employee' => $employee] =
+            $this->makeAwardFixture();
+
+        $fund->fund_config->update(['reference_date' => '2026-01-01']);
+
+        $birthDate = $this->makeProfileRecordType($fund->organization, ['type' => RecordType::TYPE_DATE]);
+        $this->makeImportedAwardRecord($profile, $birthDate, '2020-06-15');
+
+        $underSix = [
+            'record_type_id' => $birthDate->id,
+            'compare_as_completed_years' => true,
+            'operator' => '<',
+            'value' => '6',
+        ];
+
+        $sixAndOver = [...$underSix, 'operator' => '>='];
+
+        $fund->fund_formulas()->sole()->conditions()->create($underSix);
+        $olderBudget = $fund->fund_formulas()->create(['type' => FundFormula::TYPE_FIXED, 'amount' => 60]);
+        $olderBudget->conditions()->create($sixAndOver);
+
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity($this->makeUniqueEmail()));
+        $youngerProduct = $this->makeTestProduct($provider, attributes: ['unlimited_stock' => true]);
+        $olderProduct = $this->makeTestProduct($provider, attributes: ['unlimited_stock' => true]);
+        $this->addProductToFund($fund, $youngerProduct, true);
+        $this->addProductToFund($fund, $olderProduct, true);
+
+        $fund
+            ->fund_formula_products()
+            ->create([
+                'product_id' => $youngerProduct->id,
+                'price' => 10,
+                'record_type_key_multiplier' => $quantity->key,
+            ])
+            ->conditions()
+            ->create($underSix);
+
+        $fund
+            ->fund_formula_products()
+            ->create(['product_id' => $olderProduct->id, 'price' => 20])
+            ->conditions()
+            ->create($sixAndOver);
+
+        $payload = ['fund_ids' => [$fund->id], 'profile_ids' => [$profile->id]];
+
+        $this
+            ->apiStoreVouchersFromProfilesRequest($fund->organization, $payload, $employee->identity, true)
+            ->assertOk()
+            ->assertJsonPath('data.0.voucher_count', 3);
+
+        $this->assertFalse($fund->vouchers()->exists());
+
+        $created = $this
+            ->apiStoreVouchersFromProfilesRequest($fund->organization, $payload, $employee->identity)
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'created');
+
+        $vouchers = $fund->vouchers()->orderBy('id')->get();
+
+        $this->assertSame($vouchers->modelKeys(), $created->json('data.0.voucher_ids'));
+        $this->assertSame([null, $youngerProduct->id, $youngerProduct->id], $vouchers->pluck('product_id')->all());
+        $this->assertSame(['40.00', '10.00', '10.00'], $vouchers->pluck('amount')->all());
+
+        $nextProfile = $this->makeAwardProfile($fund, $quantity);
+        $this->makeImportedAwardRecord($nextProfile, $birthDate, '2020-06-15');
+        $nextPayload = ['fund_ids' => [$fund->id], 'profile_ids' => [$nextProfile->id]];
+
+        $this
+            ->apiStoreVouchersFromProfilesRequest($fund->organization, $nextPayload, $employee->identity, true)
+            ->assertOk()
+            ->assertJsonPath('data.0.voucher_count', 3);
+
+        $fund->fund_config->update(['reference_date' => '2026-07-01']);
+
+        $nextAward = $this
+            ->apiStoreVouchersFromProfilesRequest($fund->organization, $nextPayload, $employee->identity)
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'created');
+
+        $nextVouchers = $fund->vouchers()->whereKey($nextAward->json('data.0.voucher_ids'))->orderBy('id')->get();
+
+        $this->assertSame([null, $olderProduct->id], $nextVouchers->pluck('product_id')->all());
+        $this->assertSame(['80.00', '20.00'], $nextVouchers->pluck('amount')->all());
     }
 
     /**
@@ -832,6 +1166,37 @@ class ProfileVoucherAwardTest extends TestCase
         $profile = $this->makeAwardProfile($fund, $number);
 
         return compact('fund', 'profile', 'number', 'employee');
+    }
+
+    /**
+     * @param Fund $fund
+     * @param string|null $referenceDate
+     * @throws Throwable
+     * @return Fund
+     */
+    private function makeSiblingAwardFund(Fund $fund, ?string $referenceDate): Fund
+    {
+        $sibling = $this->makeTestFund($fund->organization, fundConfigsData: ['reference_date' => $referenceDate]);
+        $sibling->criteria()->delete();
+        $sibling->fund_formulas()->sole()->update(['amount' => 30]);
+
+        return $sibling;
+    }
+
+    /**
+     * @param Fund $fund
+     * @param RecordType $birthDate
+     * @return void
+     */
+    private function addUnderSixCriterion(Fund $fund, RecordType $birthDate): void
+    {
+        $fund->criteria()->create([
+            'record_type_key' => $birthDate->key,
+            'compare_as_completed_years' => true,
+            'operator' => '<',
+            'value' => '6',
+            'show_attachment' => false,
+        ]);
     }
 
     /**

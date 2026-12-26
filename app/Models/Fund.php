@@ -27,12 +27,12 @@ use App\Services\BankService\Models\Bank;
 use App\Services\EventLogService\Traits\HasDigests;
 use App\Services\EventLogService\Traits\HasLogs;
 use App\Services\Forus\Notification\EmailFrom;
-use App\Services\IConnectApiService\Exceptions\PersonBsnApiException;
 use App\Services\MediaService\Models\Media;
 use App\Services\MediaService\Traits\HasMedia;
 use App\Services\TranslationService\Traits\HasOnDemandTranslations;
 use App\Traits\HasMarkdownFields;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -1225,49 +1225,60 @@ class Fund extends Model
     /**
      * @param ?Identity $identity
      * @param array|null $records
+     * @param CarbonImmutable|null $referenceDate
      * @return float
      */
     public function amountForIdentity(
         ?Identity $identity,
         array $records = null,
+        ?CarbonImmutable $referenceDate = null,
     ): float {
         $values = $records ?? $this->formulaTrustedRecordValues($identity);
 
-        return $this->amountForRecordValues($values);
+        return $this->amountForRecordValues($values, $referenceDate);
     }
 
     /**
      * @param array<string, mixed> $values
+     * @param CarbonImmutable|null $referenceDate
      * @return float
      */
-    public function amountForRecordValues(array $values): float
+    public function amountForRecordValues(array $values, ?CarbonImmutable $referenceDate = null): float
     {
-        $budgetAmount = $this->matchingBudgetFormulas($values)->sum(function (FundFormula $formula) use ($values) {
-            return $formula->calculateAmount($values);
-        });
+        $referenceDate ??= $this->effectiveReferenceDate();
 
-        return $budgetAmount + $this->matchingProductFormulas($values)->sum('price');
+        $budgetAmount = $this->matchingBudgetFormulas($values, $referenceDate)->sum(
+            fn (FundFormula $formula) => $formula->calculateAmount($values),
+        );
+
+        return $budgetAmount + $this->matchingProductFormulas($values, $referenceDate)->sum('price');
     }
 
     /**
      * @param array<string, mixed> $values
+     * @param CarbonImmutable|null $referenceDate
      * @return Collection<int, FundFormula>
      */
-    public function matchingBudgetFormulas(array $values): Collection
+    public function matchingBudgetFormulas(array $values, ?CarbonImmutable $referenceDate = null): Collection
     {
-        return $this->fund_formulas->filter(function (FundFormula $formula) use ($values) {
-            return $formula->matchesConditions($values);
+        $referenceDate ??= $this->effectiveReferenceDate();
+
+        return $this->fund_formulas->filter(function (FundFormula $formula) use ($values, $referenceDate) {
+            return $formula->matchesConditions($values, $referenceDate);
         })->values();
     }
 
     /**
      * @param array<string, mixed> $values
+     * @param CarbonImmutable|null $referenceDate
      * @return Collection<int, FundFormulaProduct>
      */
-    public function matchingProductFormulas(array $values): Collection
+    public function matchingProductFormulas(array $values, ?CarbonImmutable $referenceDate = null): Collection
     {
+        $referenceDate ??= $this->effectiveReferenceDate();
+
         return $this->fund_formula_products->filter(fn (FundFormulaProduct $formula) =>
-            $formula->matchesConditions($values))->values();
+            $formula->matchesConditions($values, $referenceDate))->values();
     }
 
     /**
@@ -1298,22 +1309,27 @@ class Fund extends Model
 
     /**
      * @param Identity|null $identity
+     * @param CarbonImmutable|null $referenceDate
      * @return float
      */
-    public function amountFundFormulaMultipleVouchers(?Identity $identity): float
-    {
+    public function amountFundFormulaMultipleVouchers(
+        ?Identity $identity,
+        ?CarbonImmutable $referenceDate = null,
+    ): float {
         $formulas = $this->fund_formulas->where('type', FundFormula::TYPE_MULTIPLY_VOUCHERS);
 
         if ($formulas->isEmpty()) {
             return 0;
         }
 
+        $referenceDate ??= $this->effectiveReferenceDate();
         $values = $this->formulaTrustedRecordValues($identity);
 
         return $formulas->sum(fn (FundFormula $formula) => $formula->amount * $this->getFormulaMultipleVouchersCount(
             $formula,
             $identity,
             $values,
+            $referenceDate,
         ));
     }
 
@@ -1321,12 +1337,14 @@ class Fund extends Model
      * @param Identity|null $identity
      * @param array $voucherFields
      * @param Carbon|null $expireAt
+     * @param CarbonImmutable|null $referenceDate
      * @return array
      */
     public function makeFundFormulaMultipleVouchers(
         ?Identity $identity,
         array $voucherFields = [],
         Carbon $expireAt = null,
+        ?CarbonImmutable $referenceDate = null,
     ): array {
         $formulas = $this->fund_formulas->where('type', FundFormula::TYPE_MULTIPLY_VOUCHERS);
 
@@ -1334,11 +1352,12 @@ class Fund extends Model
             return [];
         }
 
+        $referenceDate ??= $this->effectiveReferenceDate();
         $values = $this->formulaTrustedRecordValues($identity);
 
         return $formulas
-            ->map(function (FundFormula $formula) use ($identity, $voucherFields, $expireAt, $values) {
-                $voucherCount = $this->getFormulaMultipleVouchersCount($formula, $identity, $values);
+            ->map(function (FundFormula $formula) use ($identity, $voucherFields, $expireAt, $values, $referenceDate) {
+                $voucherCount = $this->getFormulaMultipleVouchersCount($formula, $identity, $values, $referenceDate);
                 $vouchers = [];
 
                 for ($i = 0; $i < $voucherCount; $i++) {
@@ -1406,25 +1425,30 @@ class Fund extends Model
      * @param bool $withOptional
      * @param array $values
      * @param bool $exceptPrefillKeys
+     * @param CarbonImmutable|null $referenceDate
      * @return array
      */
     public function requiredPrevalidationKeys(
         bool $withOptional,
         array $values,
         bool $exceptPrefillKeys = false,
+        ?CarbonImmutable $referenceDate = null,
     ): array {
+        $referenceDate ??= $this->effectiveReferenceDate();
+
         $criteriaKeys = $withOptional ?
             $this->criteria
                 ?->pluck('record_type_key')
                 ?->toArray() ?? [] :
             $this->criteria
-                ?->filter(function (FundCriterion $criterion) use ($values) {
-                    return !$criterion->optional && !$criterion->isExcludedByRules($values);
+                ?->filter(function (FundCriterion $criterion) use ($values, $referenceDate) {
+                    return !$criterion->optional &&
+                        !$criterion->isExcludedByRules($values, referenceDate: $referenceDate);
                 })
                 ?->pluck('record_type_key')
                 ?->toArray() ?? [];
 
-        $formulaKeys = $this->matchingBudgetFormulas($values)
+        $formulaKeys = $this->matchingBudgetFormulas($values, $referenceDate)
             ->whereIn('type', [FundFormula::TYPE_MULTIPLY, FundFormula::TYPE_MULTIPLY_VOUCHERS])
             ->pluck('record_type_key')->all();
 
@@ -1534,6 +1558,7 @@ class Fund extends Model
      * @param int|null $limitMultiplier
      * @param bool $dispatchCreated
      * @param bool $isMainVoucher
+     * @param CarbonImmutable|null $referenceDate
      * @throws Throwable
      * @return Voucher|null
      */
@@ -1545,17 +1570,19 @@ class Fund extends Model
         ?int $limitMultiplier = null,
         bool $dispatchCreated = true,
         bool $isMainVoucher = true,
+        ?CarbonImmutable $referenceDate = null,
     ): ?Voucher {
         $presetModel = $amount instanceof FundAmountPreset ? $amount : null;
 
         if ($amount === null) {
+            $referenceDate ??= $this->effectiveReferenceDate();
             $values = $this->formulaTrustedRecordValues($identity);
 
-            if ($this->matchingBudgetFormulas($values)->isEmpty()) {
+            if ($this->matchingBudgetFormulas($values, $referenceDate)->isEmpty()) {
                 return null;
             }
 
-            $amount = (string) $this->amountForRecordValues($values);
+            $amount = (string) $this->amountForRecordValues($values, $referenceDate);
         }
 
         $amount = $presetModel ? $presetModel->amount : $amount;
@@ -1566,7 +1593,7 @@ class Fund extends Model
             ($voucherFields['voucher_type'] ?? null) !== Voucher::VOUCHER_TYPE_PAYOUT &&
             (float) $amount === 0.0 &&
             $this->fund_formulas->contains('type', FundFormula::TYPE_MULTIPLY_VOUCHERS) &&
-            $this->amountFundFormulaMultipleVouchers($identity) > 0
+            $this->amountFundFormulaMultipleVouchers($identity, $referenceDate) > 0
         ) {
             return null;
         }
@@ -1597,6 +1624,7 @@ class Fund extends Model
      * @param BankAccount $bankAccount
      * @param array $voucherFields
      * @param array $transactionFields
+     * @param CarbonImmutable|null $referenceDate
      * @throws Throwable
      * @return VoucherTransaction|null
      */
@@ -1607,6 +1635,7 @@ class Fund extends Model
         BankAccount $bankAccount,
         array $voucherFields = [],
         array $transactionFields = [],
+        ?CarbonImmutable $referenceDate = null,
     ): ?VoucherTransaction {
         $voucher = $this->makeVoucher(
             identity: $identity,
@@ -1616,6 +1645,7 @@ class Fund extends Model
                 ...$voucherFields,
             ],
             amount: $amount,
+            referenceDate: $referenceDate,
         );
 
         return $voucher?->makeTransactionBySponsor($employee, [
@@ -1633,19 +1663,21 @@ class Fund extends Model
      * @param ?Identity $identity
      * @param array $voucherFields
      * @param Carbon|null $expireAt
+     * @param CarbonImmutable|null $referenceDate
      * @throws Throwable
      * @return Voucher[]
      */
     public function makeFundFormulaProductVouchers(
         ?Identity $identity = null,
         array $voucherFields = [],
-        Carbon $expireAt = null
+        Carbon $expireAt = null,
+        ?CarbonImmutable $referenceDate = null,
     ): array {
         $vouchers = [];
         $fundEndDate = $this->end_date;
         $values = $this->formulaTrustedRecordValues($identity);
 
-        foreach ($this->matchingProductFormulas($values) as $formulaProduct) {
+        foreach ($this->matchingProductFormulas($values, $referenceDate) as $formulaProduct) {
             $productExpireDate = $formulaProduct->product->expire_at;
             $voucherExpireAt = $productExpireDate && $fundEndDate->gt($productExpireDate) ? $productExpireDate : $fundEndDate;
             $voucherExpireAt = $expireAt && $voucherExpireAt->gt($expireAt) ? $expireAt : $voucherExpireAt;
@@ -1778,7 +1810,6 @@ class Fund extends Model
      * @param array $records
      * @param string|null $contactInformation
      * @param array|null $iConnectPrefills
-     * @throws PersonBsnApiException
      * @return FundRequest
      */
     public function makeFundRequest(
@@ -1818,10 +1849,6 @@ class Fund extends Model
         }
 
         if ($iConnectPrefills) {
-            if (is_array($iConnectPrefills['error'])) {
-                throw new PersonBsnApiException(Arr::get($iConnectPrefills, 'error.message'));
-            }
-
             $data = [
                 ...Arr::get($iConnectPrefills, 'person', []),
                 ...Arr::get($iConnectPrefills, 'partner', []),
@@ -1829,9 +1856,16 @@ class Fund extends Model
                 ...Arr::get($iConnectPrefills, 'children_groups_counts', []),
             ];
 
+            // Criteria use the validated answers above or the trusted values that allowed their omission.
+            $criteriaByKey = $this->criteria->keyBy('record_type_key');
+
             foreach ($data as $item) {
+                if ($criteriaByKey->has($item['record_type_key'])) {
+                    continue;
+                }
+
                 $fundRequest->records()->firstOrCreate([
-                    'record_type_key' => Arr::get($item, 'record_type_key'),
+                    'record_type_key' => $item['record_type_key'],
                     'value' => Arr::get($item, 'value') ?? '',
                     'source' => FundRequestRecord::SOURCE_BRP,
                 ]);
@@ -1877,10 +1911,15 @@ class Fund extends Model
     /**
      * @param Identity $identity
      * @param FundCriterion $criterion
+     * @param CarbonImmutable|null $referenceDate
      * @return bool
      */
-    public function checkFundCriteria(Identity $identity, FundCriterion $criterion): bool
-    {
+    public function checkFundCriteria(
+        Identity $identity,
+        FundCriterion $criterion,
+        ?CarbonImmutable $referenceDate = null,
+    ): bool {
+        $referenceDate ??= $this->effectiveReferenceDate();
         $record_type = $criterion->record_type;
         $value = $this->getTrustedRecordOfType($identity, $record_type->key)?->value;
 
@@ -1888,31 +1927,37 @@ class Fund extends Model
         $recordsValues = $this->getTrustedRecordOfTypes($identity, $records);
 
         return
-            $criterion->isExcludedByRules($recordsValues) ||
-            BaseFundRequestRule::validateRecordValue($criterion, $value)->passes();
+            $criterion->isExcludedByRules($recordsValues, referenceDate: $referenceDate) ||
+            BaseFundRequestRule::validateRecordValue($criterion, $value, referenceDate: $referenceDate)->passes();
+    }
+
+    /**
+     * @return CarbonImmutable
+     */
+    public function effectiveReferenceDate(): CarbonImmutable
+    {
+        return $this->fund_config?->reference_date?->toImmutable() ?? CarbonImmutable::today();
     }
 
     /**
      * @param Profile $profile
+     * @param CarbonImmutable $referenceDate
      * @return bool
      */
-    public function checkProfileCriteria(Profile $profile): bool
+    public function checkProfileCriteria(Profile $profile, CarbonImmutable $referenceDate): bool
     {
         $values = $profile->getCurrentRecordsForVoucherAward()->mapWithKeys(function (ProfileRecord $record) {
-            $value = filled($record->value) ? $record->value : null;
-
-            if ($record->record_type->type === RecordType::TYPE_DATE && filled($value)) {
-                $value = Carbon::createFromFormat('!Y-m-d', $value)->format('d-m-Y');
-            }
-
-            return [$record->record_type->key => $value];
+            return [$record->record_type->key => filled($record->value) ? $record->value : null];
         })->all();
 
-        $criteria = $this->criteria->reject(fn (FundCriterion $criterion) => $criterion->isExcludedByRules($values));
+        $criteria = $this->criteria->loadMissing('fund_criterion_rules')->reject(
+            fn (FundCriterion $criterion) => $criterion->isExcludedByRules($values, referenceDate: $referenceDate),
+        );
 
         foreach ($criteria as $criterion) {
-            if (!BaseFundRequestRule::validateRecordValue($criterion, $values[$criterion->record_type_key] ?? null)
-                ->passes()) {
+            $value = $values[$criterion->record_type_key] ?? null;
+
+            if (BaseFundRequestRule::validateRecordValue($criterion, $value, referenceDate: $referenceDate)->fails()) {
                 return false;
             }
         }
@@ -2181,10 +2226,21 @@ class Fund extends Model
 
                 if ($response->isEligible() && !$this->identityHasActiveVoucher($identity)) {
                     $extraFields = ['fund_backoffice_log_id' => $response->getLog()->id];
-                    $voucher = $this->makeVoucher(identity: $identity, voucherFields: $extraFields);
+                    $referenceDate = $this->load('fund_config')->effectiveReferenceDate();
 
-                    $this->makeFundFormulaMultipleVouchers(identity: $identity, voucherFields: $extraFields);
-                    $this->makeFundFormulaProductVouchers($identity, $extraFields);
+                    $voucher = $this->makeVoucher(
+                        identity: $identity,
+                        voucherFields: $extraFields,
+                        referenceDate: $referenceDate,
+                    );
+
+                    $this->makeFundFormulaMultipleVouchers(
+                        identity: $identity,
+                        voucherFields: $extraFields,
+                        referenceDate: $referenceDate,
+                    );
+
+                    $this->makeFundFormulaProductVouchers($identity, $extraFields, referenceDate: $referenceDate);
 
                     $response->getLog()->update([
                         'voucher_id' => $voucher?->id,
@@ -2444,12 +2500,16 @@ class Fund extends Model
      */
     public function recordsIsValidByCriteria(array $data): bool
     {
+        $this->criteria->loadMissing('fund_criterion_rules');
+
+        $referenceDate = $this->effectiveReferenceDate();
         $criteriaByKey = $this->criteria->pluck('id', 'record_type_key')->toArray();
 
         // get optional criteria to prefill them for validation
         $optionalCriteria = array_fill_keys(
             $this->criteria
-                ->filter(fn (FundCriterion $criterion) => !$criterion->isExcludedByRules($data))
+                ->filter(fn (FundCriterion $criterion) =>
+                    !$criterion->isExcludedByRules($data, referenceDate: $referenceDate))
                 ->where('optional', true)
                 ->pluck('record_type_key')
                 ->toArray(),
@@ -2473,7 +2533,7 @@ class Fund extends Model
                 ...compact('records'),
                 'criteria_groups' => $this->criteria_groups->pluck('id', 'id')->toArray(),
             ],
-            (new StoreFundRequestRequest())->recordsRule($this, $records, true)
+            (new StoreFundRequestRequest())->recordsRule($this, $records, true, $referenceDate)
         );
 
         return $validator->passes();
@@ -2497,16 +2557,18 @@ class Fund extends Model
      * @param FundFormula $formula
      * @param Identity|null $identity
      * @param array|null $records
+     * @param CarbonImmutable|null $referenceDate
      * @return int
      */
     public function getFormulaMultipleVouchersCount(
         FundFormula $formula,
         ?Identity $identity,
         ?array $records = null,
+        ?CarbonImmutable $referenceDate = null,
     ): int {
         $values = $records ?? $this->formulaTrustedRecordValues($identity);
 
-        if (!$formula->matchesConditions($values)) {
+        if (!$formula->matchesConditions($values, $referenceDate ?? $this->effectiveReferenceDate())) {
             return 0;
         }
 
@@ -2530,14 +2592,21 @@ class Fund extends Model
 
         /** @var FundCriterion|null $db_criteria */
         $data_criterion = Arr::only($criterion, $this->criteriaIsEditable() ? [
-            'record_type_key', 'operator', 'value', 'show_attachment',
+            'record_type_key', 'operator', 'value', 'compare_as_completed_years', 'show_attachment',
             'description', 'title', 'optional', 'min', 'max', 'label',
             'extra_description',
         ] : ['show_attachment', 'description', 'title', 'extra_description']);
 
         if ($this->criteriaIsEditable()) {
-            $data_criterion['value'] = Arr::get($data_criterion, 'value', '') ?: '';
+            $data_criterion['value'] = $data_criterion['value'] ?? '';
             $data_criterion['operator'] = Arr::get($data_criterion, 'operator', '') ?: '';
+
+            $completedYears = $data_criterion['compare_as_completed_years'] ?? null;
+
+            if ($completedYears !== null &&
+                (bool) $completedYears !== (bool) $fundCriterion?->compare_as_completed_years) {
+                $data_criterion += ['min' => null, 'max' => null];
+            }
         }
 
         if ($fundCriterion) {

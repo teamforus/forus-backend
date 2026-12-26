@@ -139,6 +139,125 @@ class FundFormulaConditionsTest extends TestCase
      * @throws Throwable
      * @return void
      */
+    public function testApprovalUsesTheConfiguredFundDateAcrossABirthday(): void
+    {
+        $this->assertAwardAcrossBirthday('2026-01-01', 30);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testApprovalUsesTodaysAgeWhenTheFundHasNoReferenceDate(): void
+    {
+        $this->assertAwardAcrossBirthday(null, 60);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testConditionalMultipleVouchersAreReevaluatedAtApproval(): void
+    {
+        ['fund' => $fund, 'date' => $date, 'count' => $count] = $this->makeFormulaFund();
+        $fund->fund_config->update(['reference_date' => '2026-07-01']);
+        $this->makeBudgetFormula($fund, 10);
+
+        foreach (['<' => 25, '>=' => 40] as $operator => $amount) {
+            $formula = $fund->fund_formulas()->create([
+                'type' => FundFormula::TYPE_MULTIPLY_VOUCHERS,
+                'record_type_key' => $count->key,
+                'amount' => $amount,
+            ]);
+
+            $this->addCondition($formula, $date, $operator, '6', compareAsCompletedYears: true);
+        }
+
+        $identity = $this->makeIdentity($this->makeUniqueEmail(), $this->makeUniqueBsn());
+        $request = $this->setCriteriaAndMakeFundRequest($identity, $fund, [
+            $date->key => '15-06-2020',
+            $count->key => '2',
+        ]);
+
+        $preview = $request->formulaPreview();
+        $this->assertSame(currency_format_locale(90), $preview['total_amount']);
+        $this->assertSame(currency_format_locale(40), $preview['items']->sole('count', 2)['value']);
+
+        $fund->fund_config->update(['reference_date' => '2026-01-01']);
+        $preview = $request->fresh()->formulaPreview();
+        $this->assertSame(currency_format_locale(60), $preview['total_amount']);
+        $this->assertSame(currency_format_locale(25), $preview['items']->sole('count', 2)['value']);
+        $this->assertFalse($fund->vouchers()->exists());
+
+        $employee = $fund->organization->findEmployee($fund->organization->identity);
+        $this->apiFundRequestAssignRequest($request, $employee)->assertSuccessful();
+        $this->apiFundRequestApproveRequest($request, $employee)->assertOk();
+        $this->assertSame(FundRequest::STATE_APPROVED, $request->refresh()->state);
+
+        $vouchers = $fund->vouchers()->whereBelongsTo($identity, 'identity')->orderBy('amount')->get();
+        $this->assertSame(['10.00', '25.00', '25.00'], $vouchers->pluck('amount')->all());
+        $this->assertEquals(60, $vouchers->sum('amount'));
+        $this->assertEquals(50, $fund->fresh()->amountFundFormulaMultipleVouchers($identity));
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testApprovalUsesEachFundsOwnReferenceDate(): void
+    {
+        ['fund' => $fund, 'date' => $date, 'count' => $count] = $this->makeFormulaFund();
+
+        $fund->organization
+            ->forceFill(['fund_request_resolve_policy' => Organization::FUND_REQUEST_POLICY_AUTO_AVAILABLE])
+            ->save();
+
+        $fund->fund_config->update(['reference_date' => '2026-01-01']);
+        $this->addCondition($this->makeBudgetFormula($fund, 30), $date, '<', '6', compareAsCompletedYears: true);
+
+        $sibling = $this->makeTestFund($fund->organization, [], ['reference_date' => '2026-11-14']);
+        $sibling->criteria()->delete();
+        $sibling->fund_formulas()->delete();
+        $this->addCondition($this->makeBudgetFormula($sibling, 60), $date, '>=', '6', compareAsCompletedYears: true);
+
+        $request = $this->approveFormulaRequest($fund, [$date->key => '14-11-2020', $count->key => '2']);
+
+        $this->assertSame(
+            [$fund->id => '30.00', $sibling->id => '60.00'],
+            $request->vouchers()->orderBy('fund_id')->pluck('amount', 'fund_id')->all(),
+        );
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDirectRequestUsesTheFundDateForEligibilityAndVoucherAmount(): void
+    {
+        ['fund' => $fund, 'date' => $date, 'count' => $count] = $this->makeFormulaFund();
+        $fund->fund_config->update(['reference_date' => '2026-01-01']);
+
+        $fund
+            ->criteria()
+            ->where('record_type_key', $date->key)
+            ->update(['compare_as_completed_years' => true, 'operator' => '<', 'value' => '6']);
+
+        $this->addCondition($this->makeBudgetFormula($fund, 30), $date, '<', '6', compareAsCompletedYears: true);
+        $this->addCondition($this->makeBudgetFormula($fund, 60), $date, '>=', '6', compareAsCompletedYears: true);
+
+        $identity = $this->makeIdentity($this->makeUniqueEmail(), $this->makeUniqueBsn());
+        $this->makeValidatedIdentityRecordForFund($identity, $fund, $date->key, '15-06-2020');
+        $this->makeValidatedIdentityRecordForFund($identity, $fund, $count->key, '2');
+
+        $this->apiApplyForFundRequest($fund, $identity)->assertSuccessful();
+
+        $this->assertEquals(30, $fund->vouchers()->whereBelongsTo($identity, 'identity')->sole()->amount);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testApplicationApprovalUsesConditionalBudgetAndProductFormulas(): void
     {
         ['fund' => $fund, 'date' => $date, 'count' => $count] = $this->makeFormulaFund();
@@ -262,6 +381,7 @@ class FundFormulaConditionsTest extends TestCase
 
         $this->addCondition($conditional, $date, '<', '01-01-2000');
         $this->addCondition($product, $count, '>=', '2');
+        $this->addCondition($product, $date, '<', '6', compareAsCompletedYears: true);
 
         $response = Carbon::executeWithLocale('nl', function () use ($fund) {
             return $this->apiGetOrganizationFundRequest($fund, $fund->organization->identity)->assertOk();
@@ -274,17 +394,65 @@ class FundFormulaConditionsTest extends TestCase
         $this->assertSame(FundFormula::TYPE_FIXED, $formulas[$conditional->id]['type']);
 
         $this->assertSame([[
-            'record_type_key' => $date->key, 'operator' => '<', 'value' => '2000-01-01',
-            'record_type_name' => 'Test birth date', 'value_locale' => '1 jan, 2000',
+            'record_type_key' => $date->key,
+            'operator' => '<',
+            'value' => '2000-01-01',
+            'compare_as_completed_years' => false,
+            'record_type_name' => 'Test birth date',
+            'value_locale' => '1 jan, 2000',
         ]], $formulas[$conditional->id]['conditions']);
 
         $this->assertSame([], $formulas[$plain->id]['conditions']);
         $this->assertSame($product->product_id, $products[$product->id]['product_id']);
 
         $this->assertSame([[
-            'record_type_key' => $count->key, 'operator' => '>=', 'value' => '2',
-            'record_type_name' => 'Test count', 'value_locale' => '2',
+            'record_type_key' => $count->key,
+            'operator' => '>=',
+            'value' => '2',
+            'compare_as_completed_years' => false,
+            'record_type_name' => 'Test count',
+            'value_locale' => '2',
+        ], [
+            'record_type_key' => $date->key,
+            'operator' => '<',
+            'value' => '6',
+            'compare_as_completed_years' => true,
+            'record_type_name' => 'Test birth date',
+            'value_locale' => '6',
         ]], $products[$product->id]['conditions']);
+    }
+
+    /**
+     * @param string|null $referenceDate
+     * @param int $approvedAmount
+     * @throws Throwable
+     * @return void
+     */
+    private function assertAwardAcrossBirthday(?string $referenceDate, int $approvedAmount): void
+    {
+        ['fund' => $fund, 'date' => $date, 'count' => $count] = $this->makeFormulaFund();
+        $fund->fund_config->update(['reference_date' => $referenceDate]);
+        $this->addCondition($this->makeBudgetFormula($fund, 30), $date, '<', '6', compareAsCompletedYears: true);
+        $this->addCondition($this->makeBudgetFormula($fund, 60), $date, '>=', '6', compareAsCompletedYears: true);
+
+        $identity = $this->makeIdentity($this->makeUniqueEmail(), $this->makeUniqueBsn());
+        $request = $this->setCriteriaAndMakeFundRequest($identity, $fund, [
+            $date->key => '14-11-2020',
+            $count->key => '2',
+        ]);
+
+        $employee = $fund->organization->findEmployee($fund->organization->identity);
+
+        $this->assertSame(currency_format_locale(30), $request->formulaPreview()['total_amount']);
+
+        $this->travelTo('2026-11-14 12:00:00');
+        $this->assertSame(currency_format_locale($approvedAmount), $request->fresh()->formulaPreview()['total_amount']);
+
+        $this->apiFundRequestAssignRequest($request, $employee)->assertSuccessful();
+        $this->apiFundRequestApproveRequest($request, $employee)->assertOk();
+
+        $this->assertSame(FundRequest::STATE_APPROVED, $request->refresh()->state);
+        $this->assertEquals($approvedAmount, $request->vouchers()->sole()->amount);
     }
 
     /**
@@ -365,6 +533,7 @@ class FundFormulaConditionsTest extends TestCase
      * @param RecordType $type
      * @param string $operator
      * @param string $value
+     * @param bool $compareAsCompletedYears
      * @return void
      */
     private function addCondition(
@@ -372,7 +541,15 @@ class FundFormulaConditionsTest extends TestCase
         RecordType $type,
         string $operator,
         string $value,
+        bool $compareAsCompletedYears = false,
     ): void {
-        $formula->conditions()->create(['record_type_id' => $type->id, 'operator' => $operator, 'value' => $value]);
+        $formula
+            ->conditions()
+            ->create([
+                'record_type_id' => $type->id,
+                'operator' => $operator,
+                'value' => $value,
+                'compare_as_completed_years' => $compareAsCompletedYears,
+            ]);
     }
 }

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $fund_criterion_id
  * @property string $record_type_key
  * @property string $operator
+ * @property bool $compare_as_completed_years
  * @property string $value
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
@@ -31,6 +32,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class FundCriterionRule extends Model
 {
+    protected $casts = [
+        'compare_as_completed_years' => 'boolean',
+    ];
+
     /**
      * @return BelongsTo
      * @noinspection PhpUnused

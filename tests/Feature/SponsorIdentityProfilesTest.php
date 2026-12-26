@@ -8,7 +8,6 @@ use App\Models\Permission;
 use App\Models\ProfileRecord;
 use App\Models\RecordType;
 use App\Models\RecordTypeOption;
-use App\Services\IConnectApiService\Exceptions\PersonBsnApiException;
 use App\Services\IdentityProviderService\Models\IdentityProviderMembership;
 use App\Services\IdentityProviderService\Support\IdentityProviderScimUserPayload;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -38,7 +37,7 @@ class SponsorIdentityProfilesTest extends TestCase
     /**
      * Tests that a sponsor can list identities associated with their organization.
      *
-     * @throws PersonBsnApiException
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCanListIdentities(): void
@@ -146,7 +145,7 @@ class SponsorIdentityProfilesTest extends TestCase
     /**
      * Tests that a sponsor can view a single identity associated with their organization.
      *
-     * @throws PersonBsnApiException
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCanViewSingleIdentity(): void
@@ -203,7 +202,7 @@ class SponsorIdentityProfilesTest extends TestCase
     /**
      * Tests that a sponsor can update identities and that profiles and records are created.
      *
-     * @throws PersonBsnApiException
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCanUpdateIdentity(): void
@@ -459,7 +458,7 @@ class SponsorIdentityProfilesTest extends TestCase
     /**
      * Tests that a sponsor can export identities.
      *
-     * @throws PersonBsnApiException
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCanExportIdentities(): void

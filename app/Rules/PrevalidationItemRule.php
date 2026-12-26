@@ -8,6 +8,7 @@ use App\Models\PrevalidationRecord;
 use App\Models\RecordType;
 use App\Rules\FundRequests\BaseFundRequestRule;
 use App\Searches\RecordTypeSearch;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -22,11 +23,13 @@ class PrevalidationItemRule extends BaseRule
      * @param Fund|null $fund
      * @param array $recordValues
      * @param string $prefix
+     * @param CarbonImmutable|null $referenceDate
      */
     public function __construct(
         public ?Fund $fund,
         public array $recordValues,
-        public string $prefix
+        public string $prefix,
+        readonly private ?CarbonImmutable $referenceDate = null,
     ) {
         $this->csv_primary_key = $fund->fund_config->csv_primary_key ?? null;
         $search = new RecordTypeSearch([], RecordType::query());
@@ -49,7 +52,11 @@ class PrevalidationItemRule extends BaseRule
         $key = substr($attribute, strlen($this->prefix));
 
         if (!$this->record_types->has($key) ||
-            !in_array($key, $this->fund->requiredPrevalidationKeys(true, $this->recordValues), true)) {
+            !in_array($key, $this->fund->requiredPrevalidationKeys(
+                true,
+                $this->recordValues,
+                referenceDate: $this->referenceDate,
+            ), true)) {
             return $this->reject('Invalid record key!');
         }
 
@@ -95,10 +102,12 @@ class PrevalidationItemRule extends BaseRule
         $criterion = $this->fund->criteria->where(function (FundCriterion $criterion) use ($key) {
             return
                 $criterion->record_type_key === $key &&
-                !$criterion->isExcludedByRules($this->recordValues);
+                !$criterion->isExcludedByRules($this->recordValues, referenceDate: $this->referenceDate);
         })->first();
 
-        $validation = $criterion ? BaseFundRequestRule::validateRecordValue($criterion, $value) : null;
+        $validation = $criterion
+            ? BaseFundRequestRule::validateRecordValue($criterion, $value, referenceDate: $this->referenceDate)
+            : null;
 
         if (!$criterion || !$validation) {
             return $this->reject(__('validation.in', [

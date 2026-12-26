@@ -2,11 +2,10 @@
 
 namespace App\Rules\FundRequests\FundRequestRecords;
 
-use App\Http\Requests\Api\Platform\Funds\Requests\StoreFundRequestRequest;
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Fund;
 use App\Rules\FundRequests\BaseFundRequestRule;
-use Illuminate\Support\Arr;
+use Carbon\CarbonImmutable;
 
 class FundRequestRecordValueRule extends BaseFundRequestRule
 {
@@ -14,19 +13,25 @@ class FundRequestRecordValueRule extends BaseFundRequestRule
      * Create a new rule instance.
      *
      * @param Fund|null $fund
-     * @param BaseFormRequest|StoreFundRequestRequest|null $request
+     * @param BaseFormRequest|null $request
      * @param array $submittedRecords
      * @param array $submittedRawRecords
      * @param bool $isValidationRequest
      * @param bool $forPrevalidationRequestsCSV
+     * @param CarbonImmutable|null $referenceDate
+     * @param array $prefillValues
+     * @param string|null $prefillError
      */
     public function __construct(
         protected ?Fund $fund,
-        protected BaseFormRequest|StoreFundRequestRequest|null $request,
+        protected ?BaseFormRequest $request,
         protected array $submittedRecords,
         protected array $submittedRawRecords,
         protected bool $isValidationRequest = false,
-        protected bool $forPrevalidationRequestsCSV = false
+        protected bool $forPrevalidationRequestsCSV = false,
+        protected ?CarbonImmutable $referenceDate = null,
+        private readonly array $prefillValues = [],
+        private readonly ?string $prefillError = null,
     ) {
         parent::__construct($this->fund, $this->request);
     }
@@ -52,36 +57,38 @@ class FundRequestRecordValueRule extends BaseFundRequestRule
             ?? $criterion->title
             ?? trans('validation.attributes.value');
 
-        // validate prefills not modified
-        if (!$this->forPrevalidationRequestsCSV && ($fundPrefills = $this->request->getIConnectPrefills($criterion->fund))) {
-            if (is_array($fundPrefills['error'])) {
-                return $this->reject(Arr::get($fundPrefills, 'error.message'));
-            }
+        if ($this->prefillError !== null) {
+            return $this->reject($this->prefillError);
+        }
 
-            $prefills = Arr::keyBy(Arr::get($fundPrefills, 'person', []), 'record_type_key');
-
-            if (
-                Arr::has($prefills, $criterion->record_type_key) &&
-                $criterion->fill_type === $criterion::FILL_TYPE_PREFILL &&
-                !static::valuesIsEqual(Arr::get($prefills, "$criterion->record_type_key.value"), $value)
-            ) {
-                return $this->reject(__('validation.fund_request.invalid_prefill_value', ['attribute' => $label]));
-            }
+        if (
+            $criterion->fill_type === $criterion::FILL_TYPE_PREFILL &&
+            array_key_exists($criterion->record_type_key, $this->prefillValues) &&
+            !in_array($value, [null, ''], true) &&
+            !static::valuesIsEqual($this->prefillValues[$criterion->record_type_key], $value)
+        ) {
+            return $this->reject(__('validation.fund_request.invalid_prefill_value', ['attribute' => $label]));
         }
 
         $requiredRecordTypes = $criterion->fund_criterion_rules->pluck('record_type_key')->toArray();
 
-        $existingRecordValues = !$this->forPrevalidationRequestsCSV
-            ? $this->fund->getTrustedRecordOfTypes($this->request->identity(), $requiredRecordTypes)
+        $requester = $this->forPrevalidationRequestsCSV ? null : $this->request->identity();
+
+        $existingRecordValues = $requester
+            ? $this->fund->getTrustedRecordOfTypes($requester, $requiredRecordTypes)
             : [];
 
         $allRecordValues = array_merge($existingRecordValues, $submittedRecordValues);
 
-        if ($criterion->isExcludedByRules($allRecordValues, $this->isValidationRequest)) {
+        if ($criterion->isExcludedByRules($allRecordValues, $this->isValidationRequest, $this->referenceDate)) {
             return $this->reject(__('validation.fund_request.invalid_record', compact('attribute')));
         }
 
-        $rule = static::recordTypeRuleFor($criterion, $label);
+        if ($requester && $criterion->optional && ($value === null || $value === '')) {
+            $value = $this->fund->getTrustedRecordOfType($requester, $criterion->record_type_key)?->value;
+        }
+
+        $rule = static::recordTypeRuleFor($criterion, $label, $this->referenceDate);
 
         if (!$rule->passes($attribute, $value)) {
             return $this->reject(trans($rule->message()));
