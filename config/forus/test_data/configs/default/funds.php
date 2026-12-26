@@ -246,6 +246,138 @@ $gelrepasAgeCriterion = static fn (int $minAge, ?int $maxAge = null): array => [
     'max' => $maxAge === null ? null : (string) $maxAge,
 ];
 
+$household = require __DIR__ . '/gelrepas_household.php';
+$applicantSteps = [1 => 'Uw persoonsgegevens', 2 => 'Uw adres'];
+$applicantGroups = [1 => 'Naam', 2 => 'Persoonsgegevens', 3 => 'Woonadres', 4 => 'Postadres'];
+$arnhemCriteria = [...$gelrepasCriteria, 'birth_date' => $gelrepasAgeCriterion(18)];
+$arnhemRecordGroups = [];
+
+foreach ($arnhemCriteria as $key => $criterion) {
+    $arnhemCriteria[$key]['step']['title'] = $applicantSteps[$criterion['step']['order']];
+    $arnhemCriteria[$key]['group']['title'] = $applicantGroups[$criterion['group']['order']];
+
+    $recordGroup = $criterion['step'] === $gelrepasPersonalDetailsStep
+        ? 'Aanvrager'
+        : $arnhemCriteria[$key]['group']['title'];
+
+    $arnhemRecordGroups[$recordGroup][] = $key;
+
+    if ($key === 'has_different_mailing_address') {
+        $arnhemCriteria[$key]['title'] = 'Ander postadres';
+        $arnhemCriteria[$key]['label'] = 'Ik wil de passen op een ander adres ontvangen.';
+    } else {
+        $field = str_replace('mailing_', '', $key);
+        $arnhemCriteria[$key]['title'] = $household['fields'][$field]['name'];
+    }
+}
+
+$householdControl = [
+    ...$gelrepasCriterionDefaults,
+    'optional' => true,
+    'step' => ['title' => 'Uw huishouden', 'order' => 3],
+    'group' => ['title' => 'Uw huishouden', 'order' => 5, 'required' => false],
+];
+
+$arnhemCriteria['household_has_partner'] = [
+    ...$householdControl,
+    'record_type_key' => 'household_has_partner',
+    'title' => 'Partner',
+    'label' => 'Ik heb een partner.',
+    'value' => 'Ja',
+    'order' => 210,
+];
+
+$arnhemCriteria['household_children_count'] = [
+    ...$householdControl,
+    'record_type_key' => 'household_children_count',
+    'title' => 'Voor hoeveel kinderen vraagt u een Gelrepas aan?',
+    'description' => 'Kies 0 als u geen Gelrepas voor een kind aanvraagt.',
+    'order' => 220,
+];
+
+$arnhemRecordGroups['Huishouden'] = ['household_has_partner', 'household_children_count'];
+
+foreach ($household['members'] as $number => $member) {
+    $partner = $member['key'] === 'partner';
+    $step = ['title' => ucfirst($member['label']), 'order' => 4 + $number];
+    $recordGroup = $partner ? 'Partner' : $step['title'];
+    $groupOrder = 6 + 3 * $number;
+    $name = [
+        'title' => "Naam van {$member['label']}",
+        'order' => $groupOrder,
+        'required' => false,
+    ];
+
+    $personal = [
+        'title' => "Persoonsgegevens van {$member['label']}",
+        'order' => $groupOrder + 1,
+        'required' => false,
+    ];
+
+    $address = [
+        'title' => "Woonadres van {$member['label']}",
+        'order' => $groupOrder + 2,
+        'required' => false,
+    ];
+
+    $rule = $partner
+        ? ['record_type_key' => 'household_has_partner', 'operator' => '=', 'value' => 'Ja']
+        : ['record_type_key' => 'household_children_count', 'operator' => '>=', 'value' => (string) $number];
+
+    $addressRule = [
+        'record_type_key' => "household_{$member['key']}_has_different_address",
+        'operator' => '=',
+        'value' => 'Ja',
+    ];
+
+    if ($partner) {
+        $arnhemRecordGroups[$recordGroup][] = 'household_partner_bsn';
+        $arnhemCriteria['household_partner_bsn'] = [
+            ...$gelrepasCriterionDefaults,
+            'record_type_key' => 'household_partner_bsn',
+            'title' => 'Burgerservicenummer (BSN)',
+            'description' => 'Gebruik voor deze test alleen een fictief BSN.',
+            'order' => 230,
+            'step' => $step,
+            'group' => $personal,
+            'rules' => [$rule],
+        ];
+    }
+
+    $memberCriteria = [
+        ...$gelrepasCriteria,
+        'has_different_address' => [
+            ...$gelrepasCriterionDefaults,
+            'optional' => true,
+            'value' => 'Ja',
+            'label' => $partner ? 'Mijn partner woont op een ander adres.' : 'Dit kind woont op een ander adres.',
+            'group' => $personal,
+        ],
+    ];
+
+    foreach ($household['fields'] as $key => $field) {
+        $criterion = $memberCriteria[$key];
+        $group = match ($criterion['group']) {
+            $gelrepasNameGroup => $name,
+            $gelrepasResidentialAddressGroup => $address,
+            default => $personal,
+        };
+
+        $recordKey = "household_{$member['key']}_$key";
+        $arnhemRecordGroups[$recordGroup][] = $recordKey;
+
+        $arnhemCriteria[$recordKey] = [
+            ...$criterion,
+            'record_type_key' => $recordKey,
+            'title' => $field['name'],
+            'order' => (count($arnhemCriteria) + 1) * 10,
+            'step' => $step,
+            'group' => $group,
+            'rules' => $group === $address ? [$rule, $addressRule] : [$rule],
+        ];
+    }
+}
+
 $gelrepasDescription = <<<'MARKDOWN'
     Met de Gelrepas kun je extra tegoed krijgen voor bijvoorbeeld schoolspullen, kleding of de dierenarts.
 
@@ -2537,10 +2669,8 @@ return [
         'test_reservations' => false,
         'implementation_name' => 'Gelrepas',
         'organization_name' => 'Arnhem',
-        'fund_criteria' => [
-            ...$gelrepasCriteria,
-            'birth_date' => $gelrepasAgeCriterion(18),
-        ],
+        'fund_criteria' => $arnhemCriteria,
+        'record_groups' => $arnhemRecordGroups,
         'fund' => [
             'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
@@ -2555,7 +2685,7 @@ return [
             'key' => 'gelrepas-arnhem-adult-2027',
             'outcome_type' => 'voucher',
             'is_configured' => true,
-            'allow_fund_requests' => false,
+            'allow_fund_requests' => true,
             'allow_prevalidations' => false,
             'allow_fund_request_profile_copy' => true,
             'allow_physical_cards' => false,

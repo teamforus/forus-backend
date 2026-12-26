@@ -35,7 +35,9 @@ use App\Models\Prevalidation;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\Profile;
+use App\Models\RecordGroup;
 use App\Models\RecordType;
+use App\Models\RecordTypeOption;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
 use App\Modules\DCP\Models\DCPConnection;
@@ -60,6 +62,7 @@ use Exception;
 use Faker\Factory;
 use Faker\Generator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection as SupportCollection;
@@ -804,6 +807,7 @@ class TestData
         $fundConfig = $fund->fund_config()->forceCreate($data);
 
         $this->makeFundCriteria($fund);
+        $this->makeFundRecordGroups($fund);
         $fund->syncAmountPresets($this->config("funds.$fund->name.fund_amount_presets", []));
         $this->makeFundForm($fund);
 
@@ -1186,24 +1190,41 @@ class TestData
             ->get();
 
         foreach ($funds as $fund) {
+            /** @var Collection<int, FundCriterion> $criteria */
             $criteria = $fund->criteria->keyBy('id');
-            $exampleDates = $this->exampleDatesForCompletedYears($criteria, $fund->effectiveReferenceDate());
+            $referenceDate = $fund->effectiveReferenceDate();
+            $exampleDates = $this->exampleDatesForCompletedYears($criteria, $referenceDate);
+            $householdOptions = null;
 
-            foreach ($requesters as $requester) {
-                $records = $criteria->map(fn (FundCriterion $criterion) => [
-                    'value' => $exampleDates[$criterion->id] ?? match($criterion->operator) {
+            if ($criteria->contains('record_type_key', 'household_children_count')) {
+                $criteria->loadMissing([
+                    'record_type.record_type_options.translations',
+                    'fund_criterion_rules.record_type.record_type_options.translations',
+                ]);
+
+                $householdOptions = $criteria->pluck('record_type.record_type_options', 'record_type_key');
+            }
+
+            foreach ($requesters as $index => $requester) {
+                $answers = $householdOptions !== null
+                    ? $this->makeHouseholdAnswers($requester, $index, $referenceDate, $householdOptions)
+                    : [];
+
+                $records = $criteria->map(function (FundCriterion $criterion) use ($answers, $exampleDates) {
+                    $key = $criterion->record_type_key;
+                    $value = $answers[$key] ?? $exampleDates[$criterion->id] ?? match ($criterion->operator) {
                         '=' => $criterion->value,
                         '>',
-                        '>=' => match ($criterion->record_type_key) {
+                        '>=' => match ($key) {
                             'birth_date' => $this->shiftFundCriteriaDate($criterion->value, 1),
                             default => (int) $criterion->value * 2,
                         },
                         '<',
-                        '<=' => match ($criterion->record_type_key) {
+                        '<=' => match ($key) {
                             'birth_date' => $this->shiftFundCriteriaDate($criterion->value, -1),
                             default => (int) ((int) $criterion->value / 2),
                         },
-                        '*' => match ($criterion->record_type_key) {
+                        '*' => match ($key) {
                             'given_name' => $this->faker->firstName(),
                             'family_name' => $this->faker->lastName(),
                             'birth_date' => now()->subYears(20)->format('d-m-Y'),
@@ -1212,27 +1233,36 @@ class TestData
                             default => '',
                         },
                         default => '',
-                    },
-                    'record_type_key' => $criterion->record_type_key,
-                    'fund_criterion_id' => $criterion->id,
-                ]);
+                    };
+
+                    return [
+                        'value' => $value,
+                        'record_type_key' => $key,
+                        'fund_criterion_id' => $criterion->id,
+                    ];
+                });
 
                 $recordValues = $records->pluck('value', 'record_type_key')->all();
+                $requestRecords = [];
 
-                $records = $records
-                    ->reject(fn (array $record) => $criteria[$record['fund_criterion_id']]
-                        ->isExcludedByRules($recordValues))
-                    ->map(fn (array $record) => [
-                        ...$record,
-                        'files' => array_map(
+                foreach ($records as $id => $record) {
+                    $criterion = $criteria[$id];
+
+                    if ($criterion->isExcludedByRules($recordValues, referenceDate: $referenceDate)) {
+                        continue;
+                    }
+
+                    if ($householdOptions === null || ($criterion->show_attachment && $fundRequestFilesCount > 0)) {
+                        $record['files'] = array_map(
                             fn () => $this->makeFundRequestFile()->uid,
                             range(1, $fundRequestFilesCount),
-                        ),
-                    ])
-                    ->values()
-                    ->all();
+                        );
+                    }
 
-                $fund->makeFundRequest($requester, $records);
+                    $requestRecords[] = $record;
+                }
+
+                $fund->makeFundRequest($requester, $requestRecords);
             }
         }
     }
@@ -1778,6 +1808,97 @@ class TestData
     }
 
     /**
+     * @param Identity $requester
+     * @param int $index
+     * @param CarbonImmutable $referenceDate
+     * @param SupportCollection<string, SupportCollection<int, RecordTypeOption>> $options
+     * @return array<string, string>
+     */
+    private function makeHouseholdAnswers(
+        Identity $requester,
+        int $index,
+        CarbonImmutable $referenceDate,
+        SupportCollection $options,
+    ): array {
+        $faker = fake('nl_NL');
+        $names = $this->seededIdentityNames[$requester->id];
+
+        // the first eight applications cover zero to three children with and without a partner
+        $hasPartner = $index % 2 === 1;
+        $childCount = [0, 0, 1, 1, 2, 2, 3, 3, 0, 10][$index] ?? 0;
+        $answers = ['household_children_count' => (string) $childCount];
+        $ages = ['' => $faker->numberBetween(36, 55)];
+
+        if ($index % 3 === 0) {
+            $answers['has_different_mailing_address'] = RecordType::TYPE_BOOL_OPTION_YES;
+            $answers += $this->makeHouseholdAddress('mailing_', $faker->city());
+        }
+
+        if ($hasPartner) {
+            $answers['household_has_partner'] = RecordType::TYPE_BOOL_OPTION_YES;
+            $answers['household_partner_bsn'] = self::randomFakeBsn();
+            $ages['household_partner_'] = $faker->numberBetween(36, 55);
+        }
+
+        $childAges = $faker->randomElements(range(1, 17), $childCount);
+        rsort($childAges);
+
+        foreach ($childAges as $child => $age) {
+            $number = $child + 1;
+            $ages["household_child_{$number}_"] = $age;
+        }
+
+        foreach ($ages as $prefix => $age) {
+            $isPartner = $prefix === 'household_partner_';
+            $gender = $options[$prefix . 'gender']->random()->value;
+            $givenName = $prefix === '' ? $names['given_name'] : match ($gender) {
+                'mannelijk' => $faker->firstNameMale(),
+                'vrouwelijk' => $faker->firstNameFemale(),
+                default => $faker->firstName(),
+            };
+
+            $answers[$prefix . 'given_name'] = $givenName;
+            $answers[$prefix . 'initials'] = mb_substr($givenName, 0, 1);
+            $answers[$prefix . 'family_name'] = $isPartner ? $faker->lastName() : $names['family_name'];
+            $answers[$prefix . 'gender'] = $gender;
+            $answers[$prefix . 'birth_date'] = $referenceDate->subYearsNoOverflow($age)
+                ->subDays($faker->numberBetween(0, 364))
+                ->format('d-m-Y');
+
+            $separateAddress = $isPartner ? $index % 4 === 1 : ($prefix === 'household_child_1_' && $hasPartner);
+
+            if ($separateAddress) {
+                $answers[$prefix . 'has_different_address'] = RecordType::TYPE_BOOL_OPTION_YES;
+            } elseif ($prefix !== '') {
+                continue;
+            }
+
+            $municipality = $options[$prefix . 'municipality_code']->random();
+            $answers[$prefix . 'municipality_code'] = $municipality->value;
+            $answers += $this->makeHouseholdAddress($prefix, $municipality->name);
+        }
+
+        return $answers;
+    }
+
+    /**
+     * @param string $prefix
+     * @param string $city
+     * @return array<string, string>
+     */
+    private function makeHouseholdAddress(string $prefix, string $city): array
+    {
+        $faker = fake('nl_NL');
+
+        return [
+            $prefix . 'street' => $faker->streetName(),
+            $prefix . 'house_number' => (string) $faker->numberBetween(1, 200),
+            $prefix . 'postal_code' => $faker->postcode(),
+            $prefix . 'city' => $city,
+        ];
+    }
+
+    /**
      * @template TKey of array-key
      * @param SupportCollection<TKey, FundCriterion> $criteria
      * @param CarbonImmutable $referenceDate
@@ -1811,6 +1932,28 @@ class TestData
             return Carbon::createFromFormat('d-m-Y', $date)->addDays($days)->format('d-m-Y');
         } catch (Exception) {
             return $date;
+        }
+    }
+
+    /**
+     * @param Fund $fund
+     * @return void
+     */
+    private function makeFundRecordGroups(Fund $fund): void
+    {
+        $order = 1;
+
+        foreach ($this->config("funds.$fund->name.record_groups", []) as $title => $keys) {
+            $group = RecordGroup::create([
+                'organization_id' => $fund->organization_id,
+                'fund_id' => $fund->id,
+                'title' => $title,
+                'order' => $order++,
+            ]);
+
+            foreach ($keys as $key) {
+                $group->record_group_record_types()->create(['record_type_key' => $key]);
+            }
         }
     }
 
