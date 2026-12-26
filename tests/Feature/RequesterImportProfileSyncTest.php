@@ -71,8 +71,11 @@ class RequesterImportProfileSyncTest extends TestCase
     public function testImportedRowSynchronizesToNewIdentityAndProfile(): void
     {
         $this->freezeTime();
-        ['organization' => $organization, 'name' => $name] = $this->makeProfileSyncFixture();
-        $data = $this->makeRequesterImportData($name, ['bsn' => $this->makeUniqueBsn(leadingZero: true)]);
+        ['organization' => $organization, 'name' => $name, 'date' => $date] = $this->makeProfileSyncFixture();
+        $data = $this->makeRequesterImportData($name, [
+            'bsn' => $this->makeUniqueBsn(leadingZero: true),
+            $date->key => '2020-06-15',
+        ]);
 
         $import = $this
             ->apiStoreRequesterImportRowsRequest($organization, [$data], $organization->identity)
@@ -83,18 +86,22 @@ class RequesterImportProfileSyncTest extends TestCase
         $identities = Identity::count();
         $profiles = Profile::count();
 
+        $this->assertSame('2020-06-15', $row->records()->where('record_type_key', $date->key)->sole()->value);
+
         $response = $this
             ->apiSyncRequesterImportRowsRequest($organization, [
                 'row_ids' => [$row->id],
             ], $organization->identity)
             ->assertOk()
             ->assertJsonPath('data.0.status', 'created')
-            ->assertJsonPath('data.0.id', $row->id)->assertJsonPath('data.0.records_synced', 2)
-            ->assertJsonPath('data.0.records_updated', 2);
+            ->assertJsonPath('data.0.id', $row->id)
+            ->assertJsonPath('data.0.records_synced', 3)
+            ->assertJsonPath('data.0.records_updated', 3);
 
         $profile = $row->refresh()->profile;
 
         $this->assertNotNull($profile);
+        $this->assertSame('2020-06-15', $profile->profile_records()->where('record_type_id', $date->id)->sole()->value);
         $this->assertSame($organization->id, $profile->organization_id);
         $this->assertSame($profile->id, $response->json('data.0.profile_id'));
         $this->assertSame($profile->identity_id, $response->json('data.0.identity_id'));

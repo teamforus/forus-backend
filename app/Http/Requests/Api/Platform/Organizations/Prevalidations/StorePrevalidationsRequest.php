@@ -10,6 +10,7 @@ use App\Models\RecordType;
 use App\Rules\PrevalidationItemHasRequiredKeysRule;
 use App\Rules\PrevalidationItemRule;
 use App\Scopes\Builders\FundQuery;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
@@ -37,7 +38,8 @@ class StorePrevalidationsRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $fund = Fund::find($this->input('fund_id'));
+        $fund = Fund::with('criteria.fund_criterion_rules')->find($this->input('fund_id'));
+        $referenceDate = $fund?->effectiveReferenceDate();
         $data = $this->input('data', []);
         $data = array_filter(is_array($data) ? $data : []);
 
@@ -49,10 +51,10 @@ class StorePrevalidationsRequest extends BaseFormRequest
             'data' => [
                 'required',
                 'array',
-                new PrevalidationItemHasRequiredKeysRule($fund, $data),
+                new PrevalidationItemHasRequiredKeysRule($fund, $data, $referenceDate),
             ],
-            ...array_fill_keys([...$this->getRequiredKeysRules($fund, $data)], [
-                'required', new PrevalidationItemRule($fund, $data, 'data.'),
+            ...array_fill_keys([...$this->getRequiredKeysRules($fund, $data, $referenceDate)], [
+                'required', new PrevalidationItemRule($fund, $data, 'data.', $referenceDate),
             ]),
         ];
     }
@@ -82,13 +84,14 @@ class StorePrevalidationsRequest extends BaseFormRequest
     /**
      * @param Fund|null $fund
      * @param array $data
+     * @param CarbonImmutable|null $referenceDate
      * @return array
      */
-    private function getRequiredKeysRules(?Fund $fund, array $data): array
+    private function getRequiredKeysRules(?Fund $fund, array $data, ?CarbonImmutable $referenceDate): array
     {
         // all required keys must be present and validated by criteria
         return $fund ? array_map(fn ($key) => "data.$key", [
-            ...$fund->requiredPrevalidationKeys(false, $data),
+            ...$fund->requiredPrevalidationKeys(false, $data, referenceDate: $referenceDate),
         ]) : [];
     }
 

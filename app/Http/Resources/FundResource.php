@@ -12,6 +12,7 @@ use App\Models\Voucher;
 use App\Scopes\Builders\FundRequestQuery;
 use App\Scopes\Builders\VoucherQuery;
 use App\Statistics\Funds\FinancialOverviewStatistic;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -64,6 +65,7 @@ class FundResource extends BaseJsonResource
         $baseRequest = BaseFormRequest::createFrom($request);
         $identity = $baseRequest->identity();
         $isWebShop = $baseRequest->isWebshop();
+        $referenceDate = $fund->effectiveReferenceDate();
         $isDashboard = $baseRequest->isDashboard();
         $fundAmount = $fund->amountFixedByFormula();
         $loadStats = $this->stats && Gate::allows('funds.showFinances', [$fund, $fund->organization]);
@@ -72,7 +74,7 @@ class FundResource extends BaseJsonResource
 
         $financialData = $loadStats ? FinancialOverviewStatistic::getFinancialData($fund, $this->stats, $this->year) : [];
         $generatorData = $isDashboard ? $this->getVoucherGeneratorData($fund) : [];
-        $prevalidationCsvData = $isDashboard ? $this->getPrevalidationCsvData($fund) : [];
+        $prevalidationCsvData = $isDashboard ? $this->getPrevalidationCsvData($fund, $referenceDate) : [];
         $organizationFunds2FAData = $this->organizationFunds2FAData($organization);
 
         $data = array_merge($fund->only([
@@ -97,13 +99,14 @@ class FundResource extends BaseJsonResource
             'tags' => TagResource::collection($fund->tags_webshop->load('translations')),
             'implementation' => new ImplementationResource($fund->fund_config->implementation ?? null),
             'auto_validation' => $fund->isAutoValidatingRequests(),
+            ...($isWebShop ? ['effective_reference_date' => $referenceDate->toDateString()] : []),
             'logo' => new MediaResource($fund->logo),
             'start_date' => $fund->start_date->format('Y-m-d'),
             'end_date' => $fund->end_date->format('Y-m-d'),
             'start_date_locale' => format_date_locale($fund->start_date),
             'end_date_locale' => format_date_locale($fund->end_date),
             'organization' => new OrganizationResource($organization),
-            'criteria' => FundCriterionResource::collection($fund->criteria),
+            'criteria' => FundCriterionResource::forFund($fund, $referenceDate),
             'criteria_steps' => FundCriteriaStepResource::collection($fund->criteria_steps->sortBy('order')),
             'criteria_groups' => FundCriteriaGroupResource::collection($fund->criteria_groups->sortBy('order')),
             'faq' => FaqResource::collection($fund->faq),
@@ -278,18 +281,20 @@ class FundResource extends BaseJsonResource
 
     /**
      * @param Fund $fund
+     * @param CarbonImmutable $referenceDate
      * @return array
      */
-    protected function getPrevalidationCsvData(Fund $fund): array
+    protected function getPrevalidationCsvData(Fund $fund, CarbonImmutable $referenceDate): array
     {
         return [
             'csv_primary_key' => $fund->fund_config->csv_primary_key ?? '',
-            'csv_required_keys' => $fund->requiredPrevalidationKeys(false, []),
+            'csv_required_keys' => $fund->requiredPrevalidationKeys(false, [], referenceDate: $referenceDate),
             'csv_required_keys_by_groups' => $fund->requiredPrevalidationKeysByGroups(),
             'csv_required_keys_except_prefill' => $fund->requiredPrevalidationKeys(
                 withOptional: false,
                 values: [],
-                exceptPrefillKeys: true
+                exceptPrefillKeys: true,
+                referenceDate: $referenceDate,
             ),
         ];
     }

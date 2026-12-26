@@ -3,6 +3,7 @@
 namespace App\Rules;
 
 use App\Models\Fund;
+use Carbon\CarbonImmutable;
 
 class PrevalidationItemHasRequiredKeysRule extends BaseRule
 {
@@ -10,9 +11,13 @@ class PrevalidationItemHasRequiredKeysRule extends BaseRule
      * PrevalidationItemHasRequiredKeysRule constructor.
      * @param Fund $fund
      * @param array $recordValues
+     * @param CarbonImmutable|null $referenceDate
      */
-    public function __construct(public Fund $fund, public array $recordValues = [])
-    {
+    public function __construct(
+        public Fund $fund,
+        public array $recordValues = [],
+        readonly private ?CarbonImmutable $referenceDate = null,
+    ) {
     }
 
     /**
@@ -52,6 +57,10 @@ class PrevalidationItemHasRequiredKeysRule extends BaseRule
      */
     protected function requiredKeys(?Fund $fund, bool $withOptional = false): array
     {
-        return $fund?->requiredPrevalidationKeys($withOptional, $this->recordValues);
+        return $fund?->requiredPrevalidationKeys(
+            $withOptional,
+            $this->recordValues,
+            referenceDate: $this->referenceDate,
+        );
     }
 }

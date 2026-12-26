@@ -11,6 +11,7 @@ use App\Rules\PrevalidationDataItemRule;
 use App\Rules\PrevalidationDataRule;
 use App\Scopes\Builders\FundQuery;
 use App\Searches\RecordTypeSearch;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -41,8 +42,9 @@ class UploadPrevalidationRequestsRequest extends BaseFormRequest
     public function rules(): array
     {
         /** @var Fund $fund */
-        $fund = $this->getAvailableFunds()->find($this->input('fund_id'));
+        $fund = $this->getAvailableFunds()->with('criteria.fund_criterion_rules')->find($this->input('fund_id'));
 
+        $referenceDate = $fund?->effectiveReferenceDate();
         $search = new RecordTypeSearch([], RecordType::query());
         $recordTypes = $search->query()->get()->keyBy('key');
 
@@ -57,7 +59,7 @@ class UploadPrevalidationRequestsRequest extends BaseFormRequest
             'data' => [
                 'required',
                 'array',
-                new PrevalidationDataRule($fund, true),
+                new PrevalidationDataRule($fund, true, $referenceDate),
             ],
             'data.*' => [
                 'required',
@@ -71,9 +73,9 @@ class UploadPrevalidationRequestsRequest extends BaseFormRequest
                 ...$this->bsnRules(),
             ],
             'data.*.*' => [
-                new PrevalidationDataItemRule($recordTypes, $fund, $data),
+                new PrevalidationDataItemRule($recordTypes, $fund, $data, $referenceDate),
             ],
-            ...$this->requiredGroupsRules($recordTypes, $fund, $data),
+            ...$this->requiredGroupsRules($recordTypes, $fund, $data, $referenceDate),
             ...$this->uploadedCSVFileRules(),
         ];
     }
@@ -90,10 +92,15 @@ class UploadPrevalidationRequestsRequest extends BaseFormRequest
      * @param Collection $recordTypes
      * @param Fund|null $fund
      * @param array $data
+     * @param CarbonImmutable|null $referenceDate
      * @return array
      */
-    private function requiredGroupsRules(Collection $recordTypes, ?Fund $fund, array $data): array
-    {
+    private function requiredGroupsRules(
+        Collection $recordTypes,
+        ?Fund $fund,
+        array $data,
+        ?CarbonImmutable $referenceDate,
+    ): array {
         $rules = [];
 
         $groups = $fund
@@ -113,7 +120,7 @@ class UploadPrevalidationRequestsRequest extends BaseFormRequest
                         ...$rules,
                         "data.$index.$criterion->record_type_key" => [
                             'required',
-                            new PrevalidationDataItemRule($recordTypes, $fund, $data),
+                            new PrevalidationDataItemRule($recordTypes, $fund, $data, $referenceDate),
                         ],
                     ];
                 }

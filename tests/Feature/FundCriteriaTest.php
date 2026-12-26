@@ -16,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use Tests\Traits\FundFormulaProductTestTrait;
 use Tests\Traits\MakesTestFundProviders;
@@ -56,6 +57,177 @@ class FundCriteriaTest extends TestCase
     protected string $fundKey = 'meedoen';
 
     protected $dateFormat = 'd-m-Y';
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testSponsorCanCreateEditAndReadAnAgeCriterion(): void
+    {
+        $fund = $this->getFund();
+        $dateType = $this->makeRecordTypes()['date'];
+        $criteria = [
+            'record_type_key' => $dateType->key,
+            'compare_as_completed_years' => true,
+            'operator' => '=',
+            'value' => '0',
+            'min' => '0',
+            'max' => '5',
+        ];
+
+        $this->updateCriteriaValidationRequest($criteria, $fund)->assertSuccessful();
+
+        foreach ([
+            ['operator' => '<', 'value' => '1', 'min' => '0', 'max' => null],
+            ['operator' => '>', 'value' => '5', 'min' => null, 'max' => '6'],
+            ['operator' => '>=', 'value' => '5', 'min' => null, 'max' => '5'],
+        ] as $range) {
+            $this->updateCriteriaValidationRequest([...$criteria, ...$range], $fund)->assertSuccessful();
+        }
+
+        $created = $this->updateCriteriaRequest([$criteria], $fund)->assertSuccessful();
+        $id = $created->json('data.criteria.0.id');
+        $this->assertNotNull($id);
+
+        $fund->criteria()->findOrFail($id)->fund_criterion_rules()->forceCreate([
+            'record_type_key' => $dateType->key,
+            'compare_as_completed_years' => true,
+            'operator' => '>=',
+            'value' => '0',
+        ]);
+        $this->updateCriteriaRequest([['id' => $id, 'description' => 'Updated text']], $fund)->assertSuccessful();
+
+        $calendar = [
+            'id' => $id,
+            'record_type_key' => $dateType->key,
+            'compare_as_completed_years' => false,
+            'operator' => '<=',
+            'value' => null,
+        ];
+
+        $this
+            ->updateCriteriaValidationRequest($calendar, $fund)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('criteria.0.value');
+
+        $this
+            ->updateCriteriaRequest([$calendar], $fund)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('criteria.0.value');
+
+        $this
+            ->apiGetOrganizationFundRequest($fund, $fund->organization->identity)
+            ->assertOk()
+            ->assertJsonCount(1, 'data.criteria')
+            ->assertJsonPath('data.criteria.0.id', $id)
+            ->assertJsonPath('data.criteria.0.compare_as_completed_years', true)
+            ->assertJsonPath('data.criteria.0.operator', '=')
+            ->assertJsonPath('data.criteria.0.value', '0')
+            ->assertJsonPath('data.criteria.0.min', '0')
+            ->assertJsonPath('data.criteria.0.max', '5')
+            ->assertJsonPath('data.criteria.0.description', 'Updated text')
+            ->assertJsonPath('data.criteria.0.rules.0.compare_as_completed_years', true)
+            ->assertJsonPath('data.criteria.0.record_type.type', 'date');
+
+        $wildcard = [
+            'id' => $id,
+            'record_type_key' => $dateType->key,
+            'operator' => '*',
+            'min' => '0',
+            'max' => '5',
+        ];
+
+        $this
+            ->updateCriteriaRequest([$wildcard], $fund)
+            ->assertSuccessful()
+            ->assertJsonPath('data.criteria.0.compare_as_completed_years', true)
+            ->assertJsonPath('data.criteria.0.min', '0')
+            ->assertJsonPath('data.criteria.0.max', '5');
+
+        $this->updateCriteriaRequest([[...$wildcard, 'min' => null, 'max' => null]], $fund)->assertSuccessful();
+
+        $this
+            ->apiGetOrganizationFundRequest($fund, $fund->organization->identity)
+            ->assertOk()
+            ->assertJsonPath('data.criteria.0.id', $id)
+            ->assertJsonPath('data.criteria.0.compare_as_completed_years', true)
+            ->assertJsonPath('data.criteria.0.operator', '*')
+            ->assertJsonPath('data.criteria.0.min', null)
+            ->assertJsonPath('data.criteria.0.max', null);
+
+        $this->updateCriteriaRequest([$wildcard], $fund)->assertSuccessful();
+
+        $this->updateCriteriaRequest([[...$calendar, 'value' => '01-01-2020']], $fund)->assertSuccessful();
+
+        $this
+            ->apiGetOrganizationFundRequest($fund, $fund->organization->identity)
+            ->assertOk()
+            ->assertJsonCount(1, 'data.criteria')
+            ->assertJsonPath('data.criteria.0.id', $id)
+            ->assertJsonPath('data.criteria.0.compare_as_completed_years', false)
+            ->assertJsonPath('data.criteria.0.value', '01-01-2020')
+            ->assertJsonPath('data.criteria.0.min', null)
+            ->assertJsonPath('data.criteria.0.max', null);
+
+        $calendar['operator'] = '*';
+        $this->updateCriteriaValidationRequest($calendar, $fund)->assertSuccessful();
+
+        $this
+            ->updateCriteriaRequest([$calendar], $fund)
+            ->assertSuccessful()
+            ->assertJsonPath('data.criteria.0.compare_as_completed_years', false)
+            ->assertJsonPath('data.criteria.0.value', '')
+            ->assertJsonPath('data.criteria.0.operator', '*');
+    }
+
+    /**
+     * @param array $fields
+     * @param string $type
+     * @param string $error
+     * @throws Throwable
+     * @return void
+     */
+    #[DataProvider('invalidAgeCriteria')]
+    public function testSponsorRejectsInvalidAgeCriteria(array $fields, string $type, string $error): void
+    {
+        $fund = $this->getFund();
+        $types = $this->makeRecordTypes();
+        $criteria = [
+            'record_type_key' => $types['date']->key,
+            'compare_as_completed_years' => true,
+            'operator' => '<',
+            'value' => '6',
+        ];
+        $response = $this->updateCriteriaRequest([$criteria], $fund)->assertSuccessful();
+        $criterion = $fund->criteria()->findOrFail($response->json('data.criteria.0.id'));
+        $before = $criterion->getAttributes();
+        $invalid = [...$criteria, 'id' => $criterion->id, 'record_type_key' => $types[$type]->key, ...$fields];
+
+        $this
+            ->updateCriteriaRequest([$invalid], $fund)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors("criteria.0.$error");
+
+        $this->assertSame($before, $criterion->refresh()->getAttributes());
+    }
+
+    /**
+     * @return array<string, array{array, string, string}>
+     */
+    public static function invalidAgeCriteria(): array
+    {
+        return [
+            'fraction' => [['value' => '5.5'], 'date', 'value'],
+            'negative' => [['value' => '-1'], 'date', 'value'],
+            'less than zero' => [['operator' => '<', 'value' => '0'], 'date', 'value'],
+            'less than minimum' => [['operator' => '<', 'value' => '5', 'min' => '5'], 'date', 'value'],
+            'greater than maximum' => [['operator' => '>', 'value' => '5', 'max' => '5'], 'date', 'value'],
+            'calendar date' => [['value' => '01-01-2020'], 'date', 'value'],
+            'missing operand' => [['value' => null], 'date', 'value'],
+            'reversed bounds' => [['operator' => '*', 'value' => null, 'min' => '11', 'max' => '4'], 'date', 'max'],
+            'non-date source' => [[], 'number', 'compare_as_completed_years'],
+        ];
+    }
 
     /**
      * Test basic value type and min/max range.
@@ -211,6 +383,23 @@ class FundCriteriaTest extends TestCase
             ->criteria->where('id', $criterionData2['id'])
             ->where('value', $criterionData2['value'])
             ->isNotEmpty());
+
+        $date = ['id' => $criterionData2['id'], 'record_type_key' => $recordTypes['date']->key, 'operator' => '*'];
+        $this->updateCriteriaRequest([[...$date, 'min' => '01-01-2020', 'max' => null]], $fund)->assertSuccessful();
+        $saved = $fund->criteria()->sole();
+        $this->assertSame('01-01-2020', $saved->min);
+        $this->assertNull($saved->max);
+
+        $beforeMinimum = [...$date, 'operator' => '<', 'value' => '01-01-2020'];
+        $this->updateCriteriaRequest([$beforeMinimum], $fund)->assertJsonValidationErrorFor('criteria.0.value');
+
+        $years = [...$date, 'compare_as_completed_years' => true, 'min' => '0', 'max' => '5'];
+        $this->updateCriteriaRequest([$years], $fund)->assertSuccessful();
+        $number = [...$date, 'record_type_key' => $recordTypes['number']->key];
+        $this->updateCriteriaRequest([$number], $fund)->assertSuccessful();
+        $this->assertFalse($saved->refresh()->compare_as_completed_years);
+        $this->assertNull($saved->min);
+        $this->assertNull($saved->max);
     }
 
     /**
@@ -485,7 +674,7 @@ class FundCriteriaTest extends TestCase
         $records = [
             $this->makeRequestCriterionValue($fund, 'test_bool', 'Nee'),
             $this->makeRequestCriterionValue($fund, 'test_iban', fake()->name()),
-            $this->makeRequestCriterionValue($fund, 'test_date', '2010-01-01'),
+            $this->makeRequestCriterionValue($fund, 'test_date', '2010-02-29'),
             $this->makeRequestCriterionValue($fund, 'test_email', fake()->name()),
             $this->makeRequestCriterionValue($fund, 'test_string', 'ipsum_lorem'),
             $this->makeRequestCriterionValue($fund, 'test_number', 5),

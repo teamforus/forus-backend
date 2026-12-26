@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Helpers\Markdown;
+use App\Helpers\RecordDate;
 use App\Helpers\Validation;
 use App\Rules\FundRequests\CriterionRules\CriteriaRuleTypeBoolRule;
 use App\Rules\FundRequests\CriterionRules\CriteriaRuleTypeDateRule;
@@ -13,6 +14,7 @@ use App\Rules\FundRequests\CriterionRules\CriteriaRuleTypeSelectNumberRule;
 use App\Rules\FundRequests\CriterionRules\CriteriaRuleTypeSelectRule;
 use App\Rules\FundRequests\CriterionRules\CriteriaRuleTypeStringRule;
 use App\Services\TranslationService\Traits\HasOnDemandTranslations;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -32,6 +34,7 @@ use League\CommonMark\Exception\CommonMarkException;
  * @property int|null $fund_criteria_group_id
  * @property string $fill_type
  * @property string $operator
+ * @property bool $compare_as_completed_years
  * @property string $value
  * @property bool $optional
  * @property string|null $min
@@ -90,12 +93,13 @@ class FundCriterion extends Model
      * @var array
      */
     protected $fillable = [
-        'fund_id', 'record_type_key', 'operator', 'value', 'show_attachment', 'label',
+        'fund_id', 'record_type_key', 'operator', 'compare_as_completed_years', 'value', 'show_attachment', 'label',
         'description', 'title', 'optional', 'min', 'max', 'order', 'fund_criteria_step_id',
         'extra_description', 'fund_criteria_group_id', 'fill_type',
     ];
 
     protected $casts = [
+        'compare_as_completed_years' => 'boolean',
         'optional' => 'boolean',
         'show_attachment' => 'boolean',
     ];
@@ -151,7 +155,7 @@ class FundCriterion extends Model
      */
     public function fund_criterion_rules(): HasMany
     {
-        return $this->hasMany(FundCriterionRule::class);
+        return $this->hasMany(FundCriterionRule::class)->with('record_type');
     }
 
     /**
@@ -177,40 +181,61 @@ class FundCriterion extends Model
     /**
      * @param array $values
      * @param bool $isStepValidation
+     * @param CarbonImmutable|null $referenceDate
      * @return bool
      */
-    public function isExcludedByRules(array $values, bool $isStepValidation = false): bool
-    {
+    public function isExcludedByRules(
+        array $values,
+        bool $isStepValidation = false,
+        ?CarbonImmutable $referenceDate = null,
+    ): bool {
         if ($this->fund_criterion_rules->isEmpty()) {
             return false;
         }
 
-        return $this->fund_criterion_rules->filter(function ($rule) use ($values, $isStepValidation) {
-            return $this->validateRecordValue($rule, $values, $isStepValidation)?->fails();
-        })->isNotEmpty();
+        return $this->fund_criterion_rules->filter(fn (FundCriterionRule $rule) => $this->validateRecordValue(
+            $rule,
+            $values,
+            $isStepValidation,
+            $referenceDate,
+        )?->fails())->isNotEmpty();
     }
 
     /**
-     * @param mixed $rule
+     * @param FundCriterionRule $rule
      * @param array $values
      * @param bool $isStepValidation
+     * @param CarbonImmutable|null $referenceDate
      * @return Validator|null
      */
-    public function validateRecordValue(FundCriterionRule $rule, array $values, bool $isStepValidation): ?Validator
-    {
-        $criterion = $this->fund->criteria->firstWhere('record_type_key', $rule->record_type_key);
+    public function validateRecordValue(
+        FundCriterionRule $rule,
+        array $values,
+        bool $isStepValidation,
+        ?CarbonImmutable $referenceDate = null,
+    ): ?Validator {
+        if ($isStepValidation) {
+            $criterion = $this->fund->criteria->firstWhere('record_type_key', $rule->record_type_key);
 
-        if (
-            $isStepValidation &&
-            (!$this->fund_criteria_step_id || $this->fund_criteria_step_id !== $criterion?->fund_criteria_step_id)
-        ) {
-            // they are in different steps so don't have value of rule based criterion in validation - skip it.
-            // it will be validated on final step
-            return Validation::check('', []);
+            // Dependencies from other steps are checked on final submission.
+            if (!$this->fund_criteria_step_id || $this->fund_criteria_step_id !== $criterion?->fund_criteria_step_id) {
+                return Validation::check('', []);
+            }
         }
 
-        $type = record_types_static()[$rule->record_type_key] ?? null;
+        $type = $rule->record_type;
         $value = $values[$rule->record_type_key] ?? '';
+
+        if ($rule->compare_as_completed_years) {
+            if (!$type?->isTypeDate() || !ctype_digit($rule->value)) {
+                return Validation::check(null, ['required']);
+            }
+
+            $referenceDate ??= $this->fund->effectiveReferenceDate();
+            $years = RecordDate::completedYearsAt($value, $referenceDate);
+
+            return CriteriaRuleTypeNumericRule::check($years, $type, $rule);
+        }
 
         return match ($type?->type) {
             RecordType::TYPE_STRING => CriteriaRuleTypeStringRule::check($value, $type, $rule),
@@ -220,7 +245,11 @@ class FundCriterion extends Model
             RecordType::TYPE_EMAIL => CriteriaRuleTypeEmailRule::check($value, $type, $rule),
             RecordType::TYPE_IBAN => CriteriaRuleTypeIbanRule::check($value, $type, $rule),
             RecordType::TYPE_BOOL => CriteriaRuleTypeBoolRule::check($value, $type, $rule),
-            RecordType::TYPE_DATE => CriteriaRuleTypeDateRule::check($value, $type, $rule),
+            RecordType::TYPE_DATE => CriteriaRuleTypeDateRule::check(
+                RecordDate::parse($value)?->format('d-m-Y'),
+                $type,
+                $rule,
+            ),
             default => Validation::check('', ['required', Rule::in([])]),
         };
     }

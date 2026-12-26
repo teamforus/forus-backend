@@ -35,17 +35,18 @@ class PrevalidationRequestRecordValueSponsorRule extends BaseFundRequestRule
      */
     public function passes($attribute, mixed $value): bool
     {
+        $referenceDate = $this->fund->effectiveReferenceDate();
         $values = $this->prevalidation_request->records->pluck('value', 'record_type_key')->toArray();
 
         /** @var FundCriterion $criterion */
-        $criterion = $this->fund->criteria->where(function (FundCriterion $criterion) use ($values) {
+        $criterion = $this->fund->criteria->where(function (FundCriterion $criterion) use ($values, $referenceDate) {
             return
                 $criterion->record_type_key === $this->record->record_type_key &&
-                !$criterion->isExcludedByRules($values);
+                !$criterion->isExcludedByRules($values, referenceDate: $referenceDate);
         })->first();
 
         if ($criterion) {
-            $validation = BaseFundRequestRule::validateRecordValue($criterion, $value);
+            $validation = BaseFundRequestRule::validateRecordValue($criterion, $value, referenceDate: $referenceDate);
 
             if (!$validation->passes()) {
                 return $this->reject($validation->errors()->first('value'));

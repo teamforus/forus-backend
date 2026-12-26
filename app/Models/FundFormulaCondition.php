@@ -2,7 +2,8 @@
 
 namespace App\Models;
 
-use DateTimeImmutable;
+use App\Helpers\RecordDate;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -13,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $fund_formula_product_id
  * @property int $record_type_id
  * @property string $operator
+ * @property bool $compare_as_completed_years
  * @property string $value
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -23,7 +25,12 @@ use Illuminate\Support\Carbon;
 class FundFormulaCondition extends Model
 {
     protected $fillable = [
-        'fund_formula_id', 'fund_formula_product_id', 'record_type_id', 'operator', 'value',
+        'fund_formula_id', 'fund_formula_product_id', 'record_type_id',
+        'operator', 'compare_as_completed_years', 'value',
+    ];
+
+    protected $casts = [
+        'compare_as_completed_years' => 'boolean',
     ];
 
     /**
@@ -52,13 +59,21 @@ class FundFormulaCondition extends Model
 
     /**
      * @param mixed $value
+     * @param CarbonImmutable $referenceDate
      * @return bool
      */
-    public function matchesValue(mixed $value): bool
+    public function matchesValue(mixed $value, CarbonImmutable $referenceDate): bool
     {
-        if ($this->record_type->isTypeDate()) {
-            $value = $this->parseConditionDate($value);
-            $conditionValue = $this->parseConditionDate($this->value);
+        if ($this->compare_as_completed_years) {
+            if (!$this->record_type->isTypeDate() || !ctype_digit($this->value)) {
+                return false;
+            }
+
+            $value = RecordDate::completedYearsAt($value, $referenceDate);
+            $conditionValue = (int) $this->value;
+        } elseif ($this->record_type->isTypeDate()) {
+            $value = RecordDate::parse($value);
+            $conditionValue = RecordDate::parse($this->value);
         } elseif (in_array($this->record_type->type, [RecordType::TYPE_NUMBER, RecordType::TYPE_SELECT_NUMBER])) {
             if (!is_numeric($value) || !is_numeric($this->value)) {
                 return false;
@@ -81,26 +96,5 @@ class FundFormulaCondition extends Model
             '>=' => $value >= $conditionValue,
             default => false,
         };
-    }
-
-    /**
-     * @param mixed $value
-     * @return string|null
-     */
-    public function parseConditionDate(mixed $value): ?string
-    {
-        if (!is_string($value) || !preg_match('/^(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})$/D', $value)) {
-            return null;
-        }
-
-        foreach (['Y-m-d', 'd-m-Y'] as $format) {
-            $date = DateTimeImmutable::createFromFormat('!' . $format, $value);
-
-            if ($date && $date->format($format) === $value) {
-                return $date->format('Y-m-d');
-            }
-        }
-
-        return null;
     }
 }

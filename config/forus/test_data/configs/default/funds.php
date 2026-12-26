@@ -3,15 +3,17 @@
 $gelrepasAgeFormula = static function (int $amount, int $minAge, ?int $maxAge = null): array {
     $conditions = [[
         'record_type_key' => 'birth_date',
-        'operator' => '<=',
-        'value' => now()->subYears($minAge)->format('Y-m-d'),
+        'compare_as_completed_years' => true,
+        'operator' => '>=',
+        'value' => (string) $minAge,
     ]];
 
     if ($maxAge !== null) {
         $conditions[] = [
             'record_type_key' => 'birth_date',
-            'operator' => '>',
-            'value' => now()->subYears($maxAge + 1)->format('Y-m-d'),
+            'compare_as_completed_years' => true,
+            'operator' => '<=',
+            'value' => (string) $maxAge,
         ];
     }
 
@@ -234,6 +236,14 @@ $gelrepasCriteria = [
             'value' => 'Ja',
         ]],
     ],
+];
+
+$gelrepasAgeCriterion = static fn (int $minAge, ?int $maxAge = null): array => [
+    ...$gelrepasCriteria['birth_date'],
+    'compare_as_completed_years' => true,
+    'operator' => '>=',
+    'value' => (string) $minAge,
+    'max' => $maxAge === null ? null : (string) $maxAge,
 ];
 
 $gelrepasDescription = <<<'MARKDOWN'
@@ -2529,13 +2539,10 @@ return [
         'organization_name' => 'Arnhem',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '<=',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(18),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2569,14 +2576,10 @@ return [
         'organization_name' => 'Arnhem',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(0, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2610,14 +2613,10 @@ return [
         'organization_name' => 'Arnhem',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(0, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2648,14 +2647,10 @@ return [
         'organization_name' => 'Arnhem',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(4)->format('d-m-Y'),
-                'max' => now()->subYears(2)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(2, 3),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2699,6 +2694,7 @@ return [
             ],
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2732,14 +2728,10 @@ return [
         'organization_name' => 'Arnhem',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2783,6 +2775,7 @@ return [
             ],
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2814,8 +2807,9 @@ return [
                 'conditions' => [
                     [
                         'record_type_key' => 'birth_date',
-                        'operator' => '<=',
-                        'value' => now()->subYears(18)->format('Y-m-d'),
+                        'compare_as_completed_years' => true,
+                        'operator' => '>=',
+                        'value' => '18',
                     ],
                 ],
             ],
@@ -2824,13 +2818,9 @@ return [
                 'conditions' => [
                     [
                         'record_type_key' => 'birth_date',
-                        'operator' => '>',
-                        'value' => now()->subYears(18)->format('Y-m-d'),
-                    ],
-                    [
-                        'record_type_key' => 'birth_date',
-                        'operator' => '<=',
-                        'value' => now()->format('Y-m-d'),
+                        'compare_as_completed_years' => true,
+                        'operator' => '<',
+                        'value' => '18',
                     ],
                 ],
             ],
@@ -2847,6 +2837,7 @@ return [
             ],
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2877,13 +2868,10 @@ return [
         'organization_name' => 'Brummen',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '<=',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(18),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2927,6 +2915,7 @@ return [
             ],
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2957,13 +2946,10 @@ return [
         'organization_name' => 'Duiven',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '<=',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(18),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -2994,14 +2980,10 @@ return [
         'organization_name' => 'Duiven',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3032,14 +3014,10 @@ return [
         'organization_name' => 'Duiven',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(6)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(6, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3073,14 +3051,10 @@ return [
         'organization_name' => 'Duiven',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(6)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(6, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3124,6 +3098,7 @@ return [
             ],
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3157,13 +3132,10 @@ return [
         'organization_name' => 'Renkum',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '<=',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(18),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3197,14 +3169,10 @@ return [
         'organization_name' => 'Renkum',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3238,14 +3206,10 @@ return [
         'organization_name' => 'Renkum',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3289,6 +3253,7 @@ return [
             ],
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3322,13 +3287,10 @@ return [
         'organization_name' => 'Rheden',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '<=',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(18),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3362,14 +3324,10 @@ return [
         'organization_name' => 'Rheden',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3403,14 +3361,10 @@ return [
         'organization_name' => 'Rheden',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3444,14 +3398,10 @@ return [
         'organization_name' => 'Rheden',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3495,6 +3445,7 @@ return [
             ],
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3528,13 +3479,10 @@ return [
         'organization_name' => 'Rozendaal',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '<=',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(18),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3568,14 +3516,10 @@ return [
         'organization_name' => 'Rozendaal',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3609,14 +3553,10 @@ return [
         'organization_name' => 'Rozendaal',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3650,14 +3590,10 @@ return [
         'organization_name' => 'Rozendaal',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3701,6 +3637,7 @@ return [
             ],
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3731,13 +3668,10 @@ return [
         'organization_name' => 'Westervoort',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '<=',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(18),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3768,14 +3702,10 @@ return [
         'organization_name' => 'Westervoort',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3806,14 +3736,10 @@ return [
         'organization_name' => 'Westervoort',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(6)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(6, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3844,14 +3770,10 @@ return [
         'organization_name' => 'Westervoort',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(6)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(6, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3895,6 +3817,7 @@ return [
             ],
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3925,13 +3848,10 @@ return [
         'organization_name' => 'Zevenaar',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '<=',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(18),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -3962,14 +3882,10 @@ return [
         'organization_name' => 'Zevenaar',
         'fund_criteria' => [
             ...$gelrepasCriteria,
-            'birth_date' => [
-                ...$gelrepasCriteria['birth_date'],
-                'operator' => '>',
-                'value' => now()->subYears(18)->format('d-m-Y'),
-                'max' => now()->subYears(4)->format('d-m-Y'),
-            ],
+            'birth_date' => $gelrepasAgeCriterion(4, 17),
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',
@@ -4013,6 +3929,7 @@ return [
             ],
         ],
         'fund' => [
+            'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
             // Uncomment to reproduce voucher creation before the fund starts.
             // 'state' => 'paused',

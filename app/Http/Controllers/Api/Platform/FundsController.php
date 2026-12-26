@@ -24,6 +24,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Throwable;
 
@@ -79,8 +80,11 @@ class FundsController extends Controller
         $vouchersAvailable = $request->getAvailableVouchers();
 
         if ($prevalidation && Gate::allows('redeem', $prevalidation)) {
-            $prevalidation->assignToIdentity($request->identity());
-            $vouchers = $request->implementation()->makeVouchersInApplicableFunds($request->identity());
+            $vouchers = DB::transaction(function () use ($request, $prevalidation): array {
+                $prevalidation->assignToIdentity($request->identity());
+
+                return $request->implementation()->makeVouchersInApplicableFunds($request->identity());
+            });
         }
 
         // check permissions of all voucher before assigning
@@ -109,16 +113,17 @@ class FundsController extends Controller
         $voucher = $request->identity()->transactionWithFundAwardLock(function (
             Identity $identity,
         ) use ($fund): ?Voucher {
-            Gate::forUser($identity)->authorize('apply', [$fund, 'apply']);
+            $referenceDate = $fund->load('fund_config')->effectiveReferenceDate();
+            Gate::forUser($identity)->authorize('apply', [$fund, 'apply', $referenceDate]);
 
             if ($error = $fund->getResolvingError()) {
                 $fund->logError('[invalid_iban_record_keys]', ['action' => 'fund_apply']);
                 throw new Exception(App::hasDebugModeEnabled() ? $error : 'Niet beschikbaar.', 403);
             }
 
-            $voucher = $fund->makeVoucher(identity: $identity);
-            $multipleVouchers = $fund->makeFundFormulaMultipleVouchers($identity);
-            $formulaProductVouchers = $fund->makeFundFormulaProductVouchers($identity);
+            $voucher = $fund->makeVoucher(identity: $identity, referenceDate: $referenceDate);
+            $multipleVouchers = $fund->makeFundFormulaMultipleVouchers($identity, referenceDate: $referenceDate);
+            $formulaProductVouchers = $fund->makeFundFormulaProductVouchers($identity, referenceDate: $referenceDate);
 
             $additionalVouchers = [...$formulaProductVouchers, ...$multipleVouchers];
 
@@ -143,13 +148,15 @@ class FundsController extends Controller
         $this->authorize('check', $fund);
 
         $vouchers = Voucher::assignAvailableToIdentityByBsn($request->identity());
-        $prevalidations = Prevalidation::assignAvailableToIdentityByBsn($request->identity());
 
-        $prevalidation_vouchers = $prevalidations > 0
-            ? VoucherResource::createCollection(
-                $request->implementation()->makeVouchersInApplicableFunds($request->identity())
-            )
-            : [];
+        [$prevalidations, $issuedVouchers] = DB::transaction(function () use ($request): array {
+            $count = Prevalidation::assignAvailableToIdentityByBsn($request->identity());
+            $issued = $count > 0 ? $request->implementation()->makeVouchersInApplicableFunds($request->identity()) : [];
+
+            return [$count, $issued];
+        });
+
+        $prevalidation_vouchers = $prevalidations > 0 ? VoucherResource::createCollection($issuedVouchers) : [];
 
         $hasBackoffice = $fund->fund_config && $fund->organization->backoffice_available;
 

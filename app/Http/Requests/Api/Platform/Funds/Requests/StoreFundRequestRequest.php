@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\Platform\Funds\Requests;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Fund;
+use App\Models\FundCriterion;
 use App\Models\FundRequest;
 use App\Rules\FundRequests\FundRequestRecords\FundRequestRecordCriterionIdRule;
 use App\Rules\FundRequests\FundRequestRecords\FundRequestRecordFilesRule;
@@ -11,6 +12,7 @@ use App\Rules\FundRequests\FundRequestRecords\FundRequestRecordValueRule;
 use App\Rules\FundRequests\FundRequestRecords\FundRequestRequiredGroupRule;
 use App\Rules\FundRequests\FundRequestRecords\FundRequestRequiredRecordsRule;
 use App\Services\IConnectApiService\IConnectPrefill;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -95,22 +97,44 @@ class StoreFundRequestRequest extends BaseFormRequest
      * @param Fund $fund
      * @param array $records
      * @param bool $forPrevalidationRequestsCSV
+     * @param CarbonImmutable|null $referenceDate
      * @return array
      */
-    public function recordsRule(Fund $fund, array $records, bool $forPrevalidationRequestsCSV = false): array
-    {
-        $values = Arr::pluck($records, 'value', 'fund_criterion_id');
-
+    public function recordsRule(
+        Fund $fund,
+        array $records,
+        bool $forPrevalidationRequestsCSV = false,
+        ?CarbonImmutable $referenceDate = null,
+    ): array {
         if ($this->isValidationRequest && !$this->has('records')) {
             return [];
         }
+
+        $referenceDate ??= $fund->effectiveReferenceDate();
+        $fund->criteria->loadMissing('fund_criterion_rules');
+        $prefills = !$forPrevalidationRequestsCSV && $records ? $this->getIConnectPrefills($fund) : null;
+        $prefillValues = $prefills ? Fund::preparePrefillRecords($prefills) : [];
+
+        if ($prefillValues) {
+            $records = $this->fillBlankPrefillAnswers($fund, $records, $prefillValues);
+            $this->merge(compact('records'));
+        }
+
+        $values = Arr::pluck($records, 'value', 'fund_criterion_id');
 
         return [
             'records' => [
                 'present',
                 'array',
                 'min:1',
-                new FundRequestRequiredRecordsRule($fund, $this, $values, $this->isValidationRequest),
+                new FundRequestRequiredRecordsRule(
+                    $fund,
+                    $this,
+                    $values,
+                    $this->isValidationRequest,
+                    $referenceDate,
+                    useTrustedRecords: !$forPrevalidationRequestsCSV,
+                ),
             ],
             'criteria_groups' => [
                 'present',
@@ -123,7 +147,17 @@ class StoreFundRequestRequest extends BaseFormRequest
             'records.*' => 'required|array',
             'records.*.value' => [
                 'present',
-                new FundRequestRecordValueRule($fund, $this, $values, $records, $this->isValidationRequest, $forPrevalidationRequestsCSV),
+                new FundRequestRecordValueRule(
+                    $fund,
+                    $this,
+                    $values,
+                    $records,
+                    $this->isValidationRequest,
+                    $forPrevalidationRequestsCSV,
+                    $referenceDate,
+                    $prefillValues,
+                    $prefills['error']['message'] ?? null,
+                ),
             ],
             'records.*.files' => $forPrevalidationRequestsCSV ? [] : [
                 'present',
@@ -207,5 +241,44 @@ class StoreFundRequestRequest extends BaseFormRequest
             // Inject fund groups so rules can attach per-group validation errors.
             'criteria_groups' => $this->fund->criteria_groups->pluck('id', 'id')->toArray(),
         ]);
+    }
+
+    /**
+     * @param Fund $fund
+     * @param array $records
+     * @param array $prefillValues
+     * @return array
+     */
+    private function fillBlankPrefillAnswers(Fund $fund, array $records, array $prefillValues): array
+    {
+        $criteria = $fund->criteria->where('fill_type', FundCriterion::FILL_TYPE_PREFILL)->keyBy('id');
+
+        foreach ($records as $index => $record) {
+            $id = $record['fund_criterion_id'] ?? null;
+
+            if (!is_numeric($id) || !array_key_exists('value', $record)) {
+                continue;
+            }
+
+            $criterion = $criteria->get($id);
+
+            if (!$criterion || !in_array($record['value'], [null, ''], true)) {
+                continue;
+            }
+
+            $key = $criterion->record_type_key;
+
+            if (blank($prefillValues[$key] ?? null)) {
+                continue;
+            }
+
+            if ($criterion->optional && filled($fund->getTrustedRecordOfType($this->identity(), $key)?->value)) {
+                continue;
+            }
+
+            $records[$index]['value'] = $prefillValues[$key];
+        }
+
+        return $records;
     }
 }

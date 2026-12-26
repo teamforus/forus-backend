@@ -54,6 +54,7 @@ use App\Services\Forus\TestData\FakeGenerators\MarkdownBlockGenerator;
 use App\Services\Forus\TestData\FakeGenerators\MarkdownPageGenerator;
 use App\Services\IdentityBsnService\IdentityBsnService;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Database\Seeders\ImplementationsNotificationBrandingSeeder;
 use Exception;
 use Faker\Factory;
@@ -1040,6 +1041,8 @@ class TestData
     ): array {
         $out = [];
         $csvPrimaryKey = $fund->fund_config->csv_primary_key;
+        $criteria = $fund->criteria->keyBy('record_type_key');
+        $exampleDates = $this->exampleDatesForCompletedYears($criteria, $fund->effectiveReferenceDate());
 
         while ($count-- > 0) {
             do {
@@ -1057,10 +1060,11 @@ class TestData
                 'civil_status' => 'Ja',
                 'single_parent' => 'Ja',
                 $fund->fund_config->key . '_eligible' => 'Ja',
+                ...$exampleDates,
             ]);
 
             $out[] = array_merge([
-                ...Arr::only($prevalidation, $fund->criteria->pluck('record_type_key')->toArray()),
+                ...Arr::only($prevalidation, $criteria->keys()->all()),
                 $csvPrimaryKey => $primaryKeyValue,
             ]);
         }
@@ -1183,10 +1187,11 @@ class TestData
 
         foreach ($funds as $fund) {
             $criteria = $fund->criteria->keyBy('id');
+            $exampleDates = $this->exampleDatesForCompletedYears($criteria, $fund->effectiveReferenceDate());
 
             foreach ($requesters as $requester) {
                 $records = $criteria->map(fn (FundCriterion $criterion) => [
-                    'value' => match($criterion->operator) {
+                    'value' => $exampleDates[$criterion->id] ?? match($criterion->operator) {
                         '=' => $criterion->value,
                         '>',
                         '>=' => match ($criterion->record_type_key) {
@@ -1767,8 +1772,32 @@ class TestData
                 'record_type_id' => RecordType::where('key', $condition['record_type_key'])->firstOrFail()->id,
                 'operator' => $condition['operator'],
                 'value' => $condition['value'],
+                'compare_as_completed_years' => $condition['compare_as_completed_years'] ?? false,
             ]);
         }
+    }
+
+    /**
+     * @template TKey of array-key
+     * @param SupportCollection<TKey, FundCriterion> $criteria
+     * @param CarbonImmutable $referenceDate
+     * @return array<TKey, string>
+     */
+    private function exampleDatesForCompletedYears(SupportCollection $criteria, CarbonImmutable $referenceDate): array
+    {
+        $dates = [];
+
+        foreach ($criteria->where('compare_as_completed_years', true) as $key => $criterion) {
+            $years = max((int) $criterion->min, match ($criterion->operator) {
+                '=', '>=' => (int) $criterion->value,
+                '>' => (int) $criterion->value + 1,
+                default => 0,
+            });
+
+            $dates[$key] = $referenceDate->subYearsNoOverflow($years)->format('d-m-Y');
+        }
+
+        return $dates;
     }
 
     /**
@@ -1815,16 +1844,16 @@ class TestData
             if ($fund->fund_config->allow_prevalidations) {
                 $validator = $fund->organization->identity;
 
-                $records = (array) $fund->criteria->reduce(function (array $list, FundCriterion $criterion) {
-                    return array_merge($list, [
+                $records = $fund->criteria
+                    ->where('compare_as_completed_years', false)
+                    ->mapWithKeys(fn (FundCriterion $criterion) => [
                         $criterion->record_type_key => match($criterion->operator) {
                             '=' => intval($criterion->value),
                             '>' => intval($criterion->value) + 1,
                             '<' => intval($criterion->value) - 1,
                             default => '',
                         },
-                    ]);
-                }, []);
+                    ])->all();
 
                 $this->makePrevalidations($validator, $fund, $this->generatePrevalidationData($fund, 10, $records));
             }

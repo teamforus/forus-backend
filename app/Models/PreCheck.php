@@ -9,6 +9,7 @@ use App\Scopes\Builders\ImplementationQuery;
 use App\Scopes\Builders\VoucherQuery;
 use App\Searches\FundSearch;
 use App\Services\TranslationService\Traits\HasOnDemandTranslations;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -116,6 +117,7 @@ class PreCheck extends Model
             'logo.presets',
             'fund_formulas',
             'criteria.record_type',
+            'criteria.fund_criterion_rules',
             'fund_formula_products.product',
             'fund_formula_products.record_type.translations',
             'fund_config.implementation.pre_checks_records.settings',
@@ -144,11 +146,12 @@ class PreCheck extends Model
                 ];
             }
 
-            $criteria = static::buildPreCheckCriteriaList($fund, $records);
+            $referenceDate = $fund->effectiveReferenceDate();
+            $criteria = static::buildPreCheckCriteriaList($fund, $records, $referenceDate);
             $multiplier = $fund->multiplierForIdentity(null, $records);
-            $amountIdentity = $fund->amountForIdentity(null, $records);
+            $amountIdentity = $fund->amountForIdentity(null, $records, $referenceDate);
             $amountIdentityTotal = $multiplier * $amountIdentity;
-            $formulaProducts = $fund->matchingProductFormulas($records);
+            $formulaProducts = $fund->matchingProductFormulas($records, $referenceDate);
 
             return [
                 ...$baseFields,
@@ -160,7 +163,7 @@ class PreCheck extends Model
                 'amount_total_locale' => currency_format_locale($amountIdentityTotal),
                 'amount_for_identity' => currency_format($amountIdentity),
                 'amount_for_identity_locale' => currency_format_locale($amountIdentity),
-                'fund_formula_products' => self::getFundFormulaProducts($fund, $records),
+                'fund_formula_products' => self::getFundFormulaProducts($fund, $records, $referenceDate),
                 'product_count' => $formulaProducts->count(),
                 'products_amount_total' => $formulaProducts->sum('price'),
             ];
@@ -170,12 +173,18 @@ class PreCheck extends Model
     /**
      * @param Fund $fund
      * @param array|null $records
+     * @param CarbonImmutable|null $referenceDate
      * @return array
      */
-    public static function getFundFormulaProducts(Fund $fund, array $records = null): array
-    {
+    public static function getFundFormulaProducts(
+        Fund $fund,
+        ?array $records = null,
+        ?CarbonImmutable $referenceDate = null,
+    ): array {
+        $referenceDate ??= $fund->effectiveReferenceDate();
+
         $products = $fund
-            ->matchingProductFormulas($records ?? [])
+            ->matchingProductFormulas($records ?? [], $referenceDate)
             ->sortByDesc('product_id')
             ->values()
             ->map(fn ($formula) => [
@@ -193,11 +202,11 @@ class PreCheck extends Model
                     1,
             ]);
 
-        $formula = $fund->matchingBudgetFormulas($records ?? [])
-            ->map(function (FundFormula $formula) use ($fund, $records) {
+        $formula = $fund->matchingBudgetFormulas($records ?? [], $referenceDate)
+            ->map(function (FundFormula $formula) use ($fund, $records, $referenceDate) {
                 $isMultiplyVouchers = $formula->type === FundFormula::TYPE_MULTIPLY_VOUCHERS;
                 $count = $isMultiplyVouchers
-                    ? $fund->getFormulaMultipleVouchersCount($formula, null, $records ?? [])
+                    ? $fund->getFormulaMultipleVouchersCount($formula, null, $records ?? [], $referenceDate)
                     : ($formula->record_type_key ? Arr::get($records, $formula->record_type_key) : 1);
 
                 $amount = $isMultiplyVouchers ? $formula->amount * $count : $formula->amount;
@@ -219,14 +228,20 @@ class PreCheck extends Model
         ];
     }
 
-    protected static function buildPreCheckCriteriaList(Fund $fund, array $records)
+    /**
+     * @param Fund $fund
+     * @param array $records
+     * @param CarbonImmutable $referenceDate
+     * @return \Illuminate\Support\Collection<int, array>
+     */
+    protected static function buildPreCheckCriteriaList(Fund $fund, array $records, CarbonImmutable $referenceDate)
     {
         $criteria = $fund->criteria
             ->where('optional', false)
             ->where('record_type.pre_check', true)
             ->values();
 
-        return $criteria->map(function (FundCriterion $criterion) use ($records, $fund) {
+        return $criteria->map(function (FundCriterion $criterion) use ($records, $fund, $referenceDate) {
             /** @var PreCheckRecordSetting|null $setting */
             /** @var PreCheckRecord|null $preCheckRecord */
             $preCheckRecord = $fund->fund_config
@@ -236,9 +251,9 @@ class PreCheck extends Model
 
             $setting = $preCheckRecord?->settings?->firstWhere('fund_id', $fund->id);
             $value = $records[$criterion->record_type_key] ?? null;
-            $rule = BaseFundRequestRule::validateRecordValue($criterion, $value);
+            $rule = BaseFundRequestRule::validateRecordValue($criterion, $value, referenceDate: $referenceDate);
 
-            $productCount = $fund->matchingProductFormulas($records)
+            $productCount = $fund->matchingProductFormulas($records, $referenceDate)
                 ->where('record_type_key_multiplier', $criterion->record_type->key)
                 ->count();
 
@@ -246,7 +261,7 @@ class PreCheck extends Model
                 'id' => $criterion->id,
                 'name' => $criterion->record_type->name,
                 'value' => $value,
-                'is_valid' => $criterion->isExcludedByRules($records) || $rule->passes(),
+                'is_valid' => $criterion->isExcludedByRules($records, referenceDate: $referenceDate) || $rule->passes(),
                 'is_knock_out' => $setting?->is_knock_out ?? false,
                 'impact_level' => $setting?->impact_level ?? 100,
                 'knock_out_description' => $setting?->description ?? '',
