@@ -3,6 +3,7 @@
 namespace App\Modules\VoucherPass\Http\Controllers\Requester;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\BaseFormRequest;
 use App\Models\VoucherTransaction;
 use App\Modules\VoucherPass\Http\Requests\Requester\VoucherPasses\IndexVoucherPassesRequest;
 use App\Modules\VoucherPass\Http\Requests\Requester\VoucherPasses\Reservations\IndexVoucherPassReservationsRequest;
@@ -44,26 +45,37 @@ class VoucherPassesController extends Controller
             $request->validated('state', VoucherPass::STATE_ACTIVE),
         );
 
+        $fundIds = VoucherPassQuery::webshopFundIds($request->client_type(), $request->implementation());
+
+        if ($fundIds !== null) {
+            VoucherPassQuery::whereCoversFunds($query, $fundIds);
+        }
+
         $search = new VoucherPassSearch([
             'order_by' => $request->validated('order_by') ?? 'created_at',
             'order_dir' => $request->validated('order_dir') ?? 'desc',
         ], $query);
 
-        return VoucherPassResource::queryCollection($search->query(), $request->validated('per_page', 15));
+        return VoucherPassResource::queryCollection($search->query(), $request->validated('per_page', 15), [
+            'webshopFundIds' => $fundIds,
+        ]);
     }
 
     /**
      * Get pass details.
      *
+     * @param BaseFormRequest $request
      * @param VoucherPass $voucherPass
      * @throws AuthorizationException
      * @return VoucherPassResource
      */
-    public function show(VoucherPass $voucherPass): VoucherPassResource
+    public function show(BaseFormRequest $request, VoucherPass $voucherPass): VoucherPassResource
     {
         $this->authorize('viewRequester', $voucherPass);
 
-        return VoucherPassResource::create($voucherPass);
+        return VoucherPassResource::create($voucherPass, [
+            'webshopFundIds' => $this->authorizedFundIds($request, $voucherPass),
+        ]);
     }
 
     /**
@@ -79,9 +91,10 @@ class VoucherPassesController extends Controller
         UpdateOwnerDeactivationRequest $request,
         VoucherPass $voucherPass,
     ): VoucherPassResource {
-        $pass = DB::transaction(function () use ($request, $voucherPass): VoucherPass {
+        [$pass, $fundIds] = DB::transaction(function () use ($request, $voucherPass): array {
             $pass = VoucherPass::query()->lockForUpdate()->findOrFail($voucherPass->id);
             $this->authorize('updateOwnerDeactivation', $pass);
+            $fundIds = $this->authorizedFundIds($request, $pass);
 
             $pass->deactivated_by_owner = $request->boolean('deactivated_by_owner');
 
@@ -89,10 +102,10 @@ class VoucherPassesController extends Controller
                 $pass->save();
             }
 
-            return $pass;
+            return [$pass, $fundIds];
         });
 
-        return VoucherPassResource::create($pass);
+        return VoucherPassResource::create($pass, ['webshopFundIds' => $fundIds]);
     }
 
     /**
@@ -109,7 +122,8 @@ class VoucherPassesController extends Controller
     ): AnonymousResourceCollection {
         $this->authorize('viewVouchersRequester', $voucherPass);
 
-        $query = VoucherPassQuery::vouchers($voucherPass);
+        $fundIds = $this->authorizedFundIds($request, $voucherPass);
+        $query = VoucherPassQuery::vouchers($voucherPass, fundIds: $fundIds);
 
         $search = new VouchersSearch([
             'archived' => false,
@@ -132,9 +146,10 @@ class VoucherPassesController extends Controller
         IndexVoucherPassReservationsRequest $request,
         VoucherPass $voucherPass,
     ): AnonymousResourceCollection {
+        $fundIds = $this->authorizedFundIds($request, $voucherPass);
         $search = new ProductReservationsSearch(Arr::whereNotNull($request->safe()->only([
             'state', 'order_by', 'order_dir',
-        ])), VoucherPassQuery::reservations($voucherPass));
+        ])), VoucherPassQuery::reservations($voucherPass, $fundIds));
 
         return VoucherPassReservationResource::queryCollection($search->query(), $request->validated('per_page', 15));
     }
@@ -179,7 +194,8 @@ class VoucherPassesController extends Controller
     ): VoucherTransactionsSearch {
         $this->authorize('viewTransactionsRequester', $voucherPass);
 
-        $query = VoucherPassQuery::transactions($voucherPass);
+        $fundIds = $this->authorizedFundIds($request, $voucherPass);
+        $query = VoucherPassQuery::transactions($voucherPass, $fundIds);
 
         return new VoucherTransactionsSearch([
             'targets' => VoucherTransaction::TARGETS,
@@ -187,5 +203,22 @@ class VoucherPassesController extends Controller
                 'voucher_id', 'fund_ids', 'direction', 'from', 'to', 'order_by', 'order_dir',
             ]),
         ], $query);
+    }
+
+    /**
+     * @param BaseFormRequest $request
+     * @param VoucherPass $pass
+     * @return int[]|null
+     */
+    private function authorizedFundIds(BaseFormRequest $request, VoucherPass $pass): ?array
+    {
+        $fundIds = VoucherPassQuery::webshopFundIds($request->client_type(), $request->implementation());
+
+        if ($fundIds !== null) {
+            $query = VoucherPassQuery::whereCoversFunds(VoucherPass::whereKey($pass->id), $fundIds);
+            abort_unless($query->exists(), 403);
+        }
+
+        return $fundIds;
     }
 }

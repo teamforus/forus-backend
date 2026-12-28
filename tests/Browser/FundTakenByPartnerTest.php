@@ -35,7 +35,14 @@ class FundTakenByPartnerTest extends DuskTestCase
         $partnerWithPendingRequest = $this->makeIdentity($this->makeUniqueEmail());
         $requester = $this->makeIdentity($this->makeUniqueEmail(), $this->randomFakeBsn());
 
-        $this->rollbackModels([], function () use ($implementation, $fund, $partnerWithPendingRequest, $requester) {
+        $this->rollbackModels([
+            [$implementation, $implementation->only(['digid_enabled', 'digid_required'])],
+        ], function () use ($implementation, $fund, $partnerWithPendingRequest, $requester) {
+            $implementation->forceFill([
+                'digid_enabled' => false,
+                'digid_required' => false,
+            ])->save();
+
             $this->browse(function (Browser $browser) use ($implementation, $fund, $partnerWithPendingRequest, $requester) {
                 $browser->visit($implementation->urlWebshop())->waitFor('@headerTitle');
                 $this->loginIdentity($browser, $partnerWithPendingRequest);
@@ -104,7 +111,14 @@ class FundTakenByPartnerTest extends DuskTestCase
         $partnerWithVoucher = $this->makeIdentity($this->makeUniqueEmail());
         $requester = $this->makeIdentity($this->makeUniqueEmail(), $this->randomFakeBsn());
 
-        $this->rollbackModels([], function () use ($implementation, $fund, $partnerWithVoucher, $requester) {
+        $this->rollbackModels([
+            [$implementation, $implementation->only(['digid_enabled', 'digid_required'])],
+        ], function () use ($implementation, $fund, $partnerWithVoucher, $requester) {
+            $implementation->forceFill([
+                'digid_enabled' => false,
+                'digid_required' => false,
+            ])->save();
+
             $this->browse(function (Browser $browser) use ($implementation, $fund, $partnerWithVoucher, $requester) {
                 $browser->visit($implementation->urlWebshop())->waitFor('@headerTitle');
                 $this->loginIdentity($browser, $partnerWithVoucher);

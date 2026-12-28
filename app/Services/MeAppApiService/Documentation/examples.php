@@ -401,7 +401,7 @@ $checkoutSummaryExamples = [
 
 $checkoutReservationExamples = [
     'Redeemable reservation' => [
-        'id' => 7, 'code' => '123456', 'product_name' => 'City bike day rental',
+        'id' => 7, 'code' => '123456', 'product_id' => 10, 'product_name' => 'City bike day rental',
         'checkout_price_required' => false, 'price_type' => 'regular', 'price_discount' => '0.00',
         'payment_source' => 'external',
         'amount_external' => '29.00', 'amount_external_locale' => '€ 29,-',
@@ -409,26 +409,27 @@ $checkoutReservationExamples = [
         'fund_organization_name' => 'Gemeente Nijmegen',
         'first_name' => 'Sanne', 'last_name' => 'Jansen',
         'birth_date' => '1992-05-12', 'birth_date_locale' => '12 mei, 1992',
-        'expire_at' => '2027-05-31 00:00:00', 'expire_at_locale' => '00:00 - 31 mei, 2027',
+        'expire_at' => '2027-05-31', 'expire_at_locale' => '31 mei, 2027',
         ...$creationTime,
     ],
 ];
 
 $checkoutReservationExamples['Discount reservation awaiting checkout price'] = [
     ...$checkoutReservationExamples['Redeemable reservation'],
-    'id' => 9,
+    'id' => 9, 'product_id' => 14, 'product_name' => 'Bicycle repair',
     'checkout_price_required' => true, 'price_type' => 'discount_percentage', 'price_discount' => '20.00',
     'amount_external' => null, 'amount_external_locale' => null,
 ];
 
 $checkoutReservationExamples['Voucher-funded fixed discount'] = [
     ...$checkoutReservationExamples['Discount reservation awaiting checkout price'],
-    'id' => 10, 'payment_source' => 'voucher', 'price_type' => 'discount_fixed', 'price_discount' => '15.00',
+    'id' => 10, 'product_id' => 16, 'payment_source' => 'voucher',
+    'price_type' => 'discount_fixed', 'price_discount' => '15.00',
 ];
 
 $checkoutReservationExamples['Informational reservation awaiting checkout price'] = [
     ...$checkoutReservationExamples['Redeemable reservation'],
-    'id' => 14,
+    'id' => 14, 'product_id' => 15,
     'checkout_price_required' => true,
     'price_type' => 'informational',
     'amount_external' => null,

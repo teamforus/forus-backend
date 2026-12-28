@@ -272,6 +272,11 @@ class ProviderPassCheckoutTest extends TestCase
         $response = $this->apiGetProviderPassReservations($pass, $headers, $providerParams);
 
         $this->assertListIds($response, [$pending->id]);
+
+        $response
+            ->assertJsonPath('data.0.product_id', $product->id)
+            ->assertJsonPath('data.0.expire_at', $pending->expire_at->toDateString())
+            ->assertJsonPath('data.0.expire_at_locale', format_date_locale($pending->expire_at));
     }
 
     /**

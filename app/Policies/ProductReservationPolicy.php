@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Http\Requests\BaseFormRequest;
 use App\Models\Identity;
 use App\Models\Note;
 use App\Models\Organization;
@@ -82,6 +83,13 @@ class ProductReservationPolicy
     {
         if ($this->view($identity, $productReservation)) {
             return true;
+        }
+
+        $request = BaseFormRequest::createFromBase(request());
+        $fundIds = VoucherPassQuery::webshopFundIds($request->client_type(), $request->implementation());
+
+        if ($fundIds !== null && !in_array($productReservation->voucher->fund_id, $fundIds, true)) {
+            return false;
         }
 
         $voucher = Voucher::query()

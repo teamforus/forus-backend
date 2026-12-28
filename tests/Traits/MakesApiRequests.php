@@ -1888,6 +1888,78 @@ trait MakesApiRequests
 
     /**
      * @param Identity|IdentityProxy|false $actor
+     * @return array
+     */
+    protected function makeProviderDashboardHeaders(Identity|IdentityProxy|false $actor = false): array
+    {
+        return $this->makeApiHeaders($actor, [
+            'Client-Type' => Implementation::FRONTEND_PROVIDER_DASHBOARD,
+            'Client-Key' => Implementation::KEY_GENERAL,
+        ]);
+    }
+
+    /**
+     * @param array $headers
+     * @param Organization|null $organization
+     * @return TestResponse
+     */
+    protected function apiGetDashboardOrganizations(array $headers, ?Organization $organization = null): TestResponse
+    {
+        $url = '/api/v1/platform/organizations';
+
+        return $this->getJson($organization ? "$url/$organization->id" : $url, $headers);
+    }
+
+    /**
+     * @param string $code
+     * @param array $headers
+     * @param array $query
+     * @param string $path
+     * @return TestResponse
+     */
+    protected function apiGetDashboardPass(
+        string $code,
+        array $headers,
+        array $query = [],
+        string $path = '',
+    ): TestResponse {
+        $url = "/api/v1/platform/provider/voucher-passes/$code$path";
+
+        return $this->getJson($url . '?' . http_build_query($query), $headers);
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiStoreDashboardPassPayment(VoucherPass $pass, array $headers, array $data): TestResponse
+    {
+        return $this->postJson("/api/v1/platform/provider/voucher-passes/$pass->code/transactions", $data, $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiGetDashboardPaymentMethods(array $headers): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/provider/payment-methods', $headers);
+    }
+
+    /**
+     * @param array $headers
+     * @param array $query
+     * @return TestResponse
+     */
+    protected function apiGetPlatformProductCategories(array $headers, array $query): TestResponse
+    {
+        return $this->getJson('/api/v1/platform/product-categories?' . http_build_query($query), $headers);
+    }
+
+    /**
+     * @param Identity|IdentityProxy|false $actor
      * @param string $clientType
      * @return array
      */
@@ -2450,6 +2522,22 @@ trait MakesApiRequests
     protected function apiGetWebshopPassRequest(VoucherPass $pass, array $headers): TestResponse
     {
         return $this->getJson("/api/v1/platform/voucher-passes/$pass->id", $headers);
+    }
+
+    /**
+     * @param VoucherPass $pass
+     * @param array $headers
+     * @param bool $deactivated
+     * @return TestResponse
+     */
+    protected function apiUpdateWebshopPassDeactivation(
+        VoucherPass $pass,
+        array $headers,
+        bool $deactivated,
+    ): TestResponse {
+        return $this->patchJson("/api/v1/platform/voucher-passes/$pass->id/owner-deactivation", [
+            'deactivated_by_owner' => $deactivated,
+        ], $headers);
     }
 
     /**
