@@ -86,6 +86,7 @@ class VoucherTransactionBulksExportTest extends DuskTestCase
 
     /**
      * @param Fund $fund
+     * @throws Throwable
      * @return VoucherTransactionBulk
      */
     protected function prepareData(Fund $fund): VoucherTransactionBulk

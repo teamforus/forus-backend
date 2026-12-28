@@ -511,6 +511,7 @@ class SponsorIdentityProfilesTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testProfileStaffCanViewOwnRequestersBeforeVouchersWithoutExposingOtherSponsorsManagement(): void
@@ -559,6 +560,7 @@ class SponsorIdentityProfilesTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testScimNameUpdatesPreserveProfileHistoryAndOtherSponsorsEdits(): void

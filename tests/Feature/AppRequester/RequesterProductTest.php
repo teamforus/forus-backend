@@ -5,6 +5,7 @@ namespace Tests\Feature\AppRequester;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
+use Throwable;
 
 class RequesterProductTest extends TestCase
 {
@@ -12,6 +13,7 @@ class RequesterProductTest extends TestCase
     use MakesTestFunds;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testListAndDetailsShowTheRequesterPriceAndPaymentSourceForEachFund(): void
@@ -71,6 +73,7 @@ class RequesterProductTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testRemovingABookmarkOnlyChangesTheCurrentRequestersProducts(): void

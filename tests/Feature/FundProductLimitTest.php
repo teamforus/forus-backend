@@ -30,6 +30,7 @@ class FundProductLimitTest extends TestCase
     use MakesTestFundProductLimits;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testShowFundProductLimitEndpointAuthorization(): void
@@ -55,6 +56,7 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testIndexFundFilterAllowsManageProvidersPermission(): void
@@ -77,6 +79,7 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testIndexOnlyReturnsAvailableFundProductLimits(): void
@@ -105,6 +108,7 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testStoreValidatesProductsForSelectedFund(): void
@@ -133,6 +137,7 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testStoreAcceptsOnlyApprovedProductsForSelectedFund(): void
@@ -167,6 +172,7 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testStorePersistsFundProductLimitProducts(): void
@@ -205,6 +211,7 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testUpdatePersistsFundProductLimitProducts(): void
@@ -250,6 +257,7 @@ class FundProductLimitTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testUnavailableFundProductLimitsAreDenied(): void
@@ -676,6 +684,7 @@ class FundProductLimitTest extends TestCase
      * Assert limit_by and formatted limit are returned
      * Update the limit without limit_by and assert it stays limited by amount
      * Assert decimal limit is not accepted when limited by products.
+     * @throws Throwable
      * @return void
      */
     public function testStoreAndUpdateFundProductLimitByAmount(): void
@@ -881,6 +890,7 @@ class FundProductLimitTest extends TestCase
      * Reserve product A two times (40)
      * Assert products A, B and C are not available to reserve (exceeds 50)
      * Assert product D is available as it not in limit.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitByAmountSameProductTwice(): void
@@ -900,6 +910,7 @@ class FundProductLimitTest extends TestCase
      * Create fund product limit by amount scope ONLY_SELECTED and products (A,B,C) with limit 50
      * Reserve product A and product B (50)
      * Assert products C and A are not available to reserve (exceeds 50).
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitByAmountBudgetReached(): void
@@ -938,6 +949,7 @@ class FundProductLimitTest extends TestCase
      * Reserve products B and C (50)
      * Assert product D is not available to reserve (exceeds 60)
      * Assert product A is available as it excluded from the limit.
+     * @throws Throwable
      * @return void
      */
     public function testFundProductLimitByAmountScopeAllExceptSelected(): void
@@ -1130,6 +1142,7 @@ class FundProductLimitTest extends TestCase
      * ONLY_SELECTED - products (A,B,C) are limited, ALL_EXCEPT_SELECTED - product (A) is excluded.
      * @param string $type
      * @param int $limit
+     * @throws Throwable
      * @return array
      */
     protected function makeFundProductLimitByAmountCase(

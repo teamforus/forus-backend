@@ -305,6 +305,7 @@ class FundActionsTest extends DuskTestCase
     /**
      * @param Organization $organization
      * @param array $settings
+     * @throws Throwable
      * @return Fund
      */
     protected function createFund(Organization $organization, array $settings): Fund
@@ -373,6 +374,7 @@ class FundActionsTest extends DuskTestCase
 
     /**
      * @param FundRequest $fundRequest
+     * @throws Throwable
      * @return void
      */
     private function approveFundRequest(FundRequest $fundRequest): void

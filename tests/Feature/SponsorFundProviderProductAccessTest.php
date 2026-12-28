@@ -8,6 +8,7 @@ use App\Models\Permission;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
+use Throwable;
 
 class SponsorFundProviderProductAccessTest extends TestCase
 {
@@ -15,6 +16,7 @@ class SponsorFundProviderProductAccessTest extends TestCase
     use MakesTestFunds;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPublicFundProductListAndDetailDenyAccessWithoutSponsorPermission(): void
@@ -34,6 +36,7 @@ class SponsorFundProviderProductAccessTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPublicFundProductListAndDetailAllowEitherSponsorPermission(): void
@@ -58,6 +61,7 @@ class SponsorFundProviderProductAccessTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testProductDetailReturnsNotFoundForAnotherSponsorsProduct(): void
@@ -76,6 +80,7 @@ class SponsorFundProviderProductAccessTest extends TestCase
 
     /**
      * @param Organization $sponsor
+     * @throws Throwable
      * @return FundProvider
      */
     private function makeAcceptedProviderForPublicFund(Organization $sponsor): FundProvider

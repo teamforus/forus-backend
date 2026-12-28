@@ -154,6 +154,7 @@ class FundTakenByPartnerTest extends DuskTestCase
 
     /**
      * @param Organization $organization
+     * @throws Throwable
      * @return Fund
      */
     protected function createFund(Organization $organization): Fund

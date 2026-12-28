@@ -378,6 +378,7 @@ class FundFormulaMultiplyVouchersTest extends TestCase
      * @param array $fundConfigsData
      * @param bool $withFixedFormula
      * @param bool $withCriteria
+     * @throws Throwable
      * @return Fund
      */
     protected function makeMultiplyVouchersFund(
@@ -411,6 +412,7 @@ class FundFormulaMultiplyVouchersTest extends TestCase
     /**
      * @param Identity $identity
      * @param Fund $fund
+     * @throws Throwable
      * @return FundRequest
      */
     protected function makeAndApproveFundRequest(Identity $identity, Fund $fund): FundRequest

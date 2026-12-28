@@ -10,6 +10,7 @@ use Facebook\WebDriver\Exception\ElementClickInterceptedException;
 use Facebook\WebDriver\Exception\NoSuchElementException;
 use Facebook\WebDriver\Exception\TimeoutException;
 use Laravel\Dusk\Browser;
+use Throwable;
 
 trait HasFundRequestFormActions
 {
@@ -23,6 +24,7 @@ trait HasFundRequestFormActions
      * @throws NoSuchElementException
      * @throws TimeoutException
      * @throws ElementClickInterceptedException
+     * @throws Throwable
      * @return void
      */
     protected function openFundRequestFormByDigiD(

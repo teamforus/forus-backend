@@ -282,6 +282,7 @@ class ProviderPassCheckoutTest extends TestCase
     /**
      * @param VoucherPass $pass
      * @param Fund $fund
+     * @throws Throwable
      * @return Fund
      */
     private function makeCoveredFund(VoucherPass $pass, Fund $fund): Fund

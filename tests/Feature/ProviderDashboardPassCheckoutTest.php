@@ -21,6 +21,7 @@ class ProviderDashboardPassCheckoutTest extends TestCase
     use MakesTest2FA;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testHiddenProvidersNeedBudgetApprovalForPassCheckout(): void

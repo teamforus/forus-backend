@@ -58,6 +58,7 @@ class EmailLogTest extends TestCase
     protected ?Carbon $startTime = null;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherAssignedBudgetMailLog(): void
@@ -82,6 +83,7 @@ class EmailLogTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherAssignedProductMailLog(): void
@@ -627,6 +629,7 @@ class EmailLogTest extends TestCase
 
     /**
      * @param FundRequest $fundRequest
+     * @throws Throwable
      * @return void
      */
     protected function approveFundRequest(FundRequest $fundRequest): void

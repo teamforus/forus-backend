@@ -13,6 +13,7 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Random\RandomException;
+use Throwable;
 
 trait MakesVoucherTransaction
 {
@@ -48,6 +49,7 @@ trait MakesVoucherTransaction
      * @param int $count
      * @param float $price
      * @param Identity|null $identity
+     * @throws Throwable
      * @return Collection|Voucher[]
      */
     protected function makeProductVouchers(
@@ -74,6 +76,7 @@ trait MakesVoucherTransaction
      * @param Fund $fund
      * @param int $count
      * @param float $price
+     * @throws Throwable
      * @return Collection|VoucherTransaction[]
      */
     protected function makeTransactions(

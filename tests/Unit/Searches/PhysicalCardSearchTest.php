@@ -12,6 +12,7 @@ use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestPhysicalCardTypes;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class PhysicalCardSearchTest extends SearchTestCase
 {
@@ -32,6 +33,7 @@ class PhysicalCardSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -60,6 +62,7 @@ class PhysicalCardSearchTest extends SearchTestCase
 
     /**
      * @throws RandomException
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -85,6 +88,7 @@ class PhysicalCardSearchTest extends SearchTestCase
 
     /**
      * @throws RandomException
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByPhysicalCardTypeId(): void
@@ -110,6 +114,7 @@ class PhysicalCardSearchTest extends SearchTestCase
 
     /**
      * @throws RandomException
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void
