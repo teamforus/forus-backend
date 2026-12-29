@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'payment_method' => [
+        'cash' => 'Contant',
+        'card' => 'Pinpas',
+        'other' => 'Anders',
+    ],
     'target' => [
         'provider' => 'Aanbieder',
         'top_up' => 'Opwaarderen',

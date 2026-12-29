@@ -2,7 +2,6 @@
 
 namespace Tests\Browser;
 
-use App\Models\Fund;
 use App\Models\FundPayoutFormula;
 use App\Models\Implementation;
 use App\Models\Product;
@@ -12,6 +11,7 @@ use Facebook\WebDriver\Exception\NoSuchElementException;
 use Facebook\WebDriver\Exception\TimeoutException;
 use Laravel\Dusk\Browser;
 use Tests\Browser\Traits\HasFrontendActions;
+use Tests\Browser\Traits\HasProductReservationActions;
 use Tests\Browser\Traits\NavigatesFrontendWebshop;
 use Tests\Browser\Traits\RollbackModelsTrait;
 use Tests\DuskTestCase;
@@ -26,6 +26,7 @@ class VoucherAmountVisibilityTest extends DuskTestCase
     use MakesTestFunds;
     use MakesTestVouchers;
     use HasFrontendActions;
+    use HasProductReservationActions;
     use RollbackModelsTrait;
     use MakesTestFundRequests;
     use NavigatesFrontendWebshop;
@@ -143,7 +144,7 @@ class VoucherAmountVisibilityTest extends DuskTestCase
     /**
      * @throws Throwable
      */
-    public function testVoucherAmountVisibilityInReservationModal(): void
+    public function testVoucherBalanceVisibilityInReservationPickerAndSummary(): void
     {
         $implementation = Implementation::byKey('nijmegen');
         $organization = $implementation->organization;
@@ -156,8 +157,8 @@ class VoucherAmountVisibilityTest extends DuskTestCase
         $product = $this->makeTestProductForReservation($provider);
         $this->makeTestFundProvider($provider, $fund);
 
-        $this->rollbackModels([], function () use ($implementation, $identity, $voucher, $product, $fund) {
-            $this->browse(function (Browser $browser) use ($implementation, $identity, $voucher, $product, $fund) {
+        $this->rollbackModels([], function () use ($implementation, $identity, $voucher, $product) {
+            $this->browse(function (Browser $browser) use ($implementation, $identity, $voucher, $product) {
                 $browser->visit($implementation->urlWebshop());
 
                 // Authorize identity
@@ -165,14 +166,14 @@ class VoucherAmountVisibilityTest extends DuskTestCase
                 $this->assertIdentityAuthenticatedOnWebshop($browser, $identity);
 
                 $this->goToVoucher($browser, $voucher);
-                $this->assertAmountVisibilityInReservationModal($browser, $fund, $product, true);
+                $this->assertAmountVisibilityInReservationModal($browser, $voucher, $product, true);
 
                 $voucher->fund->fund_config->forceFill([
                     'hide_voucher_amount' => true,
                 ])->save();
 
                 $this->goToVoucher($browser, $voucher);
-                $this->assertAmountVisibilityInReservationModal($browser, $fund, $product, false);
+                $this->assertAmountVisibilityInReservationModal($browser, $voucher, $product, false);
 
                 // Logout
                 $this->logout($browser);
@@ -294,7 +295,7 @@ class VoucherAmountVisibilityTest extends DuskTestCase
         Voucher $voucher,
         bool $assertVisible
     ): void {
-        $this->goToReimbursementsPage($browser);
+        $this->goToWebshopReimbursementsPage($browser);
 
         $browser->waitFor('@reimbursementsEmptyBlock');
         $browser->assertVisible('@reimbursementsEmptyBlock');
@@ -399,40 +400,51 @@ class VoucherAmountVisibilityTest extends DuskTestCase
 
     /**
      * @param Browser $browser
-     * @param Fund $fund
+     * @param Voucher $voucher
      * @param Product $product
      * @param bool $assertVisible
-     * @throws ElementClickInterceptedException
-     * @throws NoSuchElementException
-     * @throws TimeoutException
+     * @throws Throwable
      * @return void
      */
     private function assertAmountVisibilityInReservationModal(
         Browser $browser,
-        Fund $fund,
+        Voucher $voucher,
         Product $product,
-        bool $assertVisible
+        bool $assertVisible,
     ): void {
-        $browser->waitFor("@listProductsRow$product->id")->press("@listProductsRow$product->id");
-        $browser->waitFor("@listFundsRow$fund->id");
+        $browser
+            ->waitFor("@listProductsRow$product->id")
+            ->click("@listProductsRow$product->id")
+            ->waitFor('@productName')
+            ->assertSeeIn('@productName', $product->name)
+            ->waitFor("@listFundsRow$voucher->fund_id");
 
-        $browser->waitFor('@productName');
-        $browser->assertSeeIn('@productName', $product->name);
+        $this->openReservationModal($browser);
 
-        $browser->click("@listFundsRow$fund->id @reserveProduct");
-        $browser->waitFor('@modalProductReserve');
+        $card = "@reservationVoucher$voucher->id";
+        $price = currency_format_locale($product->price);
+        $balance = currency_format_locale($voucher->amount_available);
 
-        $browser->within('@modalProductReserve', function (Browser $browser) use ($assertVisible) {
-            $browser->waitFor('@btnSelectVoucher');
+        $browser->waitFor($card);
+        $this->assertReservationPrices($browser, $card, ['price' => $price, 'covered' => $price]);
 
-            $assertVisible
-                ? $browser->assertVisible('@voucherAmount')
-                : $browser->assertMissing('@voucherAmount');
+        if ($assertVisible) {
+            $browser->assertSeeIn("$card @voucherAmount", $balance);
+        } else {
+            $browser->assertMissing("$card @voucherAmount")->assertDontSeeIn($card, $balance);
+        }
 
-            $browser->keys('@closeModalButton', '{escape}');
-        });
+        $this->selectReservationVoucher($browser, $voucher);
 
-        $browser->waitUntilMissing('@modalProductReserve');
+        $this->assertReservationPrices($browser, '@reservationSelection', ['price' => $price, 'covered' => $price]);
+
+        if ($assertVisible) {
+            $browser->assertSeeIn('@reservationSelection @reservationPrice_balance', $balance);
+        } else {
+            $browser->assertMissing('@reservationPrice_balance')->assertDontSeeIn('@reservationSelection', $balance);
+        }
+
+        $browser->keys('@closeModalButton', '{escape}')->waitUntilMissing('@modalProductReserve');
     }
 
     /**

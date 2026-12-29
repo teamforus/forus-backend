@@ -14,6 +14,7 @@ class VoucherTransactionsProviderExport extends BaseVoucherTransactionsExport
         'amount',
         'amount_extra',
         'amount_extra_cash',
+        'amount_external',
         'method',
         'branch_id',
         'branch_name',

@@ -80,6 +80,9 @@ class FundResource extends BaseJsonResource
             'notification_amount', 'type', 'type_locale', 'archived', 'external_link_url',
             'external', 'external_page', 'external_page_url', 'description_html', 'how_it_works_html',
         ]), [
+            ...$isDashboard ? $fund->only([
+                'external_payment_min_voucher_balance',
+            ]) : [],
             ...$fund->translateColumns(
                 $this->isCollection()
                     ? $fund->only(['name', 'description_short', 'request_btn_text', 'external_link_text', 'faq_title'])
@@ -158,7 +161,7 @@ class FundResource extends BaseJsonResource
         return $isVoucherManager ? array_merge($fund->fund_config->only([
             'allow_direct_payments', 'allow_voucher_top_ups', 'allow_voucher_records',
             'limit_voucher_top_up_amount', 'limit_voucher_total_amount',
-            'show_subsidies', 'show_qr_limits', 'show_requester_limits',
+            'show_subsidies', 'show_qr_limits', 'show_requester_limits', 'show_payment_source',
         ]), [
             'limit_per_voucher' => currency_format($limitPerVoucher),
             'limit_per_voucher_locale' => currency_format_locale($limitPerVoucher),

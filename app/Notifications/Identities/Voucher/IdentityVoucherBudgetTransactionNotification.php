@@ -31,10 +31,26 @@ class IdentityVoucherBudgetTransactionNotification extends BaseIdentityVoucherNo
         }
 
         $mailable = new PaymentSuccessBudgetMail([
-            ...$this->eventLog->data,
+            ...static::getTemplateData($this->eventLog->data),
             'webshop_link' => $voucher->fund->urlWebshop(),
         ], $voucher->fund->fund_config->implementation->getEmailFrom());
 
         $this->sendMailNotification($identity->email, $mailable, $this->eventLog);
+    }
+
+    /**
+     * @param array $eventData
+     * @return array
+     */
+    public static function getTemplateData(array $eventData): array
+    {
+        $voucherAmount = $eventData['voucher_transaction_amount_voucher'] ?? null;
+
+        if ($voucherAmount !== null) {
+            $eventData['voucher_transaction_amount'] = currency_format($voucherAmount);
+            $eventData['voucher_transaction_amount_locale'] = currency_format_locale($voucherAmount);
+        }
+
+        return $eventData;
     }
 }

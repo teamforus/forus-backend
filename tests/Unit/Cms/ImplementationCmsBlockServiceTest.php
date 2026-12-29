@@ -5,6 +5,7 @@ namespace Tests\Unit\Cms;
 use App\Models\ImplementationPage;
 use App\Services\CmsService\ImplementationBlocks\Configs\BannerCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\CalloutCmsBlockConfig;
+use App\Services\CmsService\ImplementationBlocks\Configs\CardsCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\CmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\DecisionTreeCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\FaqCmsBlockConfig;
@@ -32,6 +33,7 @@ class ImplementationCmsBlockServiceTest extends TestCase
         $calloutConfig = ImplementationCmsBlockService::getBlockConfig(CalloutCmsBlockConfig::KEY);
         $faqConfig = ImplementationCmsBlockService::getBlockConfig(FaqCmsBlockConfig::KEY);
         $linkPanelsConfig = ImplementationCmsBlockService::getBlockConfig(LinkPanelsCmsBlockConfig::KEY);
+        $cardsConfig = ImplementationCmsBlockService::getBlockConfig(CardsCmsBlockConfig::KEY);
         $providersMapConfig = ImplementationCmsBlockService::getBlockConfig(ProvidersMapCmsBlockConfig::KEY);
         $productCategoriesConfig = ImplementationCmsBlockService::getBlockConfig(ProductCategoriesCmsBlockConfig::KEY);
         $productShowcaseConfig = ImplementationCmsBlockService::getBlockConfig(ProductShowcaseCmsBlockConfig::KEY);
@@ -43,6 +45,7 @@ class ImplementationCmsBlockServiceTest extends TestCase
         $this->assertInstanceOf(CalloutCmsBlockConfig::class, $calloutConfig);
         $this->assertInstanceOf(FaqCmsBlockConfig::class, $faqConfig);
         $this->assertInstanceOf(LinkPanelsCmsBlockConfig::class, $linkPanelsConfig);
+        $this->assertInstanceOf(CardsCmsBlockConfig::class, $cardsConfig);
         $this->assertInstanceOf(ProvidersMapCmsBlockConfig::class, $providersMapConfig);
         $this->assertInstanceOf(ProductCategoriesCmsBlockConfig::class, $productCategoriesConfig);
         $this->assertInstanceOf(ProductShowcaseCmsBlockConfig::class, $productShowcaseConfig);
@@ -53,6 +56,7 @@ class ImplementationCmsBlockServiceTest extends TestCase
         $this->assertSame('Uitgelicht', $calloutConfig->name());
         $this->assertSame('Veelgestelde vragen', $faqConfig->name());
         $this->assertSame('Kolommen', $linkPanelsConfig->name());
+        $this->assertSame('Kaarten', $cardsConfig->name());
         $this->assertSame('Aanbiederskaart', $providersMapConfig->name());
         $this->assertSame('Aanbod categorieën', $productCategoriesConfig->name());
         $this->assertSame('Aanbod', $productShowcaseConfig->name());
@@ -70,6 +74,7 @@ class ImplementationCmsBlockServiceTest extends TestCase
         $calloutConfig = new CalloutCmsBlockConfig();
         $faqConfig = new FaqCmsBlockConfig();
         $linkPanelsConfig = new LinkPanelsCmsBlockConfig();
+        $cardsConfig = new CardsCmsBlockConfig();
         $providersMapConfig = new ProvidersMapCmsBlockConfig();
         $productCategoriesConfig = new ProductCategoriesCmsBlockConfig();
         $productShowcaseConfig = new ProductShowcaseCmsBlockConfig();
@@ -92,6 +97,7 @@ class ImplementationCmsBlockServiceTest extends TestCase
         $this->assertSame($expectedPageTypes, $calloutConfig->allowedPageTypes());
         $this->assertSame($expectedPageTypes, $faqConfig->allowedPageTypes());
         $this->assertSame($expectedPageTypes, $linkPanelsConfig->allowedPageTypes());
+        $this->assertSame($expectedPageTypes, $cardsConfig->allowedPageTypes());
         $this->assertSame([ImplementationPage::TYPE_HOME], $providersMapConfig->allowedPageTypes());
         $this->assertSame([ImplementationPage::TYPE_HOME], $productCategoriesConfig->allowedPageTypes());
         $this->assertSame([ImplementationPage::TYPE_HOME], $productShowcaseConfig->allowedPageTypes());
@@ -121,6 +127,7 @@ class ImplementationCmsBlockServiceTest extends TestCase
                 CalloutCmsBlockConfig::KEY,
                 FaqCmsBlockConfig::KEY,
                 LinkPanelsCmsBlockConfig::KEY,
+                CardsCmsBlockConfig::KEY,
                 ProvidersMapCmsBlockConfig::KEY,
                 ProductCategoriesCmsBlockConfig::KEY,
                 ProductShowcaseCmsBlockConfig::KEY,
@@ -143,6 +150,7 @@ class ImplementationCmsBlockServiceTest extends TestCase
                 CalloutCmsBlockConfig::KEY,
                 FaqCmsBlockConfig::KEY,
                 LinkPanelsCmsBlockConfig::KEY,
+                CardsCmsBlockConfig::KEY,
                 ProviderSignUpCmsBlockConfig::KEY,
                 DecisionTreeCmsBlockConfig::KEY,
             ],

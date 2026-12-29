@@ -6,6 +6,7 @@ use App\Services\CmsService\ImplementationBlocks\Commands\CleanupStaleBlockValue
 use App\Services\CmsService\ImplementationBlocks\Configs\BannerCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\CalloutCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\DecisionTreeCmsBlockConfig;
+use App\Services\CmsService\ImplementationBlocks\Configs\CardsCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\FaqCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\InfoCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\LinkPanelsCmsBlockConfig;
@@ -51,6 +52,7 @@ class CmsServiceProvider extends ServiceProvider
             new CalloutCmsBlockConfig(),
             new FaqCmsBlockConfig(),
             new LinkPanelsCmsBlockConfig(),
+            new CardsCmsBlockConfig(),
             new ProvidersMapCmsBlockConfig(),
             new ProductCategoriesCmsBlockConfig(),
             new ProductShowcaseCmsBlockConfig(),

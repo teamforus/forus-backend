@@ -22,6 +22,35 @@ class VouchersSearchTest extends SearchTestCase
     /**
      * @return void
      */
+    public function testOrdersBudgetAndProductVouchersByDisplayedAmount(): void
+    {
+        $fund = $this->makeTestFund($this->makeTestOrganization($this->makeIdentity()));
+        $owner = $this->makeIdentity();
+
+        $partlySpentVoucher = $this->makeTestVoucher($fund, $owner, amount: 100);
+        $partlySpentVoucher->makeTransaction(['amount' => 80]);
+        $unspentVoucher = $this->makeTestVoucher($fund, $owner, amount: 40);
+
+        $product = $this->makeTestProduct($fund->organization, price: 30);
+        $productVoucher = $this->makeTestProductVoucher($fund, $owner, productId: $product->id, price: 30);
+
+        $voucherIdsByAmountAscending = [$partlySpentVoucher->id, $productVoucher->id, $unspentVoucher->id];
+
+        $orders = ['asc' => $voucherIdsByAmountAscending, 'desc' => array_reverse($voucherIdsByAmountAscending)];
+
+        foreach ($orders as $direction => $expectedVoucherIds) {
+            $search = new VouchersSearch(
+                ['order_by' => 'amount', 'order_dir' => $direction],
+                Voucher::whereKey($expectedVoucherIds),
+            );
+
+            $this->assertSame($expectedVoucherIds, $search->query()->pluck('id')->all());
+        }
+    }
+
+    /**
+     * @return void
+     */
     public function testQueryBuilds(): void
     {
         $search = new VouchersSearch([], Voucher::query());
@@ -47,6 +76,24 @@ class VouchersSearchTest extends SearchTestCase
 
         $this->assertSearchIds(['implementation_key' => $fund1->getImplementation()->key], [$voucher1->id]);
         $this->assertSearchIds(['implementation_key' => $fund2->getImplementation()->key], [$voucher2->id]);
+    }
+
+    /**
+     * @return void
+     */
+    public function testFiltersByFundIds(): void
+    {
+        $organization = $this->makeTestOrganization($this->makeIdentity());
+        $fund1 = $this->makeTestFund($organization);
+        $fund2 = $this->makeTestFund($organization);
+
+        $voucher1 = $this->makeTestVoucher($fund1, identity: $this->makeIdentity());
+        $voucher2 = $this->makeTestVoucher($fund2, identity: $this->makeIdentity());
+
+        $this->assertSearchIds(['fund_ids' => [$fund1->id]], [$voucher1->id]);
+        $this->assertSearchIds(['fund_ids' => [$fund2->id]], [$voucher2->id]);
+        $this->assertSearchIds(['fund_ids' => [$fund1->id, $fund2->id]], [$voucher1->id, $voucher2->id]);
+        $this->assertSearchIds(['fund_ids' => []], []);
     }
 
     /**

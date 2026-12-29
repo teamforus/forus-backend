@@ -159,6 +159,8 @@ return [
     ],
 
     'reservations' => [
+        'amount_external' => 'Bedrag externe betaling',
+        'payment_source' => 'Betalingsbron',
         'code' => 'Code',
         'product_name' => 'Aanbod',
         'amount' => 'Bedrag',
@@ -247,6 +249,8 @@ return [
         'id' => 'ID',
         'amount' => 'Bedrag',
         'method' => 'Betaalmethode(s)',
+        'method_external' => 'Rechtstreekse betaling aan de aanbieder',
+        'method_with_extra' => 'Tegoed + :method',
         'branch_id' => 'Vestiging ID',
         'branch_name' => 'Vestigingsnaam',
         'branch_number' => 'Vestigingsnummer',
@@ -258,6 +262,7 @@ return [
         'provider' => 'Aanbieder',
         'state' => 'Status',
         'amount_extra_cash' => 'Gevraagde bijbetaling',
+        'amount_external' => 'Bedrag externe betaling',
         'date_non_cancelable' => 'Definitieve transactie',
         'bulk_status_locale' => 'In de wachtrij (dagen)',
         'product_id' => 'Aanbod ID',

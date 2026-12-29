@@ -58,7 +58,11 @@ class FiltersVisibleProductsTest extends TestCase
 
         // funds with providers
         $guestFundIds = Arr::pluck(
-            $this->getJson('/api/v1/platform/funds?has_providers=1&per_page=50')->assertSuccessful()->json('data'),
+            $this->apiGetWebshopFundsRequest([
+                'organization_id' => $filteredFund->organization_id,
+                'has_providers' => 1,
+                'per_page' => 100,
+            ])->assertSuccessful()->json('data'),
             'id',
         );
 
@@ -66,7 +70,11 @@ class FiltersVisibleProductsTest extends TestCase
         $this->assertContains($openFund->id, $guestFundIds);
 
         $filteredFundIds = Arr::pluck(
-            $this->getJson('/api/v1/platform/funds?has_providers=1&per_page=50', $headers)->assertSuccessful()->json('data'),
+            $this->apiGetWebshopFundsRequest([
+                'organization_id' => $filteredFund->organization_id,
+                'has_providers' => 1,
+                'per_page' => 100,
+            ], $headers)->assertSuccessful()->json('data'),
             'id',
         );
 
@@ -178,7 +186,11 @@ class FiltersVisibleProductsTest extends TestCase
 
         // funds with providers
         $fundIds = Arr::pluck(
-            $this->getJson('/api/v1/platform/funds?has_providers=1&per_page=50', $headers)->assertSuccessful()->json('data'),
+            $this->apiGetWebshopFundsRequest([
+                'organization_id' => $filteredFund->organization_id,
+                'has_providers' => 1,
+                'per_page' => 100,
+            ], $headers)->assertSuccessful()->json('data'),
             'id',
         );
 
@@ -233,19 +245,8 @@ class FiltersVisibleProductsTest extends TestCase
         $sponsor = $this->makeTestOrganization($this->makeIdentity());
         $implementation = Implementation::general();
 
-        $filteredFund = $this->makeTestFund(
-            $sponsor,
-            [],
-            ['filters_visible_products' => true],
-            $implementation,
-        );
-
-        $openFund = $this->makeTestFund(
-            $sponsor,
-            [],
-            ['filters_visible_products' => false],
-            $implementation,
-        );
+        $openFund = $this->makeTestFund($sponsor, [], ['filters_visible_products' => false], $implementation);
+        $filteredFund = $this->makeTestFund($sponsor, [], ['filters_visible_products' => true], $implementation);
 
         $filteredProvider = $this->makeTestProviderOrganization($this->makeIdentity());
         $filteredCategory = $this->makeProductCategory();

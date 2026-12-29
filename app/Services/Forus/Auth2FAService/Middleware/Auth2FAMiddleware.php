@@ -14,6 +14,8 @@ class Auth2FAMiddleware
      */
     public const array EXCEPT = [
         'proxyDestroy',
+        'mobile.requester.v1.identity.proxy.destroy',
+        'mobile.provider.v1.identity.proxy.destroy',
         'auth2FAStore',
         'auth2FAState',
         'auth2FAResend',

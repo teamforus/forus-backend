@@ -485,6 +485,60 @@ class ProductWebshopSearchTest extends SearchTestCase
     /**
      * @return void
      */
+    public function testWebshopFiltersRequireOneFundToSupportAllSelectedFeatures(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $sponsor->update(['allow_provider_extra_payments' => true]);
+        $provider = $this->makeTestProviderOrganization($this->makeIdentity());
+        $qrFund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_reservations' => false]);
+
+        $reservationFund = $this->makeTestFund(
+            $sponsor,
+            fundConfigsData: ['allow_reservations' => true],
+            implementation: $qrFund->fund_config->implementation,
+        );
+
+        $product = $this->createProductForReservation($provider, [$qrFund, $reservationFund]);
+
+        $product->update([
+            'qr_enabled' => true,
+            'reservation_enabled' => true,
+            'reservation_extra_payments' => Product::RESERVATION_EXTRA_PAYMENT_YES,
+        ]);
+
+        $qrApproval = $product->getFundProviderProduct($qrFund);
+        $reservationApproval = $product->getFundProviderProduct($reservationFund);
+
+        $qrApproval->fund_provider->update(['allow_extra_payments' => false]);
+        $qrApproval->update(['allow_scanning' => true, 'payment_source' => 'voucher']);
+        $reservationApproval->update(['allow_scanning' => false, 'payment_source' => 'voucher']);
+
+        $this->enableFundProviderExtraPayments($sponsor, $reservationFund, $reservationApproval->fund_provider);
+
+        $connection = $this->createPendingMollieConnection($provider, false);
+
+        $this->activateMollieConnection($connection);
+        $this->assertConnectionActiveAndOnboarded($provider, $connection);
+
+        $filters = ['fund_ids' => [$qrFund->id, $reservationFund->id]];
+        $qrReservation = [...$filters, 'qr' => true, 'reservation' => true];
+        $qrExtraPayment = [...$filters, 'qr' => true, 'extra_payment' => true];
+
+        $this->assertSearchIds([...$filters, 'qr' => true], [$product->id]);
+        $this->assertSearchIds([...$filters, 'reservation' => true], [$product->id]);
+        $this->assertSearchIds([...$filters, 'extra_payment' => true], [$product->id]);
+        $this->assertSearchIds($qrReservation, []);
+        $this->assertSearchIds($qrExtraPayment, []);
+
+        $reservationApproval->update(['allow_scanning' => true]);
+
+        $this->assertSearchIds($qrReservation, [$product->id]);
+        $this->assertSearchIds($qrExtraPayment, [$product->id]);
+    }
+
+    /**
+     * @return void
+     */
     public function testFiltersByQr(): void
     {
         $identity = $this->makeIdentity();

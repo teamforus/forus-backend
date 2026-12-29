@@ -77,7 +77,8 @@ use Illuminate\Validation\ValidationException;
  * @property string|null $reservation_note_text
  * @property bool $manage_provider_products
  * @property bool $backoffice_available
- * @property bool $allow_batch_reservations
+ * @property bool $allow_provider_reservations_single
+ * @property bool $allow_provider_reservations_batch
  * @property bool $allow_custom_fund_notifications
  * @property bool $allow_manual_bulk_processing
  * @property bool $allow_2fa_restrictions
@@ -402,7 +403,8 @@ class Organization extends Model
         'reservations_enabled' => 'boolean',
         'translations_enabled' => 'boolean',
         'reservations_auto_accept' => 'boolean',
-        'allow_batch_reservations' => 'boolean',
+        'allow_provider_reservations_single' => 'boolean',
+        'allow_provider_reservations_batch' => 'boolean',
         'allow_custom_fund_notifications' => 'boolean',
         'allow_manual_bulk_processing' => 'boolean',
         'allow_2fa_restrictions' => 'boolean',

@@ -63,13 +63,17 @@ trait MakesTestOrganizations
     /**
      * @param Organization $organization
      * @param array $permissions
+     * @param Identity|null $identity
      * @return Employee
      */
-    protected function makeTestEmployeeWithPermissions(Organization $organization, array $permissions): Employee
-    {
+    protected function makeTestEmployeeWithPermissions(
+        Organization $organization,
+        array $permissions,
+        ?Identity $identity = null,
+    ): Employee {
         $role = Role::create(['key' => token_generator()->generate(32)]);
         $role->attachPermissions($permissions);
 
-        return $organization->addEmployee($this->makeIdentity($this->makeUniqueEmail()), [$role->id]);
+        return $organization->addEmployee($identity ?? $this->makeIdentity($this->makeUniqueEmail()), [$role->id]);
     }
 }

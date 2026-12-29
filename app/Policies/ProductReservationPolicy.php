@@ -11,6 +11,7 @@ use App\Models\ProductReservation;
 use App\Models\ProviderMessage;
 use App\Models\ReservationField;
 use App\Models\Voucher;
+use App\Modules\VoucherPass\Queries\VoucherPassQuery;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
 
@@ -73,6 +74,25 @@ class ProductReservationPolicy
     }
 
     /**
+     * @param Identity $identity
+     * @param ProductReservation $productReservation
+     * @return bool
+     */
+    public function viewAsRequester(Identity $identity, ProductReservation $productReservation): bool
+    {
+        if ($this->view($identity, $productReservation)) {
+            return true;
+        }
+
+        $voucher = Voucher::query()
+            ->whereKey($productReservation->voucher_id)
+            ->where('voucher_type', Voucher::VOUCHER_TYPE_VOUCHER)
+            ->whereDoesntHave('product_reservation');
+
+        return VoucherPassQuery::whereVouchersSharedWith($voucher, $identity->id)->exists();
+    }
+
+    /**
      * Determine whether the user can view the product reservation.
      *
      * @param Identity $identity
@@ -107,7 +127,9 @@ class ProductReservationPolicy
      */
     public function createProvider(Identity $identity, Organization $organization): bool
     {
-        return $organization->identityCan($identity, Permission::SCAN_VOUCHERS);
+        return
+            $organization->allow_provider_reservations_single &&
+            $organization->identityCan($identity, Permission::SCAN_VOUCHERS);
     }
 
     /**
@@ -119,7 +141,7 @@ class ProductReservationPolicy
     public function createProviderBatch(Identity $identity, Organization $organization): bool
     {
         return
-            $organization->allow_batch_reservations &&
+            $organization->allow_provider_reservations_batch &&
             $organization->identityCan($identity, Permission::SCAN_VOUCHERS);
     }
 
@@ -134,26 +156,19 @@ class ProductReservationPolicy
         Identity $identity,
         ProductReservation $productReservation,
     ): Response|bool {
+        if (!$this->viewAsRequester($identity, $productReservation)) {
+            return false;
+        }
+
         if (!$productReservation->isWaiting() && !$productReservation->isPending()) {
             return $this->deny('Only pending reservations can be canceled.');
         }
 
-        if ($productReservation->voucher->identity_id !== $identity->id) {
-            return false;
-        }
-
-        if (!$productReservation->extra_payment) {
+        if ($productReservation->isCancelableByRequester()) {
             return true;
         }
 
-        $expiresIn = $productReservation->expiresIn();
-        $isCancelable = $productReservation->extra_payment->isCancelable();
-
-        if ($isCancelable || ($productReservation->isWaiting() && $expiresIn <= 0)) {
-            return true;
-        }
-
-        $time = now()->addSeconds($expiresIn)->diffForHumans(now());
+        $time = now()->addSeconds($productReservation->expiresIn())->diffForHumans(now());
 
         return $this->deny(__('policies.reservations.timeout_extra_payment', [
             'time' => $time,
@@ -324,6 +339,10 @@ class ProductReservationPolicy
      */
     public function checkoutExtraPayment(Identity $identity, ProductReservation $reservation): Response|bool
     {
+        if (!$this->viewAsRequester($identity, $reservation)) {
+            return false;
+        }
+
         if (!$reservation->isWaiting()) {
             return $this->deny(__('policies.reservations.not_waiting'));
         }
@@ -340,7 +359,7 @@ class ProductReservationPolicy
             return $this->deny(__('policies.reservations.extra_payment_time_expired'));
         }
 
-        return $reservation->voucher->identity_id === $identity->id;
+        return true;
     }
 
     /**

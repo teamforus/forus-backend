@@ -53,9 +53,10 @@ class ReservationExtraPaymentSubscriber
 
         $this->makeEvent($event, $extraPayment::EVENT_REFUNDED);
 
-        $event->getReservationExtraPayment()->product_reservation->rejectOrCancelProvider(
+        $extraPayment->product_reservation->rejectOrCancelProvider(
             note: $extraPayment->cancellation_note,
-            addNoteToRequesterNotification: $extraPayment->cancellation_note_share
+            addNoteToRequesterNotification: $extraPayment->cancellation_note_share,
+            afterFullRefund: true,
         );
     }
 

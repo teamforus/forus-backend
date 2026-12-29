@@ -47,6 +47,14 @@ class ReservationExtraPaymentExpireCommand extends Command
     {
         foreach ($this->getReservationsWithExpiredExtraPaymentsQuery()->get() as $reservation) {
             try {
+                if ($reservation->extra_payment?->payment_id) {
+                    $payment = $reservation->fetchExtraPayment(null);
+
+                    if (!$payment || $payment->isPaid()) {
+                        continue;
+                    }
+                }
+
                 $reservation->cancelByState($reservation::STATE_CANCELED_PAYMENT_EXPIRED);
             } catch (Throwable) {
             }

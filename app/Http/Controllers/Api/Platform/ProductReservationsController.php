@@ -8,16 +8,12 @@ use App\Http\Requests\Api\Platform\ProductReservations\StoreProductReservationRe
 use App\Http\Requests\Api\Platform\ProductReservations\ValidateProductReservationAddressRequest;
 use App\Http\Requests\Api\Platform\ProductReservations\ValidateProductReservationFieldsRequest;
 use App\Http\Resources\ProductReservationResource;
-use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\Voucher;
 use App\Searches\ProductReservationsSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class ProductReservationsController extends Controller
@@ -59,92 +55,78 @@ class ProductReservationsController extends Controller
      */
     public function store(StoreProductReservationRequest $request): ProductReservationResource|JsonResponse
     {
-        $this->authorize('create', ProductReservation::class);
-        DB::beginTransaction();
+        $reservation = Voucher::withReservationCreationLock(
+            $request->validated('voucher_id'),
+            $request->validated('product_id'),
+            function () use ($request): ProductReservation {
+                $selection = $request->resolveEligibleSelection();
 
-        try {
-            $product = Product::find($request->input('product_id'));
-            $voucher = Voucher::find($request->input('voucher_id'));
-            $postCode = $request->input('postal_code') ?: '';
-            $extraPaymentRequired = $product->fundPrice($voucher->fund) > $voucher->amount_available;
+                $selection->product->validateStockForVoucher($selection->voucher);
+                $request->validateConfirmedQuote($selection->quote);
 
-            if ($extraPaymentRequired) {
-                $this->authorize('createExtraPayment', [ProductReservation::class, $product, $voucher]);
-            }
+                $fields = $request->validateFields($selection);
+                $extraPaymentRequired = $selection->quote->requiresExtraPayment();
 
-            $reservationFields = [
-                ...($product->isReservationPhoneFieldRequested() ? $request->only([
-                    'phone',
-                ]) : []),
-                ...($product->isReservationBirthDateFieldRequested() ? $request->only([
-                    'birth_date',
-                ]) : []),
-                ...($product->reservation_fields_enabled ? $request->only(['custom_fields']) : []),
-                ...($product->isReservationAddressFieldRequested() ? [
-                    ...$request->only([
-                        'street', 'house_nr', 'house_nr_addition', 'city',
-                    ]),
-                    ...Arr::whereNotNull([
-                        'postal_code' => strtoupper(preg_replace("/\s+/", '', $postCode)),
-                    ]),
-                ] : []),
-            ];
-
-            $reservation = $voucher->reserveProduct(
-                product: $product,
-                extraData: [...$request->only('first_name', 'last_name', 'user_note'), ...$reservationFields],
-                hasExtraPayment: $extraPaymentRequired
-            );
-
-            if ($extraPaymentRequired) {
-                $payment = $reservation->createExtraPayment($request->implementation());
-
-                if ($payment) {
-                    DB::commit();
-
-                    return new JsonResponse([
-                        'id' => $reservation->id,
-                        'checkout_url' => $payment->getCheckoutUrl(),
-                    ], 200);
+                if ($extraPaymentRequired) {
+                    $this->authorize('createExtraPayment', [
+                        ProductReservation::class, $selection->product, $selection->voucher,
+                    ]);
                 }
 
-                DB::rollBack();
+                $reservation = Voucher::createReservationFromSelection(
+                    $selection,
+                    $fields,
+                    creator: $request->identity(),
+                );
 
-                return new JsonResponse([
-                    'message' => 'Could prepare the extra payment.',
-                ], 503);
-            }
+                if (!$extraPaymentRequired && $reservation->canAutoAccept()) {
+                    $reservation->acceptProvider();
+                }
 
-            if ($reservation->product->autoAcceptsReservations()) {
-                $reservation->acceptProvider();
-            }
+                return $reservation;
+            },
+            requester: $request->identity(),
+            passId: $request->validated('pass_id'),
+        );
 
-            DB::commit();
-
+        if (!$reservation->requiresExtraPayment()) {
             return ProductReservationResource::create($reservation);
-        } catch (Throwable $exception) {
-            Log::error($exception);
-            DB::rollBack();
+        }
+
+        $payment = $reservation->createExtraPayment($request->implementation());
+
+        if (!$payment) {
+            return new JsonResponse([
+                'message' => trans('extra-payments.payment.setup_failed'),
+            ], 503);
         }
 
         return new JsonResponse([
-            'message' => 'Something went wrong, please try again later.',
-        ], 503);
+            'id' => $reservation->id,
+            'checkout_url' => $payment->getCheckoutUrl(),
+        ]);
     }
 
     /**
-     * Validate product reservation request.
+     * Validate reservation fields before booking.
+     *
      * @param ValidateProductReservationFieldsRequest $request
+     * @throws Throwable
+     * @return void
      */
-    public function storeValidateFields(ValidateProductReservationFieldsRequest $request): void
+    public function validateFields(ValidateProductReservationFieldsRequest $request): void
     {
+        $selection = $request->resolveEligibleSelection();
+
+        $selection->product->validateStockForVoucher($selection->voucher);
+        $request->validateFields($selection);
     }
 
     /**
      * Validate product reservation request.
      * @param ValidateProductReservationAddressRequest $request
      */
-    public function storeValidateAddress(ValidateProductReservationAddressRequest $request): void
+    public function validateAddress(ValidateProductReservationAddressRequest $request): void
     {
     }
 
@@ -157,7 +139,7 @@ class ProductReservationsController extends Controller
      */
     public function show(ProductReservation $productReservation): ProductReservationResource
     {
-        $this->authorize('view', $productReservation);
+        $this->authorize('viewAsRequester', $productReservation);
 
         return ProductReservationResource::create($productReservation);
     }
@@ -174,7 +156,11 @@ class ProductReservationsController extends Controller
     ): ProductReservationResource {
         $this->authorize('cancelAsRequester', $reservation);
 
-        $reservation->cancelByClient();
+        $canceled = $reservation->cancelByClient(
+            fn (ProductReservation $locked) => $this->authorize('viewAsRequester', $locked),
+        );
+
+        abort_unless($canceled, 403);
 
         return ProductReservationResource::create($reservation);
     }
@@ -190,7 +176,12 @@ class ProductReservationsController extends Controller
     ): JsonResponse {
         $this->authorize('checkoutExtraPayment', $reservation);
 
-        $payment = $reservation->extra_payment?->getPayment();
+        $extraPayment = $reservation->extra_payment;
+        $payment = $extraPayment->getPayment();
+
+        $reservation = ProductReservation::query()->useWritePdo()->findOrFail($reservation->id);
+        $this->authorize('checkoutExtraPayment', $reservation);
+        abort_unless($reservation->extra_payment->payment_id === $extraPayment->payment_id, 403);
 
         if (!$payment) {
             abort(503, 'Extra payment not found!');

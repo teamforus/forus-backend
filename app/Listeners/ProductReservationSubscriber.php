@@ -28,7 +28,7 @@ class ProductReservationSubscriber
         $productReservation = $event->getProductReservation();
         $voucher = $productReservation->voucher;
 
-        if (!$voucher->parent_id && $voucher->usedCount() === 1) {
+        if (!$voucher->parent_id && $voucher->isFirstReportableUse()) {
             $voucher->reportBackofficeFirstUse();
         }
 

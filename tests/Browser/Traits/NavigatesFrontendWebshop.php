@@ -75,7 +75,7 @@ trait NavigatesFrontendWebshop
      * @throws TimeOutException
      * @return void
      */
-    protected function goToReimbursementsPage(Browser $browser): void
+    protected function goToWebshopReimbursementsPage(Browser $browser): void
     {
         $browser->waitFor('@userVouchers');
         $browser->press('@userVouchers');

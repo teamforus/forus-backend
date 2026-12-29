@@ -86,7 +86,7 @@ class VoucherHasPayoutTest extends TestCase
         $this->makeTestFundProvider($providerOrganization, $fund);
 
         $voucher = $this->makeTestVoucher($fund, $this->makeIdentity());
-        $address = $voucher->token_without_confirmation->address;
+        $address = $voucher->address;
 
         // has_payouts must be false by default
         $this->assertFalse($voucher->has_payouts);

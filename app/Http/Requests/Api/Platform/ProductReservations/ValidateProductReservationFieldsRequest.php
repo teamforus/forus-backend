@@ -2,23 +2,26 @@
 
 namespace App\Http\Requests\Api\Platform\ProductReservations;
 
-class ValidateProductReservationFieldsRequest extends StoreProductReservationRequest
+use App\Modules\ProductReservation\Data\ProductReservationSelection;
+use Illuminate\Validation\ValidationException;
+
+class ValidateProductReservationFieldsRequest extends BaseProductReservationRequest
 {
     /**
-     * Get the validation rules that apply to the request.
-     *
      * @return array
      */
     public function rules(): array
     {
-        $product = $this->getProduct();
+        return $this->selectionRules();
+    }
 
-        return [
-            ...$this->baseRules($product),
-            'user_note_skip' => 'sometimes|boolean',
-            ...$this->boolean('user_note_skip') ? [
-                'user_note' => 'nullable|string',
-            ] : [],
-        ];
+    /**
+     * @param ProductReservationSelection $selection
+     * @throws ValidationException
+     * @return array
+     */
+    public function validateFields(ProductReservationSelection $selection): array
+    {
+        return $this->validateReservationFields($selection, forSubmission: false);
     }
 }

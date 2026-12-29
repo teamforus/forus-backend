@@ -15,7 +15,7 @@
 <body style="padding: 30px 30px 30px 30px; margin: 0 0 0 0;">
     @foreach($vouchersData as $voucherData)
         @php
-            $qr_code = make_qr_code('voucher', $voucherData->getVoucher()->token_without_confirmation->address);
+            $qr_code = make_qr_code('voucher', $voucherData->getVoucher()->address);
         @endphp
 
         <div style="height: 60%">

@@ -14,5 +14,9 @@ class StatusTest extends TestCase
     public function testApiStatus(): void
     {
         $this->get('/api/v1/status')->assertStatus(200);
+
+        $this->flushHeaders();
+
+        $this->apiGetProviderStatus()->assertOk()->assertExactJson(['success' => true]);
     }
 }

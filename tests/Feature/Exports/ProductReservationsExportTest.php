@@ -3,12 +3,15 @@
 namespace Tests\Feature\Exports;
 
 use App\Exports\ProductReservationsExport;
+use App\Models\Enums\ProductPaymentSource;
+use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\ProductReservationFieldValue;
 use App\Models\ReservationField;
 use App\Services\FileService\Models\File;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 use Tests\Traits\BaseExport;
@@ -53,6 +56,7 @@ class ProductReservationsExportTest extends TestCase
 
         // update product configs
         $product->update([
+            'reservation_policy' => Product::RESERVATION_POLICY_REVIEW,
             'reservation_fields_enabled' => true,
             'reservation_fields_config' => $product::CUSTOM_RESERVATION_FIELDS_GLOBAL,
         ]);
@@ -96,7 +100,15 @@ class ProductReservationsExportTest extends TestCase
         );
 
         $fields = $this->getExportFields($reservation);
+
+        $this->assertContains(ProductReservationsExport::trans('payment_source'), $fields);
+        $this->assertContains(ProductReservationsExport::trans('amount_external'), $fields);
         $this->assertExportedData($response, $reservation, $fields);
+
+        $reservation->update([
+            'payment_source' => ProductPaymentSource::External,
+            'amount_external' => '12.50',
+        ]);
 
         // Assert with passed all fields
         $url = sprintf($this->apiExportUrl, $provider->id) . '?' . http_build_query([
@@ -118,6 +130,43 @@ class ProductReservationsExportTest extends TestCase
         $this->assertExportedData($response, $reservation, [
             ProductReservationsExport::trans('code'),
         ]);
+
+        $url = sprintf($this->apiExportUrl, $provider->id) . '?' . http_build_query([
+            'data_format' => 'csv',
+            'fields' => ['code', 'amount', 'amount_external'],
+        ]);
+
+        $rows = $this->assertCsvExportResponse($this->getJson($url, $apiHeaders));
+        $this->assertExportCell($rows, 10, 1);
+
+        $reservation->update([
+            'price_type' => Product::PRICE_TYPE_DISCOUNT_FIXED,
+            'amount' => '8.00',
+            'amount_external' => '0.00',
+        ]);
+
+        $rows = $this->assertCsvExportResponse($this->getJson($url, $apiHeaders));
+        $this->assertExportCell($rows, 8, 1);
+        $this->assertExportCell($rows, '', 2);
+
+        $this
+            ->apiGetProductReservationByProviderRequest($reservation, $provider->identity)
+            ->assertOk()
+            ->assertJsonPath('data.amount', '8.00')
+            ->assertJsonPath('data.amount_locale', currency_format_locale('8.00'));
+
+        $reservation->update(['amount' => '0.00']);
+        $rows = $this->assertCsvExportResponse($this->getJson($url, $apiHeaders));
+        $this->assertExportCell($rows, '', 1);
+        $this->assertExportCell($rows, '', 2);
+
+        $transaction = $reservation->makeTransaction();
+        $transaction->update(['price_before_discount' => '0.00']);
+        $reservation->setAccepted($transaction);
+
+        $rows = $this->assertCsvExportResponse($this->getJson($url, $apiHeaders));
+        $this->assertExportCell($rows, 0, 1);
+        $this->assertExportCell($rows, 0, 2);
     }
 
     /**
@@ -479,9 +528,9 @@ class ProductReservationsExportTest extends TestCase
 
     /**
      * @param ProductReservation $reservation
-     * @return array
+     * @return Collection|array
      */
-    protected function getExportFields(ProductReservation $reservation): array
+    protected function getExportFields(ProductReservation $reservation): Collection|array
     {
         $fields = Arr::pluck(ProductReservationsExport::getExportFields($reservation->product->organization), 'name');
 
@@ -516,5 +565,16 @@ class ProductReservationsExportTest extends TestCase
 
         $this->assertExportHeaders($rows, $fields);
         $this->assertExportCell($rows, $reservation->code, 0);
+
+        foreach ([
+            'payment_source' => $reservation->payment_source->value,
+            'amount_external' => (float) $reservation->amount_external,
+        ] as $key => $value) {
+            $column = array_search(ProductReservationsExport::trans($key), $fields, true);
+
+            if ($column !== false) {
+                $this->assertExportCell($rows, $value, $column);
+            }
+        }
     }
 }

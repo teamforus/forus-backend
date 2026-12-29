@@ -6,9 +6,28 @@ use App\Models\FundProvider;
 use App\Models\VoucherTransaction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Query\Expression;
 
 class FundProviderQuery extends BaseQuery
 {
+    /**
+     * @param Builder $query
+     * @param int|Expression $productId
+     * @return Builder
+     */
+    public static function whereProductApproved(Builder $query, int|Expression $productId): Builder
+    {
+        return $query
+            ->where('state', FundProvider::STATE_ACCEPTED)
+            ->whereDoesntHave('product_exclusions', fn (Builder $query) => $query->where('product_id', $productId))
+            ->where(function (Builder $query) use ($productId) {
+                $query->where('allow_products', true);
+                $query->orWhereHas('fund_provider_products', function (Builder $query) use ($productId) {
+                    FundProviderProductQuery::whereCurrentForProduct($query, $productId);
+                });
+            });
+    }
+
     /**
      * @param Builder|Relation|FundProvider $query
      * @param $fund_id
@@ -22,9 +41,24 @@ class FundProviderQuery extends BaseQuery
         $approvalType = null,
         $product_id = null,
     ): Builder|Relation|FundProvider {
-        return $query->where(static function (Builder $builder) use ($fund_id, $approvalType, $product_id) {
+        $query = $query->whereIn('fund_id', self::isQueryable($fund_id) ? $fund_id : (array) $fund_id);
+
+        return self::whereApprovedForPayment($query, $approvalType, $product_id);
+    }
+
+    /**
+     * @param Builder|Relation|FundProvider $query
+     * @param string|null $approvalType
+     * @param int|array|null $product_id
+     * @return Builder|Relation|FundProvider
+     */
+    public static function whereApprovedForPayment(
+        Builder|Relation|FundProvider $query,
+        ?string $approvalType = null,
+        int|array|null $product_id = null,
+    ): Builder|Relation|FundProvider {
+        return $query->where(static function (Builder $builder) use ($approvalType, $product_id) {
             $builder->where('state', FundProvider::STATE_ACCEPTED);
-            $builder->whereIn('fund_id', self::isQueryable($fund_id) ? $fund_id : (array) $fund_id);
 
             $builder->where(static function (Builder $builder) use ($approvalType, $product_id) {
                 if ($approvalType === null) {
@@ -126,7 +160,7 @@ class FundProviderQuery extends BaseQuery
             'fund_providers.organization_id'
         )->whereHas('voucher', function (Builder $builder) use ($fund_id) {
             $builder->whereIn('fund_id', (array) $fund_id);
-        }), 'usage')->orderBy('usage', 'DESC');
+        }), 'usage')->orderByDesc('usage');
     }
 
     /**

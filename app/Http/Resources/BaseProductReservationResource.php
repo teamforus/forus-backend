@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Requests\BaseFormRequest;
 use App\Models\Product;
 use App\Models\ProductReservation;
 
@@ -19,22 +20,12 @@ class BaseProductReservationResource extends BaseJsonResource
 
     /**
      * @param ProductReservation $reservation
+     * @param bool $includeOnlineExtra
      * @return array
      */
-    protected function getProductPrice(ProductReservation $reservation): array
+    protected function getProductPrice(ProductReservation $reservation, bool $includeOnlineExtra = false): array
     {
-        $productSnapshot = new Product([
-            ...$reservation->only([
-                'price_type', 'price_discount',
-            ]),
-            ...($reservation->fund_provider_product_with_trashed?->isPaymentTypeSubsidy()) ? [
-                'price' => is_null($reservation->amount_voucher)
-                    ? ($reservation->amount ?: $reservation->price)
-                    : $reservation->amount_voucher,
-            ] : [
-                'price' => $reservation->price,
-            ],
-        ]);
+        $productSnapshot = $reservation->requesterPriceSnapshot($includeOnlineExtra);
 
         $productSnapshotProvider = new Product($reservation->only([
             'price_type', 'price_discount', 'price',
@@ -79,7 +70,44 @@ class BaseProductReservationResource extends BaseJsonResource
             'amount_extra' => currency_format($reservation->amount_extra),
             'amount_extra_locale' => currency_format_locale($reservation->amount_extra),
             'extra_payment' => new ReservationExtraPaymentResource($reservation->extra_payment),
-            'extra_payment_expires_in' => $reservation->expiresIn(),
+            'extra_payment_expires_in' => $reservation->extra_payment?->payment_id ? $reservation->expiresIn() : null,
+        ];
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @return array
+     */
+    protected function externalPaymentData(ProductReservation $reservation): array
+    {
+        $request = BaseFormRequest::createFrom(request());
+
+        if (!$request->isWebshop() && !$request->isDashboard()) {
+            return [];
+        }
+
+        $amount_external = $reservation->hasUnreportedCheckoutPrice() ? null : $reservation->amount_external;
+
+        return [
+            'payment_source' => $reservation->payment_source,
+            'amount_external' => $amount_external,
+            'amount_external_locale' => $amount_external === null ? null : currency_format_locale($amount_external),
+        ];
+    }
+
+    /**
+     * @param ProductReservation $reservation
+     * @return array
+     */
+    protected function settlementData(ProductReservation $reservation): array
+    {
+        $amount = $reservation->reportedSettlementAmount();
+
+        return [
+            'amount' => $amount,
+            'amount_locale' => $amount === null
+                ? $reservation->requesterPriceSnapshot()->price_locale
+                : currency_format_locale($amount),
         ];
     }
 }

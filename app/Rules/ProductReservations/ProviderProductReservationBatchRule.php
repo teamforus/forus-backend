@@ -2,7 +2,6 @@
 
 namespace App\Rules\ProductReservations;
 
-use App\Http\Requests\BaseFormRequest;
 use App\Models\Product;
 use App\Models\Voucher;
 use App\Rules\BaseRule;
@@ -12,16 +11,6 @@ use Illuminate\Support\Arr;
 
 class ProviderProductReservationBatchRule extends BaseRule
 {
-    protected BaseFormRequest $request;
-
-    /**
-     * ProviderProductReservationBatchRule constructor.
-     */
-    public function __construct()
-    {
-        $this->request = BaseFormRequest::createFrom(request());
-    }
-
     /**
      * Determine if the validation rule passes.
      *
@@ -31,31 +20,22 @@ class ProviderProductReservationBatchRule extends BaseRule
      */
     public function passes($attribute, $value): bool
     {
-        // check for required fields
-        if (!$this->validateRequiredFields($value, ['number', 'product_id'])) {
+        $number = $value['number'] ?? null;
+        $productId = $value['product_id'] ?? null;
+
+        if (!filled($number) || !filled($productId)) {
             return $this->reject('Er ontbreekt een verplichte kolom of kolommen.');
         }
 
-        return true;
-    }
-
-    /**
-     * @param array $reservations
-     * @param array $requiredFields
-     * @return bool
-     */
-    public function validateRequiredFields(array $reservations = [], array $requiredFields = []): bool
-    {
-        $countAll = count($reservations);
-        $fieldsData = array_combine($requiredFields, array_fill(0, count($requiredFields), []));
-
-        foreach ($requiredFields as $field) {
-            $fieldsData[$field] = array_filter(Arr::pluck($reservations, $field));
+        if (!is_string($number) && !is_int($number)) {
+            return $this->reject(__('validation.string', ['attribute' => 'number']));
         }
 
-        return count(array_filter($fieldsData, function ($fieldData) use ($countAll) {
-            return count($fieldData) !== $countAll;
-        })) === 0;
+        $isNumber = ((is_string($productId) || is_int($productId)) && filter_var($productId, FILTER_VALIDATE_INT) !== false);
+
+        return $isNumber || $this->reject(__('validation.integer', [
+            'attribute' => 'product_id',
+        ]));
     }
 
     /**
@@ -73,10 +53,10 @@ class ProviderProductReservationBatchRule extends BaseRule
                 $builder->whereRelation('fund_config', 'allow_reservations', true);
             })->first();
 
-            return array_merge([
+            return array_merge($reservation, [
                 'voucher' => $voucher,
                 'voucher_id' => $voucher?->id,
-            ], $reservation);
+            ]);
         });
 
         $groupedData = $data->filter(function ($row) {
@@ -85,6 +65,7 @@ class ProviderProductReservationBatchRule extends BaseRule
 
         $groupedData = $groupedData->map(function ($data, $voucher_id) {
             $productIds = Arr::pluck($data, 'product_id');
+
             $productsList = ProductSubQuery::appendReservationStats([
                 'voucher_id' => $voucher_id,
             ], Product::query()->whereIn('id', $productIds))->get();

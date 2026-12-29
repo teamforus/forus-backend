@@ -323,7 +323,9 @@ class DigIdCompletionTest extends TestCase
         $profile = $session->organization->findOrMakeProfile($identity);
         $identityCount = Identity::count();
 
-        $this->assertLoginCompleted($this->apiCompleteDigIdRequest($transport, $proof, $headers), $identity);
+        $response = $this->apiCompleteDigIdRequest($transport, $proof, $headers);
+
+        $this->assertLoginCompleted($response, $identity, $transport === 'tvs');
         $this->assertSame($identityCount, Identity::count());
         $this->assertSame($bsn, $identity->refresh()->bsn);
         $this->assertSame($identity->address, $session->refresh()->identity_address);
@@ -407,7 +409,10 @@ class DigIdCompletionTest extends TestCase
         ], $headers)->assertForbidden()->assertHeader('Error-Code', 'digid_unknown_error');
 
         $this->assertSame($proxyCount, IdentityProxy::withTrashed()->count());
-        $this->assertLoginCompleted($this->apiCompleteDigIdRequest($transport, $proof, $headers), $identity);
+
+        $response = $this->apiCompleteDigIdRequest($transport, $proof, $headers);
+
+        $this->assertLoginCompleted($response, $identity, $transport === 'tvs');
     }
 
     /**
@@ -422,7 +427,10 @@ class DigIdCompletionTest extends TestCase
         ['identity' => $identity, 'transport' => $transport, 'headers' => $headers, 'proof' => $proof] =
             $this->makeLoginCompletionFixture($connectionType);
 
-        $this->assertLoginCompleted($this->apiCompleteDigIdRequest($transport, $proof, $headers), $identity);
+        $response = $this->apiCompleteDigIdRequest($transport, $proof, $headers);
+
+        $this->assertLoginCompleted($response, $identity, $transport === 'tvs');
+
         $proxyCount = IdentityProxy::withTrashed()->count();
 
         $this->apiCompleteDigIdRequest($transport, $proof, $headers)
@@ -456,15 +464,19 @@ class DigIdCompletionTest extends TestCase
             ->assertHeader('Error-Code', 'digid_unknown_error');
 
         $this->assertSame($proxyCount, IdentityProxy::withTrashed()->count());
-        $this->assertLoginCompleted($this->apiCompleteDigIdRequest($transport, $proof, $headers), $identity);
+
+        $response = $this->apiCompleteDigIdRequest($transport, $proof, $headers);
+
+        $this->assertLoginCompleted($response, $identity, $transport === 'tvs');
     }
 
     /**
      * @param TestResponse $response
      * @param Identity $identity
+     * @param bool $isTvs
      * @return void
      */
-    protected function assertLoginCompleted(TestResponse $response, Identity $identity): void
+    protected function assertLoginCompleted(TestResponse $response, Identity $identity, bool $isTvs): void
     {
         $response->assertOk();
         $proxy = $identity->proxies()->where('type', 'short_token')->sole();
@@ -472,6 +484,7 @@ class DigIdCompletionTest extends TestCase
         $response->assertExactJson([
             'redirect_url' => 'https://webshop.example.test/auth-link?' . http_build_query([
                 'token' => $proxy->exchange_token,
+                ...($isTvs ? ['target' => 'home'] : []),
             ]),
         ]);
 
@@ -736,7 +749,7 @@ class DigIdCompletionTest extends TestCase
         } else {
             $identity = Identity::findByBsn($bsn);
             $this->assertNotNull($identity);
-            $this->assertLoginCompleted($response, $identity);
+            $this->assertLoginCompleted($response, $identity, $isTvs);
         }
     }
 

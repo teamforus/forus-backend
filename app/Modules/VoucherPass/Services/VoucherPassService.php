@@ -224,6 +224,7 @@ class VoucherPassService
                 'external_id' => $data->values['external_id'],
                 'owner_identity_id' => $data->ownerIdentityId,
                 'target_identity_id' => $data->targetIdentityId,
+                'voucher_pass_type_id' => $data->typeId,
                 'print_label' => $data->values['print_label'],
                 'state' => $data->values['state'],
                 'print_requested' => $data->values['print_requested'],
@@ -242,7 +243,6 @@ class VoucherPassService
                 $pass->save();
             }
 
-            $pass->types()->sync($data->typeIds);
             $pass->explicit_funds()->sync($data->values['fund_ids']);
             $pass->refresh();
 
@@ -295,25 +295,22 @@ class VoucherPassService
         $row = VoucherPassRowsRule::normalize($row);
         Validator::make($row, VoucherPassRowsRule::rules())->validate();
 
-        $submittedTypeNames = $row['type_names'];
         $submittedFundIds = array_map('intval', $row['fund_ids']);
 
-        $row['type_names'] = array_values(array_unique($row['type_names']));
         $row['fund_ids'] = array_values(array_unique($submittedFundIds));
         $row['print_requested'] = (bool) $row['print_requested'];
 
-        sort($row['type_names'], SORT_STRING);
         sort($row['fund_ids'], SORT_NUMERIC);
 
         $importsQuery = RequesterImportRow::query()->where('organization_id', $organization->id)
             ->whereIn('bsn', [$row['owner_bsn'], $row['target_bsn']])->orderBy('id');
 
-        $typesQuery = $organization->voucher_pass_types()->whereIn('name', $row['type_names'])->orderBy('id');
+        $typeQuery = $organization->voucher_pass_types()->where('name', $row['type_name']);
         $fundsQuery = $organization->funds()->whereKey($row['fund_ids'])->orderBy('id');
 
         if ($lock) {
             $importsQuery->lockForUpdate();
-            $typesQuery->lockForUpdate();
+            $typeQuery->lockForUpdate();
             $fundsQuery->lockForUpdate();
         }
 
@@ -324,12 +321,14 @@ class VoucherPassService
             }
         }])->get()->keyBy('bsn');
 
-        /** @var Collection<array-key, VoucherPassType> $types */
-        $types = $typesQuery->with(['funds' => function (BelongsToMany $query) use ($lock) {
-            if ($lock) {
-                $query->orderBy('funds.id')->lockForUpdate();
-            }
-        }])->get()->keyBy('name');
+        /** @var VoucherPassType|null $type */
+        $type = $row['type_name'] === null ? null : $typeQuery
+            ->with(['funds' => function (BelongsToMany $query) use ($lock) {
+                if ($lock) {
+                    $query->orderBy('funds.id')->lockForUpdate();
+                }
+            }])
+            ->first();
 
         $funds = $fundsQuery->get();
         $errors = [];
@@ -340,21 +339,11 @@ class VoucherPassService
             }
         }
 
-        foreach ($submittedTypeNames as $index => $name) {
-            $type = $types->get($name);
-
-            if (!$type) {
-                $errors['type_names.' . $index][] = trans('voucher_pass::validation.type_unknown', ['name' => $name]);
-
-                continue;
-            }
-
-            if ($type->funds->isEmpty() || $type->funds->contains(fn (Fund $fund) =>
-                $fund->organization_id !== $organization->id)) {
-                $errors['type_names.' . $index][] = trans('voucher_pass::validation.type_funds_invalid', [
-                    'name' => $name,
-                ]);
-            }
+        if ($row['type_name'] !== null && !$type) {
+            $errors['type_name'][] = trans('voucher_pass::validation.type_unknown', ['name' => $row['type_name']]);
+        } elseif ($type && ($type->funds->isEmpty() || $type->funds->contains(fn (Fund $fund) =>
+            $fund->organization_id !== $organization->id))) {
+            $errors['type_name'][] = trans('voucher_pass::validation.type_funds_invalid', ['name' => $type->name]);
         }
 
         foreach ($submittedFundIds as $index => $fundId) {
@@ -363,7 +352,7 @@ class VoucherPassService
             }
         }
 
-        if ($row['type_names'] === [] && $row['fund_ids'] === []) {
+        if ($row['type_name'] === null && $row['fund_ids'] === []) {
             $errors['fund_ids'][] = trans('voucher_pass::validation.fund_selection_required');
         }
 
@@ -389,7 +378,7 @@ class VoucherPassService
             throw ValidationException::withMessages($errors);
         }
 
-        return new VoucherPassData($row, $ownerId, $targetId, $types->modelKeys());
+        return new VoucherPassData($row, $ownerId, $targetId, $type?->id);
     }
 
     /**
@@ -402,19 +391,16 @@ class VoucherPassService
             return array_fill_keys(VoucherPassRowsRule::FIELDS, null);
         }
 
-        $pass->loadMissing('types', 'explicit_funds', 'owner_identity.record_bsn', 'target_identity.record_bsn');
+        $pass->loadMissing('type', 'explicit_funds', 'owner_identity.record_bsn', 'target_identity.record_bsn');
 
-        $names = $pass->types->pluck('name')->all();
         $fundIds = $pass->explicit_funds->modelKeys();
-
-        sort($names, SORT_STRING);
         sort($fundIds, SORT_NUMERIC);
 
         return [
             'external_id' => $pass->external_id,
             'owner_bsn' => $pass->owner_identity->bsn,
             'target_bsn' => $pass->target_identity->bsn,
-            'type_names' => $names,
+            'type_name' => $pass->type?->name,
             'fund_ids' => $fundIds,
             'print_label' => $pass->print_label,
             'state' => $pass->state,

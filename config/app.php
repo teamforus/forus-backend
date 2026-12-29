@@ -205,6 +205,8 @@ return [
 
         App\Services\FileService\FileServiceProvider::class,
         App\Services\MediaService\MediaServiceProvider::class,
+        App\Services\MeAppApiService\MeAppApiServiceProvider::class,
+        App\Services\MeAppApiService\ScrambleServiceProvider::class,
         App\Services\CmsService\CmsServiceProvider::class,
         App\Services\GeocodeService\GeocodeServiceProvider::class,
         App\Services\QueryCounterService\QueryCounterServiceProvider::class,
@@ -225,6 +227,7 @@ return [
         App\Services\Forus\Auth2FAService\Auth2FAServiceProvider::class,
         App\Services\MollieService\MollieServiceProvider::class,
         App\Services\IdentityProviderService\IdentityProviderServiceProvider::class,
+        App\Modules\MobileReviewAccount\MobileReviewAccountServiceProvider::class,
         App\Modules\RequesterImport\RequesterImportServiceProvider::class,
         App\Modules\VoucherPass\VoucherPassServiceProvider::class,
         App\Modules\DCP\DCPServiceProvider::class,

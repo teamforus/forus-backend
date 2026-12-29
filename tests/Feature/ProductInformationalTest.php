@@ -27,7 +27,7 @@ class ProductInformationalTest extends TestCase
      * @throws Throwable
      * @return void
      */
-    public function testProductInformationalCanNotBeReserved(): void
+    public function testInformationalProductCannotBeReservedWhenReservationsAreDisabled(): void
     {
         $organization = $this->makeTestOrganization($this->makeIdentity());
         $fund = $this->makeTestFund($organization);
@@ -37,15 +37,15 @@ class ProductInformationalTest extends TestCase
         $identity = $this->makeIdentity($this->makeUniqueEmail());
         $voucher = $this->makeTestVoucher($fund, identity: $identity);
 
-        // find product that can be reserved (price type will be not informational)
         $product = $this->findProductForReservation($voucher);
         $this->assertFalse($product->price_type === Product::PRICE_TYPE_INFORMATIONAL);
 
-        // set as informational and assert validation error when creating reservation
-        $product->update(['price_type' => Product::PRICE_TYPE_INFORMATIONAL]);
+        $product->update([
+            'price_type' => Product::PRICE_TYPE_INFORMATIONAL,
+            'reservation_enabled' => false,
+        ]);
 
-        $response = $this->makeReservationStoreRequest($voucher, $product);
-        $response->assertJsonValidationErrorFor('product_id');
+        $this->makeReservationStoreRequest($voucher, $product)->assertJsonValidationErrorFor('product_id');
     }
 
     /**

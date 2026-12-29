@@ -57,7 +57,7 @@ class ReimbursementsExportTest extends DuskTestCase
                 $this->selectDashboardOrganization($browser, $implementation->organization);
 
                 // Go to list, open export modal and assert all export fields in file
-                $this->goToReimbursementsPage($browser);
+                $this->goToDashboardReimbursementsPage($browser);
                 $this->searchTable($browser, '@tableReimbursement', $reimbursement->voucher->identity->email, $reimbursement->id);
 
                 $fields = Arr::pluck(ReimbursementsSponsorExport::getExportFields(), 'name');

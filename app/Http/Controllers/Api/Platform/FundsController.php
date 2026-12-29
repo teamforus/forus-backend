@@ -40,8 +40,8 @@ class FundsController extends Controller
         $query = (new FundSearch($request->only([
             'tag', 'tag_id', 'organization_id', 'fund_id', 'fund_ids', 'q', 'implementation_id',
             'with_external', 'has_products', 'has_providers', 'order_by', 'order_dir',
-            'tag_ids', 'organization_ids', 'organization_scope',
-        ]), ImplementationQuery::queryFundsByState(Fund::STATE_ACTIVE)))->query();
+            'tag_ids', 'organization_ids', 'organization_scope', 'in_wallet',
+        ]), ImplementationQuery::queryFundsByState(Fund::STATE_ACTIVE)))->query($request->user()?->id);
 
         $organizations = Organization::whereIn('id', (clone $query)->select('organization_id'))->get();
         $organizations = $organizations->map(fn (Organization $item) => $item->only('id', 'name'));

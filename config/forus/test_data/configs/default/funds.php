@@ -236,6 +236,23 @@ $gelrepasCriteria = [
     ],
 ];
 
+$gelrepasDescription = <<<'MARKDOWN'
+    Met de Gelrepas kun je extra tegoed krijgen voor bijvoorbeeld schoolspullen, kleding of de dierenarts.
+
+    In de tabel zie je voor wie elk tegoed bedoeld is, waarvoor je het kunt gebruiken en welk bedrag erbij hoort.
+
+    ## Extra tegoeden
+
+    | Tegoed | Leeftijd | Omschrijving | Tegoed |
+    | --- | --- | --- | --- |
+    | Schoolkosten Basisonderwijs | 4 t/m 11 jaar | Schoolspullentegoed voor de basisschool. | €63,- |
+    | Schoolkosten Voortgezet onderwijs | 12 t/m 17 jaar | Schoolspullentegoed voor het voortgezet onderwijs of het MBO. | €125,- |
+    | Kledingtegoed 0-3 jaar | 0 t/m 3 jaar | Tegoed voor (sport)kleding. | €125,- |
+    | Kledingtegoed 4-17 jaar | 4 t/m 17 jaar | Tegoed voor (sport)kleding. | €190,- |
+    | Peuteropvang | 2 t/m 3 jaar | korting van maximaal € 27,- per maand op de peuteropvang. | €324,- |
+    | Dierenarts | Hoofdpashouder | Tegoed voor dierenartskosten. | €180,- |
+    MARKDOWN;
+
 return [
     'Zuidhorn' => [
         'test_reservations' => false,
@@ -271,6 +288,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
         ],
     ],
     'Nijmegen II' => [
@@ -287,6 +305,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
             'allow_physical_cards' => true,
         ],
         'fund_criteria' => [[
@@ -370,6 +389,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
             'allow_voucher_payouts' => true,
             'iban_record_key' => 'iban',
             'iban_name_record_key' => 'iban_name',
@@ -458,6 +478,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
         ],
         'fund_amount_presets' => [
             [ 'name' => 'Preset #1', 'amount' => '10.00'],
@@ -612,6 +633,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
             'allow_physical_cards' => true,
             'allow_fund_request_prefill' => true,
 
@@ -906,6 +928,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
             'allow_physical_cards' => true,
             'allow_fund_request_prefill' => true,
 
@@ -2495,6 +2518,7 @@ return [
             'show_subsidies' => true,
             'show_qr_limits' => true,
             'show_requester_limits' => true,
+            'show_payment_source' => true,
         ],
     ],
     'Gelrepas (Arnhem)' => [
@@ -2512,9 +2536,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2551,9 +2577,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2590,9 +2618,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2626,9 +2656,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2667,9 +2699,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2706,9 +2740,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2747,9 +2783,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2809,9 +2847,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2844,9 +2884,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2885,9 +2927,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2920,9 +2964,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2956,9 +3002,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -2992,9 +3040,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3031,9 +3081,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3072,9 +3124,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3110,9 +3164,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3149,9 +3205,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3188,9 +3246,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3229,9 +3289,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3267,9 +3329,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3306,9 +3370,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3345,9 +3411,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3384,9 +3452,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3425,9 +3495,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3463,9 +3535,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3502,9 +3576,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3541,9 +3617,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3580,9 +3658,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3621,9 +3701,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3656,9 +3738,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3692,9 +3776,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3728,9 +3814,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3764,9 +3852,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3805,9 +3895,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3840,9 +3932,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3876,9 +3970,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],
@@ -3917,9 +4013,11 @@ return [
             ],
         ],
         'fund' => [
-            'state' => 'paused',
-            'start_date' => '2027-01-01',
-            'end_date' => '2027-12-31',
+            'description' => $gelrepasDescription,
+            // Uncomment to reproduce voucher creation before the fund starts.
+            // 'state' => 'paused',
+            // 'start_date' => '2027-01-01',
+            // 'end_date' => '2027-12-31',
             'external' => false,
             'auto_requests_validation' => false,
         ],

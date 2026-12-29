@@ -130,7 +130,99 @@ trait MakesProductReservations
     }
 
     /**
+     * @param ProductReservation $reservation
+     * @param Voucher $voucher
+     * @param Product $product
+     * @return void
+     */
+    protected function assertAcceptedProviderReservation(
+        ProductReservation $reservation,
+        Voucher $voucher,
+        Product $product,
+    ): void {
+        $this->assertSame(ProductReservation::STATE_ACCEPTED, $reservation->state);
+        $this->assertSame($voucher->id, $reservation->voucher_id);
+        $this->assertSame($product->id, $reservation->product_id);
+        $this->assertNotNull($reservation->voucher_transaction);
+        $this->assertNotNull($reservation->product_voucher);
+        $this->assertSame($voucher->id, $reservation->product_voucher->parent_id);
+        $this->assertSame($reservation->product_voucher->id, $reservation->voucher_transaction->voucher_id);
+        $this->assertSame($product->organization_id, $reservation->voucher_transaction->organization_id);
+        $this->assertSame($reservation->price, $reservation->voucher_transaction->product_price);
+        $this->assertEquals($product->price, $reservation->voucher_transaction->amount);
+    }
+
+    /**
+     * @param Product $product
+     * @param Voucher $voucher
+     * @return array
+     */
+    protected function reservationFields(Product $product, Voucher $voucher): array
+    {
+        return [
+            'product_id' => $product->id,
+            'voucher_id' => $voucher->id,
+            'first_name' => 'John',
+            'last_name' => 'Doe',
+        ];
+    }
+
+    /**
+     * Use a voucher with no prior reservations, child vouchers or transactions.
+     *
+     * @param Voucher $voucher
+     * @param array $fields
+     * @param array $quote
+     * @param array $headers
+     * @param string $error
+     * @return void
+     */
+    protected function assertSelectionRejected(
+        Voucher $voucher,
+        array $fields,
+        array $quote,
+        array $headers,
+        string $error,
+    ): void {
+        $this
+            ->apiValidateReservationFieldsRequest($fields, $headers)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors($error);
+
+        $this->assertBookingRejectedOnUnusedVoucher($voucher, [...$fields, 'quote' => $quote], $headers, $error);
+    }
+
+    /**
+     * @param Voucher $voucher
+     * @param array $data
+     * @param array $headers
+     * @param string $error
+     * @return void
+     */
+    protected function assertBookingRejectedOnUnusedVoucher(
+        Voucher $voucher,
+        array $data,
+        array $headers,
+        string $error,
+    ): void {
+        $balance = $voucher->amount_available;
+        $payments = ReservationExtraPayment::withTrashed()->count();
+
+        $this
+            ->apiStoreProductReservationRequest($data, $headers)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors($error);
+
+        $this->assertDatabaseMissing('product_reservations', ['voucher_id' => $voucher->id]);
+        $this->assertDatabaseMissing('vouchers', ['parent_id' => $voucher->id]);
+        $this->assertDatabaseMissing('voucher_transactions', ['voucher_id' => $voucher->id]);
+        $this->assertSame($payments, ReservationExtraPayment::withTrashed()->count());
+        $this->assertSame($balance, $voucher->refresh()->amount_available);
+    }
+
+    /**
      * @param bool $withReservation
+     * @throws Throwable
      * @return array{
      *     fund: Fund,
      *     product: Product,

@@ -5,9 +5,6 @@ namespace App\Services\CmsService\ImplementationBlocks\Configs;
 class CalloutCmsBlockConfig extends CmsBlockConfig
 {
     public const string KEY = 'callout';
-    public const string CONTENT_ALIGNMENT_LEFT = 'left';
-    public const string CONTENT_ALIGNMENT_CENTER = 'center';
-    public const string CONTENT_ALIGNMENT_RIGHT = 'right';
 
     /**
      * @return string
@@ -101,25 +98,9 @@ class CalloutCmsBlockConfig extends CmsBlockConfig
                 'required_if' => ['button_enabled', true],
                 'default' => false,
                 'translatable' => false,
-            ], [
-                'key' => 'content_alignment',
-                'name' => $this->fieldText('content_alignment', 'name'),
-                'type' => self::TYPE_TEXT,
-                'control' => self::CONTROL_SELECT,
-                'options' => [[
-                    'value' => self::CONTENT_ALIGNMENT_LEFT,
-                    'name' => $this->fieldOptionText('content_alignment', self::CONTENT_ALIGNMENT_LEFT),
-                ], [
-                    'value' => self::CONTENT_ALIGNMENT_CENTER,
-                    'name' => $this->fieldOptionText('content_alignment', self::CONTENT_ALIGNMENT_CENTER),
-                ], [
-                    'value' => self::CONTENT_ALIGNMENT_RIGHT,
-                    'name' => $this->fieldOptionText('content_alignment', self::CONTENT_ALIGNMENT_RIGHT),
-                ]],
-                'required' => false,
-                'default' => self::CONTENT_ALIGNMENT_LEFT,
-                'translatable' => false,
-            ]];
+            ],
+            $this->contentAlignmentField(),
+        ];
     }
 
     /**

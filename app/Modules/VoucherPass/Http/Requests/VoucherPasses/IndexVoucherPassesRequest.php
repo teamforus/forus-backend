@@ -24,7 +24,7 @@ class IndexVoucherPassesRequest extends BaseFormRequest
     {
         return [
             'q' => $this->qRule(),
-            'state' => ['nullable', Rule::in([VoucherPass::STATE_ACTIVE, VoucherPass::STATE_DEACTIVATED])],
+            'state' => ['nullable', Rule::in(VoucherPass::STATES)],
             'print_requested' => 'nullable|boolean',
             'page' => $this->pageRule(),
             'per_page' => $this->perPageRule(),

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Exports;
 
 use App\Exports\VoucherTransactionsSponsorExport;
+use App\Models\Enums\ProductPaymentSource;
 use App\Models\Organization;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
@@ -61,14 +62,20 @@ class VoucherTransactionsSponsorExportTest extends TestCase
         // Assert specific fields
         $url = sprintf($this->apiExportUrl, $organization->id) . '?' . http_build_query([
             'data_format' => 'csv',
-            'fields' => ['id'],
+            'fields' => ['id', 'amount_extra_cash', 'amount_external'],
         ]);
 
         $response = $this->getJson($url, $apiHeaders);
 
-        $this->assertExportedData($response, $transaction, [
+        $rows = $this->assertCsvExportResponse($response);
+
+        $this->assertExportHeaders($rows, [
             VoucherTransactionsSponsorExport::trans('id'),
+            VoucherTransactionsSponsorExport::trans('amount_extra_cash'),
+            VoucherTransactionsSponsorExport::trans('amount_external'),
         ]);
+
+        $this->assertSame([(string) $transaction->id, '0', '29.75'], $rows[1]);
     }
 
     /**
@@ -84,7 +91,10 @@ class VoucherTransactionsSponsorExportTest extends TestCase
             ->each(function (Voucher $voucher) use ($fund) {
                 $employee = $fund->organization->employees[0];
                 $params = [
-                    'amount' => $voucher->amount,
+                    'amount' => '0.00',
+                    'amount_voucher' => '0.00',
+                    'payment_source' => ProductPaymentSource::External,
+                    'amount_external' => '29.75',
                     'product_id' => $voucher->product_id,
                     'employee_id' => $employee?->id,
                     'branch_id' => $employee?->office?->branch_id,

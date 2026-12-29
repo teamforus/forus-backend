@@ -22,12 +22,17 @@ class FundSearch extends BaseSearch
     }
 
     /**
+     * @param int|null $identityId
      * @return Builder|Relation|Fund
      */
-    public function query(): Builder|Relation|Fund
+    public function query(?int $identityId = null): Builder|Relation|Fund
     {
         /** @var Builder|Relation|Fund $builder */
         $builder = parent::query();
+
+        if ($this->getFilter('in_wallet')) {
+            FundQuery::whereInWallet($builder, $identityId);
+        }
 
         if (!$this->getFilter('with_archived', false)) {
             $builder->where('archived', false);
@@ -152,6 +157,7 @@ class FundSearch extends BaseSearch
         return Fund::query()
             ->fromSub($builder, 'funds')
             ->orderBy($orderBy, $orderDir)
-            ->oldest('created_at');
+            ->oldest('created_at')
+            ->oldest('id');
     }
 }

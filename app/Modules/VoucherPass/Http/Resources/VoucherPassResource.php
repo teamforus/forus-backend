@@ -15,7 +15,7 @@ class VoucherPassResource extends BaseJsonResource
         'owner_identity.record_bsn', 'target_identity.record_bsn', 'explicit_funds', 'employee.identity.primary_email',
     ];
 
-    public const array LOAD_NESTED = ['types' => VoucherPassTypeResource::class];
+    public const array LOAD_NESTED = ['type' => VoucherPassTypeResource::class];
 
     /**
      * @param Request $request
@@ -33,7 +33,7 @@ class VoucherPassResource extends BaseJsonResource
             'owner_bsn' => $pass->owner_identity->bsn,
             'target_bsn' => $pass->target_identity->bsn,
             'employee_email' => $pass->employee?->identity?->email,
-            'types' => VoucherPassTypeResource::collection($pass->types),
+            'type' => $pass->type ? new VoucherPassTypeResource($pass->type) : null,
             'fund_ids' => $pass->explicit_funds->modelKeys(),
             ...$this->makeTimestamps($pass->only([
                 'created_at', 'updated_at',
