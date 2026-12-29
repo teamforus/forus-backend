@@ -7,7 +7,7 @@
   "nodes": {
     "pass-lost-or-stolen": {
       "type": "decision",
-      "label": "Even ter controle: is jouw pas gestolen of ben je jouw pas kwijt?",
+      "label": "Is je pas gestolen, kwijt of kapot?",
       "options": [
         {
           "label": "Ja",
