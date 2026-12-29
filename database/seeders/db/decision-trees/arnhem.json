@@ -7,7 +7,7 @@
   "nodes": {
     "welfare-benefits": {
       "type": "decision",
-      "label": "Bijstand?",
+      "label": "Bijstandsuitkering?",
       "description": "Zie de bijstandsnorm op rijksoverheid.nl.",
       "options": [
         {
@@ -24,7 +24,7 @@
     },
     "debt-restructuring": {
       "type": "decision",
-      "label": "Schuldsanering, minnelijke regeling of kwijtschelding van gemeentelijke belastingen?",
+      "label": "Heb je een schuldregeling of kwijtschelding van gemeentelijke belastingen?",
       "options": [
         {
           "label": "Ja",
@@ -48,7 +48,7 @@
           "next": "student-single"
         },
         {
-          "label": "Getrouwd/samenwonend",
+          "label": "Samenwonend",
           "value": "together",
           "next": "student-together"
         },
@@ -58,7 +58,7 @@
           "next": "minor-child-single-parent"
         },
         {
-          "label": "Getrouwd/samenwonend met kinderen",
+          "label": "Samenwonend met kinderen",
           "value": "together_kids",
           "next": "minor-child-together-kids"
         }
@@ -98,7 +98,7 @@
     },
     "income-single-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 1.809,56?",
+      "label": "Inkomen t/m € 1.848,83",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -115,7 +115,7 @@
     },
     "income-single": {
       "type": "decision",
-      "label": "Inkomen tot € 1.618,19?",
+      "label": "Inkomen t/m € 1.650,78",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -132,7 +132,7 @@
     },
     "assets-single": {
       "type": "decision",
-      "label": "Vermogen tot € 8.000?",
+      "label": "Vermogen t/m € 8.265",
       "options": [
         {
           "label": "Ja",
@@ -165,7 +165,7 @@
     },
     "retirement-age-together": {
       "type": "decision",
-      "label": "Pensioenleeftijd van een van jullie?",
+      "label": "Een van jullie op pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -181,7 +181,7 @@
     },
     "income-together-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.480,76?",
+      "label": "Inkomen t/m € 2.535,13?",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -198,7 +198,7 @@
     },
     "income-together": {
       "type": "decision",
-      "label": "Inkomen tot € 2.311,68?",
+      "label": "Inkomen t/m € 2.358,24?",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -215,7 +215,7 @@
     },
     "assets-together": {
       "type": "decision",
-      "label": "Vermogen tot € 16.000?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -231,7 +231,7 @@
     },
     "minor-child-single-parent": {
       "type": "decision",
-      "label": "Kind onder 18?",
+      "label": "Kind onder de 18 jaar?",
       "description": "Jongeren van 18+ vragen zelf aan.",
       "options": [
         {
@@ -264,7 +264,7 @@
     },
     "income-single-parent-minor-child-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 1.960,36?",
+      "label": "Inkomen t/m € 2.156,97?",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -281,7 +281,7 @@
     },
     "income-single-parent-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 1.753,04?",
+      "label": "Inkomen t/m € 1.925,91?",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -298,7 +298,7 @@
     },
     "assets-single-parent-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 16.000?",
+      "label": "Vermogen tot € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -346,7 +346,7 @@
     },
     "income-single-parent-no-minor-child-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 1.809,56?",
+      "label": "Inkomen t/m € 1.848,83?",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -363,7 +363,7 @@
     },
     "income-single-parent-no-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 1.618,19?",
+      "label": "Inkomen t/m € 1.650,78?",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -380,7 +380,7 @@
     },
     "assets-single-parent-no-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 8.000?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -444,7 +444,7 @@
     },
     "income-together-kids-minor-child-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.687,49?",
+      "label": "Inkomen t/m € 2.957,65?",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -461,7 +461,7 @@
     },
     "income-together-kids-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 2.504,32?",
+      "label": "Inkomen t/m € 2.751,28?",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -478,7 +478,7 @@
     },
     "assets-together-kids-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 16.000?",
+      "label": "Vermogen tot € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -526,7 +526,7 @@
     },
     "income-together-kids-no-minor-child-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.480,76?",
+      "label": "Inkomen t/m € 2.535,13?",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -543,7 +543,7 @@
     },
     "income-together-kids-no-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 2.311,68?",
+      "label": "Inkomen t/m € 2.358,24?",
       "description": "Inkomen exclusief vakantiegeld, inclusief kinder- en partneralimentatie.",
       "options": [
         {
@@ -560,7 +560,7 @@
     },
     "assets-together-kids-no-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 16.000?",
+      "label": "Vermogen tot € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -624,7 +624,7 @@
     },
     "not-eligible-student-income": {
       "type": "result",
-      "label": "Niet in aanmerking: inkomen te hoog.",
+      "label": "Als student kom je niet in aanmerking voor de Gelrepas, tenzij je een kind hebt.",
       "eligible": false,
       "button": false
     },
@@ -642,19 +642,19 @@
     },
     "not-eligible-student-young-adults-apply-themselves": {
       "type": "result",
-      "label": "Studenten komen niet in aanmerking. Jongeren van 18 jaar en ouder vragen zelf aan.",
+      "label": "Studenten komen niet in aanmerking. Jongeren vanaf 18 jaar kunnen zelf een aanvraag doen.",
       "eligible": false,
       "button": false
     },
     "eligible-young-adults-apply-themselves": {
       "type": "result",
-      "label": "Je komt in aanmerking. Jongeren van 18 jaar en ouder vragen zelf aan.",
+      "label": "Je komt in aanmerking. Jongeren vanaf 18 jaar kunnen zelf een aanvraag doen.",
       "eligible": true,
       "button": true
     },
     "eligible-together-young-adults-apply-themselves": {
       "type": "result",
-      "label": "Jullie komen in aanmerking. Jongeren van 18 jaar en ouder vragen zelf aan.",
+      "label": "Jullie komen in aanmerking. Jongeren vanaf 18 jaar kunnen zelf een aanvraag doen.",
       "eligible": true,
       "button": true
     }
