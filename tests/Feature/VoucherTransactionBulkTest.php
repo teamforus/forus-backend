@@ -13,6 +13,7 @@ use Tests\Traits\MakesTestBankConnections;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesVoucherTransaction;
+use Throwable;
 
 class VoucherTransactionBulkTest extends TestCase
 {
@@ -24,6 +25,7 @@ class VoucherTransactionBulkTest extends TestCase
     use MakesTestBankConnections;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherTransactionBulkCreate(): void
@@ -50,6 +52,7 @@ class VoucherTransactionBulkTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherTransactionBulkCreateByCommand(): void
@@ -74,6 +77,7 @@ class VoucherTransactionBulkTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherTransactionMeta(): void
@@ -123,6 +127,7 @@ class VoucherTransactionBulkTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherTransactionExportSepa(): void
@@ -171,6 +176,7 @@ class VoucherTransactionBulkTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherTransactionSetAccepted(): void

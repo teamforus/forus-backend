@@ -45,8 +45,9 @@ use App\Modules\MobileReviewAccount\Models\MobileReviewAccount;
 use App\Modules\MobileReviewAccount\Services\MobileReviewAccountService;
 use App\Modules\RequesterImport\Models\RequesterImportRow;
 use App\Modules\RequesterImport\Services\RequesterImportProfileSyncService;
+use App\Modules\RequesterImport\Services\RequesterImportRowsService;
+use App\Modules\Voucher\Services\ProfileVoucherAwardService;
 use App\Modules\VoucherPass\Models\VoucherPass;
-use App\Modules\VoucherPass\Models\VoucherPassType;
 use App\Rules\BsnRule;
 use App\Scopes\Builders\FundQuery;
 use App\Scopes\Builders\ProductQuery;
@@ -84,7 +85,7 @@ class TestData
     private array|NestedsetCollection $productCategories;
 
     private Generator $faker;
-    private array $seededIdentityNames = [];
+    private array $seededIdentityDetails = [];
 
     public function __construct()
     {
@@ -115,10 +116,11 @@ class TestData
     /**
      * @param string|null $email
      * @param bool $print
+     * @param array{given_name: string, family_name: string, gender: string}|null $details
      * @throws Throwable
      * @return Identity|null
      */
-    public function makeIdentity(?string $email = null, bool $print = false): ?Identity
+    public function makeIdentity(?string $email = null, bool $print = false, ?array $details = null): ?Identity
     {
         $emailPattern = $this->config('fund_request_email_pattern');
         $emailSlug = Str::kebab(substr($this->faker->text(rand(15, 30)), 0, -1));
@@ -128,17 +130,17 @@ class TestData
             $emailSlug . '-' . $this->integerToRoman($this->emailNth++),
         ));
 
-        $names = [
+        $details ??= [
             'given_name' => $this->faker->firstName(),
             'family_name' => $this->faker->lastName(),
         ];
 
         $identity = Identity::build(email: $email, records: [
             'primary_email' => $email,
-            ...$names,
+            ...$details,
         ]);
 
-        $this->seededIdentityNames[$identity->id] = $names;
+        $this->seededIdentityDetails[$identity->id] = $details;
 
         $identity->primary_email->setVerified();
         $proxy = Identity::makeProxy('confirmation_code', $identity, 'active');
@@ -156,7 +158,11 @@ class TestData
      */
     public function makePrimaryIdentity(): ?Identity
     {
-        return $this->makeIdentity($this->config('primary_email'));
+        return $this->makeIdentity($this->config('primary_email'), details: [
+            'given_name' => 'Jan',
+            'family_name' => 'de Vries',
+            'gender' => 'mannelijk',
+        ]);
     }
 
     /**
@@ -398,15 +404,14 @@ class TestData
                 $voucher->buyProductVoucher($product);
             }
 
+            [$min, $max] = $this->voucherTransactionRange($prevalidation->fund);
+
             while ($voucher->amount_available > ($voucher->amount / 3)) {
                 $product = Product::find((random_int(0, 10) > 6 && $productIds->count()) ? $productIds->random() : null);
 
                 $transaction = $voucher->transactions()->forceCreate([
                     'voucher_id' => $voucher->id,
-                    'amount' => ($product && !$product->sold_out) ? $product->price : random_int(
-                        (int) $this->config('voucher_transaction_min'),
-                        (int) $this->config('voucher_transaction_max')
-                    ),
+                    'amount' => ($product && !$product->sold_out) ? $product->price : random_int($min, $max),
                     'product_id' => ($product && !$product->sold_out) ? $product->id : null,
                     'address' => $this->tokenGenerator->address(),
                     'organization_id' => $voucher->fund->provider_organizations_approved->pluck('id')->random(),
@@ -925,8 +930,29 @@ class TestData
     public function makeFundFormulaProducts(): void
     {
         foreach (Fund::get() as $fund) {
-            foreach ($this->config("funds.$fund->name.fund_formula_products", []) as $formula) {
+            $config = $this->config("funds.$fund->name", []);
+
+            foreach ($config['fund_formula_products'] ?? [] as $formula) {
                 $product = Product::findOrFail($formula['product_id']);
+
+                if (
+                    ($config['ensure_formula_product_approval'] ?? false) &&
+                    ProductQuery::approvedForFundsFilter(Product::whereKey($product->id), $fund->id)->doesntExist()
+                ) {
+                    $provider = $fund->providers()->updateOrCreate([
+                        'organization_id' => $product->organization_id,
+                    ], [
+                        'state' => FundProvider::STATE_ACCEPTED,
+                        'allow_some_products' => true,
+                    ]);
+
+                    $provider->fund_provider_products()->create([
+                        'product_id' => $product->id,
+                        'price' => $product->price,
+                        'limit_total_unlimited' => true,
+                        'limit_per_identity_unlimited' => true,
+                    ]);
+                }
 
                 $model = $fund->fund_formula_products()->create([
                     ...Arr::except($formula, ['conditions']),
@@ -1538,26 +1564,50 @@ class TestData
             return $this->config("organizations.$sponsor->name.allocate_voucher_passes", false) === true;
         });
 
-        $types = VoucherPassType::query()
-            ->whereIntegerInRaw('organization_id', Arr::pluck($sponsors, 'id'))
-            ->with('funds')
-            ->get();
-
-        if ($types->isEmpty()) {
+        if (!$sponsors) {
             return;
         }
 
-        $owners = [$baseIdentity, $this->makeIdentity()];
-        $issuers = collect($sponsors)->whereIn('id', $types->pluck('organization_id'))->all();
-        $this->makePassOwnerImportRows($owners, $issuers);
+        $household = $this->makePassHousehold($baseIdentity);
+        $rows = resolve(RequesterImportRowsService::class);
+        $sync = resolve(RequesterImportProfileSyncService::class);
+        $awards = resolve(ProfileVoucherAwardService::class);
 
-        $funds = $types->flatMap(fn (VoucherPassType $type) => $type->funds)->unique('id');
+        foreach ($sponsors as $sponsor) {
+            $employee = $sponsor->employees()->where('identity_address', $sponsor->identity_address)->firstOrFail();
+            $profileIds = [];
 
-        foreach ($owners as $owner) {
+            foreach ($household as $member) {
+                $row = RequesterImportRow::firstOrCreate(['organization_id' => $sponsor->id, 'bsn' => $member['bsn']]);
+                $rows->updateRow($row, $member, $employee);
+                $profileIds[] = $sync->syncRow($row, $employee)['profile_id'];
+            }
+
+            $types = $sponsor->voucher_pass_types()->with('funds.fund_config')->get();
+            $fundIds = $types->pluck('funds')->collapse()->pluck('id')->unique()->all();
+            $typesByMainFund = [];
+
+            // Only the first configured fund determines the pass. Extra funds can belong to both pass types.
             foreach ($types as $type) {
-                $type->voucher_passes()->create([
-                    'organization_id' => $type->organization_id,
-                    'owner_identity_id' => $owner->id,
+                $key = $this->config("organizations.$sponsor->name.voucher_pass_types.$type->name.fund_keys.0");
+                $mainFund = $type->funds->sole('fund_config.key', $key);
+                $typesByMainFund[$mainFund->id] = $type;
+            }
+
+            $results = $awards->makeVouchersFromProfiles($sponsor, $employee, $fundIds, $profileIds);
+
+            foreach ($results as $result) {
+                if ($result->status === 'failed') {
+                    $this->error("$result->fundName: $result->message");
+                }
+
+                if (!$result->voucherIds || !isset($typesByMainFund[$result->fundId])) {
+                    continue;
+                }
+
+                $typesByMainFund[$result->fundId]->voucher_passes()->create([
+                    'organization_id' => $sponsor->id,
+                    'owner_identity_id' => $result->identityId,
                     'target_identity_id' => $baseIdentity->id,
                     'code' => VoucherPass::generateCode(),
                     'state' => VoucherPass::STATE_ACTIVE,
@@ -1566,25 +1616,7 @@ class TestData
                 ]);
             }
 
-            foreach ($funds as $fund) {
-                $providers = $fund->provider_organizations_approved()->wherePivot('allow_budget', true)->get();
-
-                for ($i = 0; $i < 3; $i++) {
-                    $amount = $this->faker->randomElement(['200.00', '300.00', '400.00']);
-                    $voucher = $fund->makeVoucher(identity: $owner, amount: $amount);
-
-                    if ($providers->isNotEmpty()) {
-                        $provider = $providers->random();
-                        $voucher->makeProviderPayment($provider, $provider->findEmployee($baseIdentity->address), [
-                            'amount' => min((int) $amount, random_int(
-                                (int) $this->config('voucher_transaction_min'),
-                                (int) $this->config('voucher_transaction_max'),
-                            )),
-                            'state' => VoucherTransaction::STATE_SUCCESS,
-                        ], null);
-                    }
-                }
-            }
+            $this->makePassPayments(array_merge(...array_column($results, 'voucherIds')), $baseIdentity);
         }
     }
 
@@ -1598,24 +1630,18 @@ class TestData
         $municipality = collect($this->config('record_types', []))->firstWhere('key', 'municipality_code');
         $municipalityCodes = array_column($municipality['options'] ?? [], 0);
 
-        $identityIds = array_keys($this->seededIdentityNames);
-
-        $passOwners = VoucherPass::query()
-            ->whereIntegerInRaw('owner_identity_id', $identityIds)
-            ->select('owner_identity_id as identity_id', 'organization_id');
-
         $holders = Voucher::query()
             ->join('funds', 'funds.id', '=', 'vouchers.fund_id')
-            ->whereIntegerInRaw('vouchers.identity_id', $identityIds)
+            ->whereIntegerInRaw('vouchers.identity_id', array_keys($this->seededIdentityDetails))
             ->select(['vouchers.identity_id', 'funds.organization_id'])
+            ->distinct()
             ->toBase()
-            ->union($passOwners->toBase())
             ->get()
             ->groupBy('identity_id');
 
         foreach ($holders as $identityId => $holdings) {
             $records = [
-                ...$this->seededIdentityNames[$identityId],
+                ...$this->seededIdentityDetails[$identityId],
                 'birth_date' => $this->faker->dateTimeBetween('-80 years', '-1 year')->format('Y-m-d'),
                 'street' => $faker->streetName(),
                 'house_number' => $faker->numberBetween(1, 200),
@@ -1761,14 +1787,44 @@ class TestData
     }
 
     /**
-     * @param Identity[] $owners
-     * @param Organization[] $issuers
+     * @param Identity $baseIdentity
      * @throws Throwable
-     * @return void
+     * @return array<int, array<string, string>>
      */
-    private function makePassOwnerImportRows(array $owners, array $issuers): void
+    private function makePassHousehold(Identity $baseIdentity): array
     {
-        foreach ($owners as $owner) {
+        $familyName = $this->seededIdentityDetails[$baseIdentity->id]['family_name'];
+
+        $partner = $this->makeIdentity(details: [
+            'given_name' => 'Sophie',
+            'family_name' => 'Jansen',
+            'gender' => 'vrouwelijk',
+        ]);
+
+        $emma = $this->makeIdentity(details: [
+            'given_name' => 'Emma',
+            'family_name' => $familyName,
+            'gender' => 'vrouwelijk',
+        ]);
+
+        $lucas = $this->makeIdentity(details: [
+            'given_name' => 'Lucas',
+            'family_name' => $familyName,
+            'gender' => 'mannelijk',
+        ]);
+
+        $members = [
+            [$baseIdentity, 'head', 35],
+            [$partner, 'partner', 33],
+            [$emma, 'child', 3],
+            [$lucas, 'child', 12],
+        ];
+
+        $home = ['street' => 'Parklaan', 'house_number' => '12', 'postal_code' => '6811 AB'];
+        $partnerHome = ['street' => 'Kerkstraat', 'house_number' => '27', 'postal_code' => '6814 CD'];
+        $household = [];
+
+        foreach ($members as [$owner, $role, $age]) {
             if (!$owner->bsn) {
                 do {
                     $bsn = self::randomFakeBsn();
@@ -1776,16 +1832,82 @@ class TestData
 
                 $owner->setBsnRecord($bsn);
             }
+
+            $details = $this->seededIdentityDetails[$owner->id];
+
+            $household[] = [
+                'bsn' => $owner->bsn,
+                'client_number' => "demo-$owner->id",
+                'reference_person_bsn' => $baseIdentity->bsn,
+                'household_role' => $role,
+                ...$details,
+                'initials' => mb_substr($details['given_name'], 0, 1),
+                'birth_date' => today()->subYearsNoOverflow($age)->toDateString(),
+                'companion_pass' => RecordType::TYPE_BOOL_OPTION_NO,
+                'has_pet' => $role === 'head' ? RecordType::TYPE_BOOL_OPTION_YES : RecordType::TYPE_BOOL_OPTION_NO,
+                'municipality_code' => '2020',
+                'city' => 'Arnhem',
+                ...($role === 'partner' ? $partnerHome : $home),
+            ];
         }
 
-        $syncService = resolve(RequesterImportProfileSyncService::class);
+        return $household;
+    }
 
-        foreach ($issuers as $sponsor) {
-            $employee = $sponsor->employees()->where('identity_address', $sponsor->identity_address)->firstOrFail();
+    /**
+     * @param Fund $fund
+     * @return array{int, int}
+     */
+    private function voucherTransactionRange(Fund $fund): array
+    {
+        $config = $this->getConfigData();
+        $fundConfig = $config['funds'][$fund->name] ?? [];
 
-            foreach ($owners as $owner) {
-                $row = RequesterImportRow::firstOrCreate(['organization_id' => $sponsor->id, 'bsn' => $owner->bsn]);
-                $syncService->syncRow($row, $employee);
+        return [
+            (int) ($fundConfig['voucher_transaction_min'] ?? $config['voucher_transaction_min']),
+            (int) ($fundConfig['voucher_transaction_max'] ?? $config['voucher_transaction_max']),
+        ];
+    }
+
+    /**
+     * @param int[] $voucherIds
+     * @param Identity $baseIdentity
+     * @throws Throwable
+     * @return void
+     */
+    private function makePassPayments(array $voucherIds, Identity $baseIdentity): void
+    {
+        $vouchers = Voucher::whereKey($voucherIds)->whereNull('product_id')->with('fund')->get();
+
+        foreach ($vouchers as $voucher) {
+            [$min, $max] = $this->voucherTransactionRange($voucher->fund);
+            $remaining = (int) ($voucher->amount / 2);
+
+            if ($remaining < $min || $max < $min) {
+                continue;
+            }
+
+            $provider = $voucher->fund->provider_organizations_approved()
+                ->wherePivot('allow_budget', true)
+                ->inRandomOrder()
+                ->first();
+
+            if (!$provider) {
+                continue;
+            }
+
+            $employee = $provider->findEmployee($baseIdentity->address);
+            $count = random_int(1, 10);
+
+            for ($i = 0; $i < $count && $remaining >= $min; $i++) {
+                $amount = random_int($min, min($max, $remaining));
+
+                $voucher->makeProviderPayment($provider, $employee, [
+                    'amount' => $amount,
+                    'state' => VoucherTransaction::STATE_SUCCESS,
+                ], null);
+
+                $remaining -= $amount;
             }
         }
     }
@@ -1821,7 +1943,7 @@ class TestData
         SupportCollection $options,
     ): array {
         $faker = fake('nl_NL');
-        $names = $this->seededIdentityNames[$requester->id];
+        $names = $this->seededIdentityDetails[$requester->id];
 
         // the first eight applications cover zero to three children with and without a partner
         $hasPartner = $index % 2 === 1;

@@ -9,6 +9,7 @@ use App\Models\Organization;
 use Illuminate\Foundation\Testing\WithFaker;
 use Laravel\Dusk\Browser;
 use Tests\Browser\Traits\HasFrontendActions;
+use Tests\Browser\Traits\RollbackModelsTrait;
 use Tests\DuskTestCase;
 use Tests\Traits\MakesTestFundRequests;
 use Tests\Traits\MakesTestFunds;
@@ -20,6 +21,7 @@ class FundActionsTest extends DuskTestCase
     use WithFaker;
     use MakesTestFunds;
     use HasFrontendActions;
+    use RollbackModelsTrait;
     use MakesTestFundRequests;
     use MakesTestOrganizations;
 
@@ -181,44 +183,57 @@ class FundActionsTest extends DuskTestCase
             'payout' => $this->getPayoutFundSettings(),
         };
 
-        $this->browse(function (Browser $browser) use ($implementation, $fundConfigs, $type) {
-            $requester = $this->makeIdentity($this->makeUniqueEmail());
-            $fund = $this->createFund($implementation->organization, $fundConfigs);
+        $this->rollbackModels([
+            [$implementation, $implementation->only(['digid_enabled', 'digid_required'])],
+        ], function () use ($implementation, $fundConfigs) {
+            $implementation->forceFill([
+                'digid_enabled' => false,
+                'digid_required' => false,
+            ])->save();
 
-            $browser->visit($implementation->urlWebshop())->waitFor('@headerTitle');
-            $this->loginIdentity($browser, $requester);
+            $this->browse(function (Browser $browser) use ($implementation, $fundConfigs) {
+                $requester = $this->makeIdentity($this->makeUniqueEmail());
+                $fund = $this->createFund($implementation->organization, $fundConfigs);
 
-            // Fund activate page: assert pending fund request shown
-            $browser->visit($implementation->urlWebshop("fondsen/$fund->id/activeer"));
-            $browser->waitFor('@fundRequestOptions')->assertPresent('@fundRequestOptions');
-            $browser->assertMissing('@approvedFundRequest');
-            $browser->assertMissing('@existingFundRequest');
+                $browser->visit($implementation->urlWebshop())->waitFor('@headerTitle');
+                $this->loginIdentity($browser, $requester);
 
-            // create a fund request and assert only fund request pending button present
-            $fundRequest = $this->setCriteriaAndMakeFundRequest($requester, $fund, $fundConfigs['requester_records']);
+                // Fund activate page: assert pending fund request shown
+                $browser->visit($implementation->urlWebshop("fondsen/$fund->id/activeer"));
+                $browser->waitFor('@fundRequestOptions')->assertPresent('@fundRequestOptions');
+                $browser->assertMissing('@approvedFundRequest');
+                $browser->assertMissing('@existingFundRequest');
 
-            $browser->refresh();
-            $browser->waitFor('@existingFundRequest')->assertPresent('@existingFundRequest');
-            $browser->assertMissing('@approvedFundRequest');
-            $browser->assertMissing('@fundRequestOptions');
+                // create a fund request and assert only fund request pending button present
+                $fundRequest = $this->setCriteriaAndMakeFundRequest(
+                    $requester,
+                    $fund,
+                    $fundConfigs['requester_records'],
+                );
 
-            // approve fund request and assert only voucher or payout button present
-            $this->approveFundRequest($fundRequest);
+                $browser->refresh();
+                $browser->waitFor('@existingFundRequest')->assertPresent('@existingFundRequest');
+                $browser->assertMissing('@approvedFundRequest');
+                $browser->assertMissing('@fundRequestOptions');
 
-            $browser->refresh();
-            $browser->waitFor('@approvedFundRequest')->assertPresent('@approvedFundRequest');
-            $browser->assertMissing('@existingFundRequest');
-            $browser->assertMissing('@fundRequestOptions');
+                // approve fund request and assert only voucher or payout button present
+                $this->approveFundRequest($fundRequest);
 
-            // Create fund with same criteria
-            $fund2 = $this->createFund($implementation->organization, $fundConfigs);
-            $browser->refresh();
+                $browser->refresh();
+                $browser->waitFor('@approvedFundRequest')->assertPresent('@approvedFundRequest');
+                $browser->assertMissing('@existingFundRequest');
+                $browser->assertMissing('@fundRequestOptions');
 
-            // assert voucher received and redirected to voucher details
-            $browser
-                ->visit($implementation->urlWebshop("fondsen/$fund2->id/activeer"))
-                ->waitFor('@voucherTitle')
-                ->assertSee($fund2->name);
+                // Create fund with same criteria
+                $fund2 = $this->createFund($implementation->organization, $fundConfigs);
+                $browser->refresh();
+
+                // assert voucher received and redirected to voucher details
+                $browser
+                    ->visit($implementation->urlWebshop("fondsen/$fund2->id/activeer"))
+                    ->waitFor('@voucherTitle')
+                    ->assertSee($fund2->name);
+            });
         });
     }
 
@@ -258,15 +273,24 @@ class FundActionsTest extends DuskTestCase
             'end_date' => now()->addYear(),
         ]);
 
-        $this->browse(function (Browser $browser) use ($implementation, $fund, $requester) {
-            $browser->visit($implementation->urlWebshop())->waitFor('@headerTitle');
-            $this->loginIdentity($browser, $requester);
+        $this->rollbackModels([
+            [$implementation, $implementation->only(['digid_enabled', 'digid_required'])],
+        ], function () use ($implementation, $fund, $requester) {
+            $implementation->forceFill([
+                'digid_enabled' => false,
+                'digid_required' => false,
+            ])->save();
 
-            // Fund activate page: assert pending fund request shown
-            $browser->visit($implementation->urlWebshop("fondsen/$fund->id/activeer"));
-            $browser->waitFor('@fundRequestOptions')->assertPresent('@fundRequestOptions');
-            $browser->assertMissing('@approvedFundRequest');
-            $browser->assertMissing('@existingFundRequest');
+            $this->browse(function (Browser $browser) use ($implementation, $fund, $requester) {
+                $browser->visit($implementation->urlWebshop())->waitFor('@headerTitle');
+                $this->loginIdentity($browser, $requester);
+
+                // Fund activate page: assert pending fund request shown
+                $browser->visit($implementation->urlWebshop("fondsen/$fund->id/activeer"));
+                $browser->waitFor('@fundRequestOptions')->assertPresent('@fundRequestOptions');
+                $browser->assertMissing('@approvedFundRequest');
+                $browser->assertMissing('@existingFundRequest');
+            });
         });
     }
 
@@ -281,6 +305,7 @@ class FundActionsTest extends DuskTestCase
     /**
      * @param Organization $organization
      * @param array $settings
+     * @throws Throwable
      * @return Fund
      */
     protected function createFund(Organization $organization, array $settings): Fund
@@ -349,6 +374,7 @@ class FundActionsTest extends DuskTestCase
 
     /**
      * @param FundRequest $fundRequest
+     * @throws Throwable
      * @return void
      */
     private function approveFundRequest(FundRequest $fundRequest): void

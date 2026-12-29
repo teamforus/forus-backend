@@ -241,6 +241,7 @@ trait MakesTestFundRequests
      * @param Identity $requester
      * @param Fund $fund
      * @param array $records
+     * @throws Throwable
      * @return FundRequest
      */
     protected function setCriteriaAndMakeFundRequest(Identity $requester, Fund $fund, array $records): FundRequest
@@ -261,6 +262,7 @@ trait MakesTestFundRequests
     /**
      * @param Fund $fund
      * @param Identity $identity
+     * @throws Throwable
      * @return FundRequest
      */
     protected function makeFundRequestForIdentity(Fund $fund, Identity $identity): FundRequest
@@ -286,6 +288,7 @@ trait MakesTestFundRequests
      * @param string $recordTypeKey
      * @param string|int $value
      * @param array $criteria
+     * @throws Throwable
      * @return FundRequest
      */
     protected function makeFundRequestWithRecord(

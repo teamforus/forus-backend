@@ -126,6 +126,7 @@ class PrevalidationRequestCsvUploadTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPrevalidationRequestCsvUploadValidation(): void

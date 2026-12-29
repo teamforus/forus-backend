@@ -8,6 +8,7 @@ use App\Modules\DCP\Models\DCPConnection;
 use App\Modules\VoucherPass\Models\VoucherPass;
 use App\Modules\VoucherPass\Models\VoucherPassType;
 use App\Scopes\Builders\EmployeeQuery;
+use App\Scopes\Builders\FundProviderQuery;
 use App\Scopes\Builders\FundQuery;
 use App\Scopes\Builders\IdentityQuery;
 use App\Scopes\Builders\ProductQuery;
@@ -166,6 +167,7 @@ use Illuminate\Validation\ValidationException;
  * @property-read int|null $fund_providers_allowed_extra_payments_count
  * @property-read Collection|\App\Models\FundProvider[] $fund_providers_allowed_extra_payments_full
  * @property-read int|null $fund_providers_allowed_extra_payments_full_count
+ * @property-read Collection<int, FundProvider> $fund_providers_allowed_pass_checkout
  * @property-read Collection|\App\Models\FundRequest[] $fund_requests
  * @property-read int|null $fund_requests_count
  * @property-read Collection|\App\Models\Fund[] $funds
@@ -869,6 +871,23 @@ class Organization extends Model
             ->hasMany(FundProvider::class)
             ->where('allow_extra_payments', true)
             ->where('allow_extra_payments_full', true);
+    }
+
+    /**
+     * @return HasMany
+     */
+    public function fund_providers_allowed_pass_checkout(): HasMany
+    {
+        $providers = $this->fund_providers()->where(static function (EloquentBuilder $query) {
+            $query->where('excluded', false);
+            $query->orWhere('allow_budget', true);
+        });
+
+        FundProviderQuery::whereApprovedForPayment($providers);
+
+        return $providers->whereHas('fund', static function (EloquentBuilder $fund) {
+            FundQuery::whereActiveFilter($fund)->whereRelation('organization', 'allow_voucher_passes', true);
+        });
     }
 
     /**

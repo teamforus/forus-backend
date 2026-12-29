@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestPhysicalCardTypes;
+use Throwable;
 
 class FundSearchTest extends SearchTestCase
 {
@@ -31,6 +32,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -80,6 +82,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByOrganizationId(): void
@@ -99,6 +102,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByOrganizationScope(): void
@@ -148,6 +152,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -166,6 +171,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByImplementationId(): void
@@ -183,6 +189,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByArchived(): void
@@ -204,6 +211,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByExternal(): void
@@ -225,6 +233,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByConfigured(): void
@@ -245,6 +254,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByPhysicalCardTypeId(): void
@@ -276,6 +286,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByWebshopTag(): void
@@ -299,6 +310,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByProviderTag(): void
@@ -334,6 +346,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByState(): void
@@ -406,6 +419,7 @@ class FundSearchTest extends SearchTestCase
 
     /**
      * @param string $filter
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByHasProducts(string $filter = 'has_products'): void
@@ -468,6 +482,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByHasProviders(): void
@@ -476,6 +491,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void
@@ -501,6 +517,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByName(): void
@@ -524,6 +541,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByOrganizationName(): void
@@ -548,6 +566,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByStartDate(): void
@@ -571,6 +590,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByEndDate(): void
@@ -594,6 +614,7 @@ class FundSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByOrder(): void

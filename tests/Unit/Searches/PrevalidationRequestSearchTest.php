@@ -10,6 +10,7 @@ use App\Traits\DoesTesting;
 use Illuminate\Support\Carbon;;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class PrevalidationRequestSearchTest extends SearchTestCase
 {
@@ -28,6 +29,7 @@ class PrevalidationRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -52,6 +54,7 @@ class PrevalidationRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -73,6 +76,7 @@ class PrevalidationRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByState(): void
@@ -102,6 +106,7 @@ class PrevalidationRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFilterByCreatedAt(): void
@@ -144,6 +149,7 @@ class PrevalidationRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void

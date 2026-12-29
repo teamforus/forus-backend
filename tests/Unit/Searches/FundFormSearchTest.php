@@ -10,6 +10,7 @@ use App\Traits\DoesTesting;
 use Carbon\Carbon;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class FundFormSearchTest extends SearchTestCase
 {
@@ -28,6 +29,7 @@ class FundFormSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -43,6 +45,7 @@ class FundFormSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryMatchesFormAndFundName(): void
@@ -61,6 +64,7 @@ class FundFormSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByImplementationId(): void
@@ -77,6 +81,7 @@ class FundFormSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByStateActive(): void
@@ -92,6 +97,7 @@ class FundFormSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByStateArchived(): void
@@ -107,6 +113,7 @@ class FundFormSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void

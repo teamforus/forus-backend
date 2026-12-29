@@ -13,6 +13,7 @@ use Tests\Traits\MakesProductReservations;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class ReservationExtraPaymentsSearchTest extends SearchTestCase
 {
@@ -34,6 +35,7 @@ class ReservationExtraPaymentsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -74,6 +76,7 @@ class ReservationExtraPaymentsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -98,6 +101,7 @@ class ReservationExtraPaymentsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByPaidAt(): void
@@ -130,6 +134,7 @@ class ReservationExtraPaymentsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testOrdersById(): void
@@ -159,6 +164,7 @@ class ReservationExtraPaymentsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByPrice(): void
@@ -191,6 +197,7 @@ class ReservationExtraPaymentsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByAmount(): void
@@ -223,6 +230,7 @@ class ReservationExtraPaymentsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByFundName(): void
@@ -256,6 +264,7 @@ class ReservationExtraPaymentsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByProductName(): void
@@ -291,6 +300,7 @@ class ReservationExtraPaymentsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByProviderName(): void
@@ -326,6 +336,7 @@ class ReservationExtraPaymentsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByMethod(): void

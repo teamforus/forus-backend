@@ -171,6 +171,7 @@ class VoucherTransactionsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByIdentityAddress(): void
@@ -202,6 +203,7 @@ class VoucherTransactionsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByCreatedAt(): void
@@ -258,6 +260,7 @@ class VoucherTransactionsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundState(): void
@@ -525,6 +528,7 @@ class VoucherTransactionsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByNonCancelable(): void
@@ -581,6 +585,7 @@ class VoucherTransactionsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByTransferIn(): void
@@ -635,6 +640,7 @@ class VoucherTransactionsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersById(): void
@@ -672,6 +678,7 @@ class VoucherTransactionsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void
@@ -711,6 +718,7 @@ class VoucherTransactionsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByAmount(): void

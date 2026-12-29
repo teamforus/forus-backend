@@ -627,6 +627,7 @@ class ProviderSignUpTest extends DuskTestCase
     }
 
     /**
+     * @throws Throwable
      * @return Organization
      */
     private function prepareOrganizationAndFundApplyTo(): Organization

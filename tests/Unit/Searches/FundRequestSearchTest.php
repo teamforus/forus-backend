@@ -30,6 +30,7 @@ class FundRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -68,6 +69,7 @@ class FundRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -87,6 +89,7 @@ class FundRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByState(): void
@@ -235,6 +238,7 @@ class FundRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void
@@ -263,6 +267,7 @@ class FundRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByFundName(): void
@@ -289,6 +294,7 @@ class FundRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersById(): void
@@ -315,6 +321,7 @@ class FundRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByState(): void
@@ -342,6 +349,7 @@ class FundRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByRequesterEmail(): void
@@ -372,6 +380,7 @@ class FundRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByAssigneeEmail(): void
@@ -401,6 +410,7 @@ class FundRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByNote(): void

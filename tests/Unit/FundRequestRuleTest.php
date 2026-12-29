@@ -205,6 +205,7 @@ class FundRequestRuleTest extends TestCase
 
     /**
      * @param array $params
+     * @throws Throwable
      * @return Fund
      */
     public function prepareFund(array $params = []): Fund

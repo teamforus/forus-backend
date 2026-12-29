@@ -42,6 +42,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -217,6 +218,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByProductCategoryId(): void
@@ -246,6 +248,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -268,6 +271,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByUnlimitedStock(): void
@@ -288,6 +292,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByOrganizationId(): void
@@ -306,6 +311,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByReservation(): void
@@ -326,6 +332,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByPriceType(): void
@@ -398,6 +405,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByDistance(): void
@@ -438,6 +446,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByExtraPayment(): void
@@ -483,6 +492,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testWebshopFiltersRequireOneFundToSupportAllSelectedFeatures(): void
@@ -537,6 +547,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQr(): void
@@ -561,6 +572,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersById(): void
@@ -585,6 +597,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByName(): void
@@ -612,6 +625,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByPrice(): void
@@ -636,6 +650,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByPriceMinOrPriceMax(): void
@@ -688,6 +703,7 @@ class ProductWebshopSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void

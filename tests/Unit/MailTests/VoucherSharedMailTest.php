@@ -17,6 +17,7 @@ use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestIdentities;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class VoucherSharedMailTest extends TestCase
 {
@@ -33,6 +34,7 @@ class VoucherSharedMailTest extends TestCase
      * We can send voucher by sponsor to custom email only if there is identity with such email
      * and voucher not granted.
      *
+     * @throws Throwable
      * @return void
      */
     public function testVoucherShareMail(): void
@@ -78,6 +80,7 @@ class VoucherSharedMailTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherShareMailReplacesAmountAndExpirationDate(): void
@@ -100,6 +103,7 @@ class VoucherSharedMailTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorProductVoucherShareMailIncludesProductAndProvider(): void

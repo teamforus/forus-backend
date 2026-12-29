@@ -85,6 +85,7 @@ class ProductReservationsExportTest extends DuskTestCase
     /**
      * @param Fund $fund
      * @throws Exception
+     * @throws Throwable
      * @return ProductReservation
      */
     protected function prepareData(Fund $fund): ProductReservation
@@ -152,7 +153,7 @@ class ProductReservationsExportTest extends DuskTestCase
             ->pluck('reservation_field_id')
             ->toArray();
 
-        $fieldList = ReservationField::query()->whereIn('id', $fieldIds)->pluck('label', 'id');
+        $fieldList = ReservationField::query()->whereIn('id', $fieldIds)->pluck('label', 'id')->toArray();
 
         return [...$fields, ...$fieldList];
     }

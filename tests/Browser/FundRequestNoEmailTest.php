@@ -394,6 +394,7 @@ class FundRequestNoEmailTest extends DuskTestCase
     /**
      * @param Organization $organization
      * @param array $fundConfig
+     * @throws Throwable
      * @return array{Fund, RecordType}
      */
     protected function makeFundWithAgeCriteria(Organization $organization, array $fundConfig): array
@@ -423,6 +424,7 @@ class FundRequestNoEmailTest extends DuskTestCase
     /**
      * @param Fund $fund
      * @param Identity $requester
+     * @throws Throwable
      * @return void
      */
     protected function approveFundRequestAndAssertVoucher(Fund $fund, Identity $requester): void

@@ -269,6 +269,7 @@ class ProviderFundsUnsubscribeTest extends DuskTestCase
             $browser->waitFor('@modalFundUnsubscribeError');
             $browser->click('@closeBtn');
             $browser->waitUntilMissing('@modalFundUnsubscribe');
+            $this->assertAndCloseDangerNotification($browser);
         }
     }
 

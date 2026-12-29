@@ -60,6 +60,7 @@ class VoucherTest extends TestCase
     protected string $apiBaseUrl = '/api/v1/platform';
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherIssuanceStoresBothIssuedAddressesBeforeCreatedEvent(): void
@@ -82,6 +83,7 @@ class VoucherTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testWebshopVoucherDetailHistoryShowsRequesterDebits(): void
@@ -114,6 +116,7 @@ class VoucherTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testWebshopListsOnlyOwnVouchersInSelectedFunds(): void
@@ -266,6 +269,7 @@ class VoucherTest extends TestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testDeactivateVoucherBySponsor(): void
@@ -297,6 +301,7 @@ class VoucherTest extends TestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testDeactivateVoucherByRequester(): void
@@ -411,6 +416,7 @@ class VoucherTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherActivationRequiresActiveRequesterButAllowsPausedSso(): void
@@ -848,7 +854,7 @@ class VoucherTest extends TestCase
         $totalAmountLimit = $fundConfig->limit_voucher_total_amount;
 
         $fundConfig->forceFill([
-            'limit_voucher_total_amount' => max($totalAmountLimit, $voucher->amount_total + 100),
+            'limit_voucher_total_amount' => max($totalAmountLimit, (float) $voucher->amount_total + 100),
         ])->save();
 
         try {

@@ -17,6 +17,7 @@ use Tests\Traits\MakesTestBankConnections;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class EmployeeEventLogSearchTest extends SearchTestCase
 {
@@ -40,6 +41,7 @@ class EmployeeEventLogSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryOnIdentityEmail(): void
@@ -63,6 +65,7 @@ class EmployeeEventLogSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByLoggableTypeFund(): void
@@ -80,6 +83,7 @@ class EmployeeEventLogSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByLoggableId(): void
@@ -101,6 +105,7 @@ class EmployeeEventLogSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testReturnsNoResultsWhenLoggableIsEmpty(): void
@@ -119,6 +124,7 @@ class EmployeeEventLogSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherExportedSpecialCase(): void
@@ -145,6 +151,7 @@ class EmployeeEventLogSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testVoucherExportedLogsDoNotLeakIntoNonVoucherSearches(): void
@@ -178,6 +185,7 @@ class EmployeeEventLogSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByLoggableTypeBankConnection(): void

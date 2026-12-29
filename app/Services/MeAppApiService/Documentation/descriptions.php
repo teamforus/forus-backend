@@ -1620,6 +1620,7 @@ return [
                     'amount_external' => 'Amount to collect. Zero means nothing is due. When `checkout_price_required` '
                         . 'is true, this field is null. Use the amount returned by the quote.',
                     'amount_external_locale' => 'External amount formatted for display, or null until quoted.',
+                    'product_id' => 'ID of the reserved product.',
                     'product_name' => 'Name of the reserved product.',
                     'product_photo' => 'First photo of the reserved product, if available.',
                     'fund_organization_name' => 'Name of the organization that issued the voucher.',
@@ -1628,8 +1629,8 @@ return [
                     'birth_date' => 'Date of birth recorded on the reservation, if provided.',
                     'birth_date_locale' => 'Date of birth formatted for display.',
                     ...$creationFields,
-                    'expire_at' => 'Date and time when the reservation expires.',
-                    'expire_at_locale' => 'Reservation expiry formatted for display.',
+                    'expire_at' => 'Last day to redeem the reservation, in YYYY-MM-DD format.',
+                    'expire_at_locale' => 'Last day to redeem the reservation, formatted as a local date.',
                 ],
             ],
             'PassProductVoucherChoiceResource' => [

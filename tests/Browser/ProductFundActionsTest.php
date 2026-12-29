@@ -145,6 +145,7 @@ class ProductFundActionsTest extends DuskTestCase
     /**
      * @param Organization $organization
      * @param array $settings
+     * @throws Throwable
      * @return Fund
      */
     protected function createFund(Organization $organization, array $settings): Fund

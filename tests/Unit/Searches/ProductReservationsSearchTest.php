@@ -35,6 +35,7 @@ class ProductReservationsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryFund(): void
@@ -96,6 +97,7 @@ class ProductReservationsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryProduct(): void
@@ -138,6 +140,7 @@ class ProductReservationsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryContactsAndCode(): void
@@ -196,6 +199,7 @@ class ProductReservationsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryAsProvider(): void
@@ -248,6 +252,7 @@ class ProductReservationsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryAsProviderAndCustomFields(): void
@@ -307,6 +312,7 @@ class ProductReservationsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByProductId(): void
@@ -329,6 +335,7 @@ class ProductReservationsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -352,6 +359,7 @@ class ProductReservationsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByOrganizationId(): void
@@ -377,6 +385,7 @@ class ProductReservationsSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByVoucherId(): void
@@ -399,6 +408,7 @@ class ProductReservationsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFilterByCreatedAt(): void
@@ -558,6 +568,7 @@ class ProductReservationsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFilterByExpired(): void
@@ -700,6 +711,7 @@ class ProductReservationsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFilterByArchived(): void
@@ -794,6 +806,7 @@ class ProductReservationsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void
@@ -826,6 +839,7 @@ class ProductReservationsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCode(): void
@@ -859,6 +873,7 @@ class ProductReservationsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCustomer(): void
@@ -894,6 +909,7 @@ class ProductReservationsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByProduct(): void
@@ -927,6 +943,7 @@ class ProductReservationsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByProvider(): void

@@ -470,6 +470,7 @@ class FundCriteriaTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordsListFormat(): void
@@ -493,6 +494,7 @@ class FundCriteriaTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordsValidate(): void
@@ -662,6 +664,7 @@ class FundCriteriaTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordsApplyErrorValue(): void
@@ -689,6 +692,7 @@ class FundCriteriaTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordsApplyErrorValueMin(): void
@@ -712,6 +716,7 @@ class FundCriteriaTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordsApplyErrorValueMax(): void
@@ -735,6 +740,7 @@ class FundCriteriaTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordsApplyErrorValueOptional(): void
@@ -764,6 +770,7 @@ class FundCriteriaTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordAttachments(): void

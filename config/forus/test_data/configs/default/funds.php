@@ -346,6 +346,7 @@ foreach ($household['members'] as $number => $member) {
 
     $memberCriteria = [
         ...$gelrepasCriteria,
+        'birth_date' => $partner ? $gelrepasAgeCriterion(18) : $gelrepasAgeCriterion(0, 17),
         'has_different_address' => [
             ...$gelrepasCriterionDefaults,
             'optional' => true,
@@ -395,7 +396,7 @@ $gelrepasDescription = <<<'MARKDOWN'
     | Dierenarts | Hoofdpashouder | Tegoed voor dierenartskosten. | €180,- |
     MARKDOWN;
 
-return [
+$funds = [
     'Zuidhorn' => [
         'test_reservations' => false,
         'implementation_name' => 'Zuidhorn',
@@ -2667,6 +2668,8 @@ return [
         'fund_limit_multiplier' => [],
         'fund_formula' => [['type' => 'fixed', 'amount' => 200]],
         'test_reservations' => false,
+        'voucher_transaction_min' => 5,
+        'voucher_transaction_max' => 25,
         'implementation_name' => 'Gelrepas',
         'organization_name' => 'Arnhem',
         'fund_criteria' => $arnhemCriteria,
@@ -2702,6 +2705,8 @@ return [
             $gelrepasAgeFormula(335, 4, 17),
         ],
         'test_reservations' => false,
+        'voucher_transaction_min' => 5,
+        'voucher_transaction_max' => 25,
         'implementation_name' => 'Gelrepas',
         'organization_name' => 'Arnhem',
         'fund_criteria' => [
@@ -2931,6 +2936,7 @@ return [
     'ID kaarten (Arnhem)' => [
         'fund_limit_multiplier' => [],
         'fund_formula' => [],
+        'ensure_formula_product_approval' => true,
         'fund_formula_products' => [
             [
                 'product_id' => 1,
@@ -4083,3 +4089,17 @@ return [
         ],
     ],
 ];
+
+$funds['Nijmegen VIII - Gelrepas'] = array_replace_recursive($funds['Gelrepas (Arnhem)'], [
+    'implementation_name' => 'Nijmegen',
+    'organization_name' => 'Nijmegen',
+    'fund_config' => ['key' => 'nijmegen-gelrepas-adult'],
+]);
+
+$funds['Nijmegen IX - Gelrepas jeugd'] = array_replace_recursive($funds['Gelrepas jeugd (Arnhem)'], [
+    'implementation_name' => 'Nijmegen',
+    'organization_name' => 'Nijmegen',
+    'fund_config' => ['key' => 'nijmegen-gelrepas-child'],
+]);
+
+return $funds;
