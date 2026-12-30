@@ -3,7 +3,7 @@
   "name": "Westervoort",
   "is_common": false,
   "start": "check-organization-website",
-  "application_url": "https://westervoort.nl/minimaregelingen",
+  "application_url": "https://westervoort.nl/gelrepas",
   "nodes": {
     "check-organization-website": {
       "type": "result",
