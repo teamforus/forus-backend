@@ -7,7 +7,7 @@
   "nodes": {
     "check-organization-website": {
       "type": "result",
-      "label": "Check verder op de website van de gemeente en vraag daar aan.",
+      "label": "Ga naar de website van de gemeente en vraag daar aan.",
       "eligible": true,
       "button": true
     }
