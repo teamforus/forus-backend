@@ -4,18 +4,24 @@ namespace Tests\Feature\Exports;
 
 use App\Exports\EventLogsExport;
 use App\Models\Employee;
+use App\Models\Fund;
+use App\Models\Identity;
+use App\Models\Organization;
+use App\Models\Permission;
 use App\Models\Role;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Arr;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 use Tests\Traits\BaseExport;
+use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Throwable;
 
 class EventLogsExportTest extends TestCase
 {
     use BaseExport;
+    use MakesTestFunds;
     use DatabaseTransactions;
     use MakesTestOrganizations;
 
@@ -83,6 +89,50 @@ class EventLogsExportTest extends TestCase
             EventLogsExport::trans('event'),
             EventLogsExport::trans('identity_email'),
         ]);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testEventLogsExportHidesBackofficeAddressFromEmployeesWhoCannotManageFunds(): void
+    {
+        $organization = $this->makeTestOrganization($this->makeIdentity($this->makeUniqueEmail()));
+        $fund = $this->makeTestFund($organization, ['name' => 'Test fund']);
+        $viewer = $this->makeTestEmployeeWithPermissions($organization, [Permission::VIEW_FUNDS]);
+
+        $fund->log(Fund::EVENT_BACKOFFICE_API_ADDRESS_ADDED, ['fund' => $fund], [
+            'old_value' => null,
+            'value' => 'https://backoffice.example.com',
+        ]);
+
+        $ownerRows = $this->exportEventLogRows($organization, $organization->identity, ['fund']);
+        $viewerRows = $this->exportEventLogRows($organization, $viewer->identity, ['fund']);
+
+        $this->assertCount(2, $ownerRows);
+        $this->assertCount(2, $viewerRows);
+
+        $this->assertStringContainsString('https://backoffice.example.com', $ownerRows[1][1]);
+
+        $this->assertNotEmpty($viewerRows[1][1]);
+        $this->assertStringNotContainsString('backoffice.example.com', implode(' ', $viewerRows[1]));
+    }
+
+    /**
+     * @param Organization $organization
+     * @param Identity $identity
+     * @param array $loggable
+     * @return array
+     */
+    protected function exportEventLogRows(Organization $organization, Identity $identity, array $loggable): array
+    {
+        $url = sprintf($this->apiExportUrl, $organization->id) . '?' . http_build_query([
+            'data_format' => 'csv',
+            'loggable' => $loggable,
+            'fields' => ['loggable', 'event'],
+        ]);
+
+        return $this->assertCsvExportResponse($this->getJson($url, $this->makeApiHeaders($identity)));
     }
 
     /**

@@ -654,7 +654,7 @@ class VouchersController extends Controller
                 'fields' => $fields,
                 'qr_format' => $qrFormat,
                 'data_format' => $dataFormat,
-                'voucher_ids' => $vouchers->pluck('id'),
+                'voucher_ids' => $vouchers->where('fund_id', $fund->id)->pluck('id')->values(),
             ]);
         }
 

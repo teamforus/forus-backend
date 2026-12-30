@@ -3,25 +3,31 @@
 namespace Tests\Feature;
 
 use App\Exports\EmployeesExport;
+use App\Exports\EventLogsExport;
 use App\Models\Organization;
 use App\Services\BIConnectionService\BIConnectionService;
 use App\Services\BIConnectionService\Models\BIConnection;
+use App\Services\IdentityProviderService\Models\IdentityProviderConnection;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Arr;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Exports\Stubs\StubBIExporter;
 use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
+use Tests\Traits\MakesTestIdentityProviders;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Tests\Traits\TestsEventLogs;
 use Throwable;
 
 class BIConnectionTest extends TestCase
 {
-    use DatabaseTransactions;
-    use MakesTestOrganizations;
+    use TestsEventLogs;
     use MakesTestFunds;
     use MakesTestVouchers;
+    use DatabaseTransactions;
+    use MakesTestOrganizations;
+    use MakesTestIdentityProviders;
 
     /**
      * @var string
@@ -84,6 +90,47 @@ class BIConnectionTest extends TestCase
         $this->assertNotEmpty($employeeRows);
         $this->assertFalse(array_is_list($employeeRows[0]));
         $this->assertArrayHasKey(EmployeesExport::trans('email'), $employeeRows[0]);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testBiExportEventLogsHaveNoIdentityProviderRows(): void
+    {
+        $ip = '192.168.0.1';
+        $this->serverVariables = ['REMOTE_ADDR' => $ip];
+
+        $organization = $this->makeTestOrganization($this->makeIdentity(), [
+            'allow_bi_connection' => true,
+        ]);
+
+        $token = $this->createBiConnectionToken($organization, $ip, ['event_logs']);
+
+        $organization->log(Organization::EVENT_LOGO_CHANGED, ['organization' => $organization]);
+
+        $this
+            ->makeEntraConnection($organization)
+            ->recordEvent(IdentityProviderConnection::EVENT_CONNECTION_CONNECTED, identity: $organization->identity);
+
+        $response = $this->getBiExportResponse($token);
+        $response->assertSuccessful();
+
+        $events = array_column($response->json('Activiteitenlogboek'), EventLogsExport::trans('event'));
+        $owner = $organization->identity;
+
+        // rows of the organization, of its employees and of the BI connection are part of the export
+        $exportedRows = $this->getEventLogRows($organization, $owner, ['organization', 'employees', 'bi_connection']);
+
+        $this->assertContains(Organization::EVENT_LOGO_CHANGED, $exportedRows->pluck('event')->toArray());
+        $this->assertContains(BIConnection::EVENT_CREATED, $exportedRows->pluck('event')->toArray());
+        $this->assertCount($exportedRows->count(), array_filter($events));
+
+        // only the owner of the organization can see the SSO row, so it is not exported
+        $this->assertEventLogRows(
+            [IdentityProviderConnection::EVENT_CONNECTION_CONNECTED],
+            $this->getEventLogRows($organization, $owner, ['identity_provider_connection']),
+        );
     }
 
     /**

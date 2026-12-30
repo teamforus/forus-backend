@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations;
 
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\FundRequestsExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Funds\Requests\ApproveFundRequestsRequest;
@@ -291,6 +292,14 @@ class FundRequestsController extends Controller
 
         $fileData = new FundRequestsExport($search->query(), $fields);
         $fileName = date('Y-m-d H:i:s') . '.' . $request->input('data_format', 'xls');
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_FUND_REQUESTS_EXPORTED,
+            $fields,
+            $request->input('data_format', 'xls'),
+            $fileData->collection()->count(),
+        );
 
         return resolve('excel')->download($fileData, $fileName);
     }

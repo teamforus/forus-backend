@@ -3,6 +3,8 @@
 namespace App\Listeners;
 
 use App\Events\Organizations\OrganizationCreated;
+use App\Events\Organizations\OrganizationDataExported;
+use App\Events\Organizations\OrganizationOwnershipTransferred;
 use App\Events\Organizations\OrganizationUpdated;
 use App\Models\Employee;
 use App\Models\Organization;
@@ -60,6 +62,34 @@ class OrganizationSubscriber
             'organization_iban' => $organization->iban,
             'organization_email' => $organization->email,
         ]);
+
+        if ($organizationUpdated->getPreviousValues() !== null) {
+            $this->logChangedFields($organization, $organizationUpdated->getPreviousValues());
+        }
+    }
+
+    /**
+     * @param OrganizationOwnershipTransferred $event
+     * @noinspection PhpUnused
+     */
+    public function onOrganizationOwnershipTransferred(OrganizationOwnershipTransferred $event): void
+    {
+        $organization = $event->getOrganization();
+
+        $organization->log($organization::EVENT_OWNERSHIP_TRANSFERRED, compact('organization'), [
+            'old_value' => $event->getPreviousOwnerEmail(),
+            'value' => $event->getNewOwnerEmail(),
+        ]);
+    }
+
+    /**
+     * @param OrganizationDataExported $event
+     * @noinspection PhpUnused
+     */
+    public function onOrganizationDataExported(OrganizationDataExported $event): void
+    {
+        $organization = $event->getOrganization();
+        $organization->log($event->getLogEvent(), compact('organization'), $event->getExportDetails());
     }
 
     /**
@@ -73,6 +103,31 @@ class OrganizationSubscriber
         $class = '\\' . static::class;
 
         $events->listen(OrganizationCreated::class, "$class@onOrganizationCreated");
+        $events->listen(OrganizationDataExported::class, "$class@onOrganizationDataExported");
+        $events->listen(OrganizationOwnershipTransferred::class, "$class@onOrganizationOwnershipTransferred");
         $events->listen(OrganizationUpdated::class, "$class@onOrganizationUpdated");
+    }
+
+    /**
+     * @param Organization $organization
+     * @param array $previousValues
+     * @return void
+     */
+    protected function logChangedFields(Organization $organization, array $previousValues): void
+    {
+        foreach ($organization->getLoggableValues() as $field => $value) {
+            $oldValue = $previousValues[$field] ?? null;
+
+            if ((string) $oldValue === (string) $value) {
+                continue;
+            }
+
+            $event = $field . '_changed';
+
+            $organization->log($event, compact('organization'), $event === $organization::EVENT_LOGO_CHANGED ? [] : [
+                'old_value' => $oldValue,
+                'value' => $value,
+            ]);
+        }
     }
 }

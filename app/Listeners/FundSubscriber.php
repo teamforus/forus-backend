@@ -3,11 +3,13 @@
 namespace App\Listeners;
 
 use App\Events\Funds\FundArchivedEvent;
+use App\Events\Funds\FundBackofficeUpdatedEvent;
 use App\Events\Funds\FundBalanceLowEvent;
 use App\Events\Funds\FundBalanceSuppliedEvent;
 use App\Events\Funds\FundCreatedEvent;
 use App\Events\Funds\FundEndedEvent;
 use App\Events\Funds\FundExpiringEvent;
+use App\Events\Funds\FundIdentitiesExportedEvent;
 use App\Events\Funds\FundProductAddedEvent;
 use App\Events\Funds\FundProductApprovedEvent;
 use App\Events\Funds\FundProductRevokedEvent;
@@ -91,6 +93,46 @@ class FundSubscriber
 
         $fund->syncMarkdownTexts();
         $fund->log($fund::EVENT_UPDATED, $this->getFundLogModels($fund));
+    }
+
+    /**
+     * @param FundBackofficeUpdatedEvent $event
+     * @noinspection PhpUnused
+     */
+    public function onFundBackofficeUpdated(FundBackofficeUpdatedEvent $event): void
+    {
+        $fund = $event->getFund();
+        $url = $fund->fund_config->backoffice_url ?: null;
+        $enabled = (bool) $fund->fund_config->backoffice_enabled;
+        $previousUrl = $event->getPreviousUrl() ?: null;
+        $certificate = $fund->fund_config->backoffice_certificate ?: null;
+        $previousCertificate = $event->getPreviousCertificate() ?: null;
+
+        if ($previousUrl !== $url) {
+            $fund->log(match (true) {
+                $previousUrl === null => $fund::EVENT_BACKOFFICE_API_ADDRESS_ADDED,
+                $url === null => $fund::EVENT_BACKOFFICE_API_ADDRESS_REMOVED,
+                default => $fund::EVENT_BACKOFFICE_API_ADDRESS_CHANGED,
+            }, $this->getFundLogModels($fund), [
+                'old_value' => $previousUrl,
+                'value' => $url,
+            ]);
+        }
+
+        if ($previousCertificate !== $certificate) {
+            $fund->log(match (true) {
+                $previousCertificate === null => $fund::EVENT_BACKOFFICE_CERTIFICATE_ADDED,
+                $certificate === null => $fund::EVENT_BACKOFFICE_CERTIFICATE_REMOVED,
+                default => $fund::EVENT_BACKOFFICE_CERTIFICATE_CHANGED,
+            }, $this->getFundLogModels($fund));
+        }
+
+        if ($event->getPreviousEnabled() !== $enabled) {
+            $fund->log(
+                $enabled ? $fund::EVENT_BACKOFFICE_ENABLED : $fund::EVENT_BACKOFFICE_DISABLED,
+                $this->getFundLogModels($fund),
+            );
+        }
     }
 
     /**
@@ -383,6 +425,16 @@ class FundSubscriber
     }
 
     /**
+     * @param FundIdentitiesExportedEvent $event
+     * @noinspection PhpUnused
+     */
+    public function onFundIdentitiesExported(FundIdentitiesExportedEvent $event): void
+    {
+        $fund = $event->getFund();
+        $fund->log($fund::EVENT_FUND_IDENTITIES_EXPORTED, $this->getFundLogModels($fund), $event->getExportDetails());
+    }
+
+    /**
      * The events dispatcher.
      *
      * @param Dispatcher $events
@@ -401,6 +453,7 @@ class FundSubscriber
         $events->listen(FundProviderApplied::class, "$class@onFundProviderApplied");
         $events->listen(FundBalanceSuppliedEvent::class, "$class@onFundBalanceSupplied");
         $events->listen(FundProviderInvitedEvent::class, "$class@onFundProviderInvited");
+        $events->listen(FundBackofficeUpdatedEvent::class, "$class@onFundBackofficeUpdated");
         $events->listen(FundProviderChatMessageEvent::class, "$class@onFundProviderChatMessage");
 
         $events->listen(FundProductAddedEvent::class, "$class@onFundProductAdded");
@@ -410,6 +463,7 @@ class FundSubscriber
         $events->listen(FundArchivedEvent::class, "$class@onFundArchived");
         $events->listen(FundUnArchivedEvent::class, "$class@onFundUnArchived");
 
+        $events->listen(FundIdentitiesExportedEvent::class, "$class@onFundIdentitiesExported");
         $events->listen(FundVouchersExportedEvent::class, "$class@onFundVouchersExported");
     }
 

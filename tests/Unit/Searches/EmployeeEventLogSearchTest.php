@@ -9,22 +9,27 @@ use App\Models\Identity;
 use App\Models\Organization;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\VoucherTransactionBulk;
 use App\Searches\EmployeeEventLogSearch;
+use App\Services\BIConnectionService\Models\BIConnection;
 use App\Services\EventLogService\Models\EventLog;
+use App\Services\MollieService\Models\MollieConnection;
 use App\Traits\DoesTesting;
 use Illuminate\Support\Facades\Config;
 use Tests\Traits\MakesTestBankConnections;
 use Tests\Traits\MakesTestFunds;
+use Tests\Traits\MakesTestIdentityProviders;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
 
 class EmployeeEventLogSearchTest extends SearchTestCase
 {
     use DoesTesting;
-    use MakesTestBankConnections;
     use MakesTestFunds;
-    use MakesTestOrganizations;
     use MakesTestVouchers;
+    use MakesTestOrganizations;
+    use MakesTestBankConnections;
+    use MakesTestIdentityProviders;
 
     /**
      * @return void
@@ -217,6 +222,156 @@ class EmployeeEventLogSearchTest extends SearchTestCase
         $this->assertSearchMatchesPermissions($role, $permissions, fn () => new EmployeeEventLogSearch($employee, [
             'loggable' => ['employees'],
         ], EventLog::query()), collect($logs)->pluck('id')->merge($ownerLogs)->toArray());
+    }
+
+    /**
+     * @return void
+     */
+    public function testFiltersByLoggableTypeOrganization(): void
+    {
+        $this->assertLoggableTypeIsFilteredByPermissions(
+            'organization',
+            fn (Organization $organization) => $organization,
+        );
+    }
+
+    /**
+     * @return void
+     */
+    public function testFiltersByLoggableTypeBIConnection(): void
+    {
+        $this->assertLoggableTypeIsFilteredByPermissions(
+            'bi_connection',
+            fn (Organization $organization) => $organization->bi_connection()->create([
+                'access_token' => BIConnection::makeToken(),
+            ]),
+        );
+    }
+
+    /**
+     * @return void
+     */
+    public function testFiltersByLoggableTypeImplementation(): void
+    {
+        $this->assertLoggableTypeIsFilteredByPermissions(
+            'implementation',
+            fn (Organization $organization) => $this->makeTestImplementation($organization),
+        );
+    }
+
+    /**
+     * @return void
+     */
+    public function testFiltersByLoggableTypeMollieConnection(): void
+    {
+        $this->assertLoggableTypeIsFilteredByPermissions(
+            'mollie_connection',
+            fn (Organization $organization) => $organization->mollie_connections()->create(),
+        );
+    }
+
+    /**
+     * @return void
+     */
+    public function testFiltersByLoggableTypeVoucherTransactionBulk(): void
+    {
+        $this->assertLoggableTypeIsFilteredByPermissions(
+            'voucher_transaction_bulk',
+            function (Organization $organization) {
+                $this->makeTestImplementation($organization);
+
+                return $this->makeBankConnection($organization)->voucher_transaction_bulks()->create([
+                    'state' => VoucherTransactionBulk::STATE_DRAFT,
+                ]);
+            },
+        );
+    }
+
+    /**
+     * @return void
+     */
+    public function testIdentityProviderConnectionLogsAreVisibleForTheOwnerOnly(): void
+    {
+        [$organization, $employee, $employeeIdentity] = $this->makeOrganizationEmployee();
+        $events = Config::get('forus.event_permissions.identity_provider_connection.events');
+        $ownerEmployee = $organization->findEmployee($organization->identity_address);
+
+        $logs = $this->createLogs($this->makeEntraConnection($organization), $events, $employeeIdentity->address);
+        $employee->roles()->sync(Role::pluck('id')->toArray());
+
+        $ownerSearch = new EmployeeEventLogSearch($ownerEmployee, [
+            'loggable' => ['identity_provider_connection'],
+        ], EventLog::query());
+
+        $employeeSearch = new EmployeeEventLogSearch($employee, [
+            'loggable' => ['identity_provider_connection'],
+        ], EventLog::query());
+
+        $this->assertEqualsCanonicalizing(
+            collect($logs)->pluck('id')->toArray(),
+            $ownerSearch->query()->pluck('id')->toArray(),
+        );
+
+        // an employee with all the roles still can't see the rows
+        $this->assertSame([], $employeeSearch->query()->pluck('id')->toArray());
+    }
+
+    /**
+     * @return void
+     */
+    public function testIncludesLogsOfDeletedEmployeesAndMollieConnections(): void
+    {
+        $organization = $this->makeTestOrganization($this->makeIdentity());
+        $ownerEmployee = $organization->findEmployee($organization->identity_address);
+        $employee = $organization->addEmployee($this->makeIdentity('employee@test.com'));
+        $mollieConnection = $organization->mollie_connections()->create();
+
+        $logs = [
+            ...$this->createLogs($employee, [Employee::EVENT_DELETED], $organization->identity_address),
+            ...$this->createLogs($mollieConnection, [MollieConnection::EVENT_DELETED], $organization->identity_address),
+        ];
+
+        $employee->delete();
+        $mollieConnection->delete();
+
+        $search = new EmployeeEventLogSearch($ownerEmployee, [
+            'loggable' => ['employees', 'mollie_connection'],
+        ], EventLog::query());
+
+        $ids = $search->query()->pluck('id')->toArray();
+
+        foreach ($logs as $log) {
+            $this->assertContains($log->id, $ids);
+        }
+    }
+
+    /**
+     * @param string $type
+     * @param callable $makeLoggable
+     * @return void
+     */
+    private function assertLoggableTypeIsFilteredByPermissions(string $type, callable $makeLoggable): void
+    {
+        [$organization, $employee, $employeeIdentity] = $this->makeOrganizationEmployee();
+        ['events' => $events, 'permissions' => $permissions] = $this->getEventConfig($type);
+
+        $loggable = $makeLoggable($organization);
+        $otherLoggable = $makeLoggable($this->makeTestOrganization($this->makeIdentity()));
+        $logs = $this->createLogs($loggable, $events, $employeeIdentity->address);
+
+        // rows of another organization and events that are not in the config are not listed
+        $this->createLogs($otherLoggable, $events, $employeeIdentity->address);
+        $this->createLogs($loggable, ['event_outside_the_config'], $employeeIdentity->address);
+
+        $role = $this->attachRoleToEmployee($employee);
+        $buildSearch = fn () => new EmployeeEventLogSearch($employee, ['loggable' => [$type]], EventLog::query());
+
+        $this->assertSearchMatchesPermissions($role, $permissions, $buildSearch, collect($logs)->pluck('id')->toArray());
+
+        // without the permission of the type the rows are not listed
+        $role->permissions()->sync(Permission::where('key', Permission::VIEW_FUNDS)->pluck('id')->toArray());
+
+        $this->assertSame([], $buildSearch()->query()->pluck('id')->toArray());
     }
 
     /**

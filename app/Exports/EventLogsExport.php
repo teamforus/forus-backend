@@ -58,10 +58,19 @@ class EventLogsExport extends BaseExport
     {
         return [
             'created_at' => format_date_locale($model->created_at),
-            'loggable' => strip_tags($model->loggable_locale_dashboard),
-            'event' => strip_tags($model->eventDescriptionLocaleDashboard($this->employee)),
+            'loggable' => $this->htmlToText($model->loggable_locale_dashboard),
+            'event' => $this->htmlToText($model->eventDescriptionLocaleDashboard($this->employee)),
             'identity_email' => $model->getIdentityEmail($this->employee),
             'note' => $model->getNote(),
         ];
+    }
+
+    /**
+     * @param string|null $html
+     * @return string
+     */
+    protected function htmlToText(?string $html): string
+    {
+        return html_entity_decode(strip_tags((string) $html), ENT_QUOTES | ENT_HTML5);
     }
 }

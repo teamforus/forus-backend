@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations\Funds;
 
+use App\Events\Funds\FundIdentitiesExportedEvent;
 use App\Exports\FundIdentitiesExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Funds\Identities\ExportIdentitiesRequest;
@@ -123,6 +124,8 @@ class IdentitiesController extends Controller
         $exportType = $request->input('data_format', 'csv');
         $exportData = new FundIdentitiesExport($search->query(), $fields);
         $exportFileName = date('Y-m-d H:i:s') . '.' . $exportType;
+
+        FundIdentitiesExportedEvent::dispatch($fund, $fields, $exportType, $exportData->collection()->count());
 
         return resolve('excel')->download($exportData, $exportFileName);
     }

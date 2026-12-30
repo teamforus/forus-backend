@@ -332,6 +332,30 @@ class Organization extends Model
 
     public const string EVENT_CREATED = 'created';
     public const string EVENT_UPDATED = 'updated';
+    public const string EVENT_LOGO_CHANGED = 'logo_changed';
+    public const string EVENT_OWNERSHIP_TRANSFERRED = 'ownership_transferred';
+
+    public const string EVENT_IDENTITIES_EXPORTED = 'identities_exported';
+    public const string EVENT_FUND_REQUESTS_EXPORTED = 'fund_requests_exported';
+    public const string EVENT_REIMBURSEMENTS_EXPORTED = 'reimbursements_exported';
+    public const string EVENT_TRANSACTIONS_EXPORTED = 'transactions_exported';
+    public const string EVENT_TRANSACTION_BULKS_EXPORTED = 'transaction_bulks_exported';
+    public const string EVENT_PREVALIDATIONS_EXPORTED = 'prevalidations_exported';
+    public const string EVENT_RESERVATIONS_EXPORTED = 'reservations_exported';
+    public const string EVENT_PROVIDERS_EXPORTED = 'providers_exported';
+    public const string EVENT_PROVIDER_FINANCES_EXPORTED = 'provider_finances_exported';
+    public const string EVENT_PROVIDER_TRANSACTIONS_EXPORTED = 'provider_transactions_exported';
+    public const string EVENT_EMPLOYEES_EXPORTED = 'employees_exported';
+    public const string EVENT_FUND_FINANCES_EXPORTED = 'fund_finances_exported';
+    public const string EVENT_EVENT_LOGS_EXPORTED = 'event_logs_exported';
+
+    public const array LOGGABLE_FIELDS = [
+        'name', 'kvk', 'iban', 'btw', 'email', 'email_public', 'phone', 'phone_public',
+        'website', 'website_public', 'auth_2fa_policy', 'auth_2fa_remember_ip',
+        'auth_2fa_restrict_bi_connections', 'auth_2fa_funds_policy', 'auth_2fa_funds_remember_ip',
+        'auth_2fa_funds_restrict_emails', 'auth_2fa_funds_restrict_auth_sessions',
+        'auth_2fa_funds_restrict_reimbursements',
+    ];
 
     public const string GENERIC_KVK = '00000000';
 
@@ -1244,6 +1268,18 @@ class Organization extends Model
         }
 
         return resolve(TvsService::class)->validateConfiguration($this->tvs_digid_config);
+    }
+
+    /**
+     * @return array
+     */
+    public function getLoggableValues(): array
+    {
+        return [
+            ...$this->only(self::LOGGABLE_FIELDS),
+            'business_type' => $this->business_type()->first()?->name,
+            'logo' => $this->logo()->value('uid'),
+        ];
     }
 
     /**

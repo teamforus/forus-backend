@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Platform;
 
 use App\Events\Organizations\OrganizationCreated;
+use App\Events\Organizations\OrganizationOwnershipTransferred;
 use App\Events\Organizations\OrganizationUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\IndexOrganizationRequest;
@@ -116,6 +117,8 @@ class OrganizationsController extends Controller
             $this->authorize('destroy', $media);
         }
 
+        $previousValues = $organization->getLoggableValues();
+
         $organization->update($request->only([
             'name', 'email', 'phone', 'kvk', 'btw', 'website',
             'email_public', 'phone_public', 'website_public',
@@ -147,7 +150,7 @@ class OrganizationsController extends Controller
             $organization->attachMedia($media);
         }
 
-        OrganizationUpdated::dispatch($organization);
+        OrganizationUpdated::dispatch($organization, $previousValues);
 
         return OrganizationResource::create($organization);
     }
@@ -259,9 +262,19 @@ class OrganizationsController extends Controller
         $employee_id = $request->input('employee_id');
         $employee = $organization->employeesOfRoleQuery('admin')->findOrFail($employee_id);
 
+        $previousOwner = $organization->identity;
+
         $organization->update([
             'identity_address' => $employee->identity_address,
         ]);
+
+        if ($previousOwner?->address !== $employee->identity_address) {
+            OrganizationOwnershipTransferred::dispatch(
+                $organization,
+                $previousOwner?->email,
+                $employee->identity->email,
+            );
+        }
 
         return new JsonResponse();
     }

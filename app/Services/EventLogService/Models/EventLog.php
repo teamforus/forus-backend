@@ -8,8 +8,14 @@ use App\Models\EventLogRelation;
 use App\Models\Fund;
 use App\Models\Identity;
 use App\Models\Implementation;
+use App\Models\Organization;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
+use App\Models\VoucherTransactionBulk;
+use App\Services\BIConnectionService\Models\BIConnection;
+use App\Services\IdentityProviderService\Models\IdentityProviderConnection;
 use Eloquent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -131,11 +137,22 @@ class EventLog extends Model
             $attributes[$key] = e($attribute);
         }
 
-        return trans("events.loggable.$this->loggable_type", array_merge($attributes, [
-            'dashboard_url' => rtrim(Implementation::active()->urlSponsorDashboard(), '/'),
-        ], $this->loggable instanceof Voucher ? [
-            'sponsor_id' => $attributes['sponsor_id'] ?? $this->loggable->fund?->organization_id,
-        ] : []));
+        $customAttributes = match (true) {
+            $this->loggable instanceof Voucher => [
+                'sponsor_id' => $attributes['sponsor_id'] ?? $this->loggable->fund?->organization_id,
+            ],
+            $this->loggable instanceof BIConnection,
+            $this->loggable instanceof IdentityProviderConnection => [
+                'organization_id' => $attributes['organization_id'] ?? $this->loggable->organization_id,
+            ],
+            default => [],
+        };
+
+        return trans("events.loggable.$this->loggable_type", [
+            ...$attributes,
+            ...$customAttributes,
+            'dashboard_url' => $this->getDashboardUrl(),
+        ]);
     }
 
     /**
@@ -185,26 +202,74 @@ class EventLog extends Model
         }
 
         if ($this->loggable_type === (new Employee())->getMorphClass()) {
-            $attributes = ['email' => Arr::get($this->data, 'employee_email')];
+            $eventKey .= '.' . $this->getEmployeeEventVariant();
+
+            $attributes = [
+                'email' => Arr::get($this->data, 'employee_email'),
+                'roles' => Arr::get($this->data, 'employee_roles'),
+                'roles_added' => Arr::get($this->data, 'employee_roles_assigned'),
+                'roles_removed' => Arr::get($this->data, 'employee_roles_removed'),
+                'organization_name' => Arr::get($this->data, 'organization_name'),
+            ];
         }
 
         if ($this->loggable_type === (new Fund())->getMorphClass()) {
+            if (in_array($this->event, Fund::EVENTS_BACKOFFICE_API_ADDRESS, true)) {
+                $eventKey .= $this->canManageFunds($consumer) ? '.complete' : '.basic';
+            }
+
             $attributes = array_merge(Arr::only($this->data, [
-                'fund_name', 'provider_name', 'product_name', 'sponsor_id', 'fund_id',
+                'fund_name', 'provider_name', 'product_name', 'sponsor_id', 'fund_id', 'old_value', 'value',
             ]), [
+                'count' => Arr::get($this->data, 'export_count'),
                 'vouchers_count' => count(Arr::get($this->data, 'fund_export_voucher_ids', [])),
             ]);
         }
 
         if ($this->loggable_type === (new BankConnection())->getMorphClass()) {
+            if (
+                $eventKey === BankConnection::EVENT_REPLACED &&
+                Arr::get($this->data, 'bank_connection_state') === BankConnection::STATE_REJECTED
+            ) {
+                $eventKey = BankConnection::EVENT_REJECTED;
+            }
+
             $attributes = [
-                'bank' => Arr::get($this->data, 'bank_connection_account_monetary_account_name'),
+                'bank' => Arr::get($this->data, 'bank_connection_account_monetary_account_name') ?:
+                    Arr::get($this->data, 'bank_name'),
                 'iban' => Arr::get($this->data, 'bank_connection_account_monetary_account_iban'),
                 'state' => Arr::get($this->data, 'bank_connection_state'),
             ];
         }
 
-        $attributes['dashboard_url'] = rtrim(Implementation::active()->urlSponsorDashboard(), '/');
+        if (
+            $this->loggable_type === (new BIConnection())->getMorphClass() &&
+            $this->event === BIConnection::EVENT_UPDATED
+        ) {
+            $eventKey .= Arr::get($this->data, 'access_token_previous') ? '.token' : '.settings';
+        }
+
+        if ($this->loggable_type === (new Organization())->getMorphClass()) {
+            $attributes = [
+                'count' => Arr::get($this->data, 'export_count'),
+                'organization_name' => Arr::get($this->data, 'organization_name'),
+                'old_value' => $this->getOrganizationValueLocale(Arr::get($this->data, 'old_value')),
+                'value' => $this->getOrganizationValueLocale(Arr::get($this->data, 'value')),
+            ];
+        }
+
+        if (
+            $this->loggable_type === (new VoucherTransactionBulk())->getMorphClass() &&
+            $this->event === VoucherTransactionBulk::EVENT_EXPORTED
+        ) {
+            $eventKey .= Arr::has($this->data, 'export_count') ? '.count' : '.basic';
+
+            $attributes = [
+                'count' => Arr::get($this->data, 'export_count'),
+            ];
+        }
+
+        $attributes['dashboard_url'] = $this->getDashboardUrl();
 
         foreach ($attributes as $key => $attribute) {
             $attributes[$key] = e($attribute);
@@ -250,5 +315,83 @@ class EventLog extends Model
     public function getIdentityEmail(Employee $employee): ?string
     {
         return $this->isSameOrganization($employee) ? $this->identity?->email : null;
+    }
+
+    /**
+     * @param Employee|null $consumer
+     * @return bool
+     */
+    protected function canManageFunds(?Employee $consumer): bool
+    {
+        if (!$consumer) {
+            return false;
+        }
+
+        if ($consumer->identity_address === $consumer->organization->identity_address) {
+            return true;
+        }
+
+        return $consumer
+            ->loadMissing('roles.permissions')
+            ->roles
+            ->contains(fn (Role $role) => $role->permissions->contains('key', Permission::MANAGE_FUNDS));
+    }
+
+    /**
+     * @param string|int|bool|null $value
+     * @return string
+     */
+    protected function getOrganizationValueLocale(string|int|bool|null $value): string
+    {
+        if ($value === null || $value === '') {
+            return trans('events.organization.values.empty');
+        }
+
+        return match ($this->event) {
+            'auth_2fa_policy_changed' => trans("events.organization.values.auth_2fa_policy.$value"),
+            'auth_2fa_funds_policy_changed' => trans("events.organization.values.auth_2fa_funds_policy.$value"),
+            'auth_2fa_remember_ip_changed',
+            'auth_2fa_funds_remember_ip_changed' => trans(
+                'events.organization.values.auth_2fa_remember_ip.' . ($value ? 'enabled' : 'disabled'),
+            ),
+            default => is_bool($value)
+                ? trans('events.organization.values.' . ($value ? 'yes' : 'no'))
+                : (string) $value,
+        };
+    }
+
+    /**
+     * @return string
+     */
+    protected function getDashboardUrl(): string
+    {
+        $implementation = Implementation::active();
+        $isProvider = request()->header('Client-Type') === Implementation::FRONTEND_PROVIDER_DASHBOARD;
+
+        return rtrim($isProvider ? $implementation->urlProviderDashboard() : $implementation->urlSponsorDashboard(), '/');
+    }
+
+    /**
+     * @return string
+     */
+    protected function getEmployeeEventVariant(): string
+    {
+        if ($this->event !== Employee::EVENT_UPDATED) {
+            return Arr::get($this->data, 'employee_roles') ? 'roles' : 'basic';
+        }
+
+        $added = Arr::get($this->data, 'employee_roles_assigned');
+        $removed = Arr::get($this->data, 'employee_roles_removed');
+
+        if ($added === $removed) {
+            return 'basic';
+        }
+
+        return match (true) {
+            $added && $removed => 'roles_added_and_removed',
+            (bool) $added => 'roles_added',
+            (bool) $removed => 'roles_removed',
+            default => 'basic',
+        };
     }
 }

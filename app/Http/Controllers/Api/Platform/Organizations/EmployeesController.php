@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Platform\Organizations;
 
 use App\Events\Employees\EmployeeDeleted;
 use App\Events\Employees\EmployeeUpdated;
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\EmployeesExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Employees\IndexEmployeesRequest;
@@ -187,6 +188,14 @@ class EmployeesController extends Controller
         $fileName = date('Y-m-d H:i:s') . '.' . $exportType;
         $fields = $request->input('fields', EmployeesExport::getExportFieldsRaw());
         $exportData = new EmployeesExport($search->query(), $fields);
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_EMPLOYEES_EXPORTED,
+            $fields,
+            $exportType,
+            $exportData->collection()->count(),
+        );
 
         return resolve('excel')->download($exportData, $fileName);
     }

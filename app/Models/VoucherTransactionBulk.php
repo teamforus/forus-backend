@@ -459,7 +459,10 @@ class VoucherTransactionBulk extends Model
     public function setExported(Employee $employee): self
     {
         $this->update(['is_exported' => true]);
-        $this->log(self::EVENT_EXPORTED, $this->getLogModels($employee));
+
+        $this->log(self::EVENT_EXPORTED, $this->getLogModels($employee), [
+            'export_count' => $this->voucher_transactions()->count(),
+        ]);
 
         return $this;
     }

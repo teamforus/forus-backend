@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations;
 
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\ReimbursementsSponsorExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Reimbursements\ApproveReimbursementsRequest;
@@ -282,6 +283,14 @@ class ReimbursementsController extends Controller
 
         $fileData = new ReimbursementsSponsorExport($search->query()->latest(), $fields);
         $fileName = date('Y-m-d H:i:s') . '.' . $request->input('data_format', 'xls');
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_REIMBURSEMENTS_EXPORTED,
+            $fields,
+            $request->input('data_format', 'xls'),
+            $fileData->collection()->count(),
+        );
 
         return resolve('excel')->download($fileData, $fileName);
     }
