@@ -28,6 +28,22 @@ use League\CommonMark\Exception\CommonMarkException;
  * @property-read Organization $organization
  * @property-read Collection<int, Fund> $funds
  * @property-read Collection<int, VoucherPass> $voucher_passes
+ * @property-read int|null $funds_count
+ * @property-read int|null $voucher_passes_count
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType whereBackgroundColor($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType whereHowItWorks($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType whereLabelBackgroundColor($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType whereLabelTextColor($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType whereName($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType whereOrganizationId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType whereTextColor($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|VoucherPassType whereUpdatedAt($value)
+ * @mixin \Eloquent
  */
 class VoucherPassType extends Model
 {

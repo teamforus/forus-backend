@@ -4,6 +4,7 @@ namespace App\Modules\VoucherPass\Models;
 
 use App\Models\Employee;
 use App\Models\Fund;
+use App\Models\FundRequestMember;
 use App\Models\Identity;
 use App\Models\Organization;
 use App\Models\Profile;
@@ -21,6 +22,7 @@ use Random\RandomException;
 /**
  * @property int $id
  * @property int|null $voucher_pass_type_id
+ * @property int|null $fund_request_member_id
  * @property int $organization_id
  * @property string|null $external_id
  * @property int $owner_identity_id
@@ -38,6 +40,7 @@ use Random\RandomException;
  * @property-read Identity $owner_identity
  * @property-read Identity $target_identity
  * @property-read Employee|null $employee
+ * @property-read FundRequestMember|null $fund_request_member
  * @property-read VoucherPassType|null $type
  * @property-read Collection<int, Fund> $explicit_funds
  */
@@ -57,6 +60,8 @@ class VoucherPass extends Model implements DCPOrderable
         'organization_id', 'external_id', 'owner_identity_id', 'target_identity_id', 'code',
         'print_label', 'state', 'print_requested', 'employee_id', 'voucher_pass_type_id',
     ];
+
+    protected $hidden = ['fund_request_member_id', 'fund_request_member'];
 
     protected $casts = [
         'deactivated_by_owner' => 'boolean',
@@ -111,6 +116,14 @@ class VoucherPass extends Model implements DCPOrderable
     /**
      * @return BelongsTo
      */
+    public function fund_request_member(): BelongsTo
+    {
+        return $this->belongsTo(FundRequestMember::class);
+    }
+
+    /**
+     * @return BelongsTo
+     */
     public function type(): BelongsTo
     {
         return $this->belongsTo(VoucherPassType::class, 'voucher_pass_type_id');
@@ -137,11 +150,16 @@ class VoucherPass extends Model implements DCPOrderable
      */
     public function holderProfileValues(): array
     {
-        $profile = $this->owner_identity->profiles->first(
-            fn (Profile $profile) => $profile->organization_id === $this->organization_id,
-        );
+        return $this->profileValuesFor($this->owner_identity);
+    }
 
-        return $profile?->profile_records->unique('record_type.key')->pluck('value', 'record_type.key')->all() ?? [];
+    /**
+     * @param Identity $identity
+     * @return string|null
+     */
+    public function profileName(Identity $identity): ?string
+    {
+        return self::holderDataFromValues($this->profileValuesFor($identity))['owner_name'];
     }
 
     /**
@@ -236,6 +254,14 @@ class VoucherPass extends Model implements DCPOrderable
     }
 
     /**
+     * @return bool
+     */
+    public function canChangeRecipient(): bool
+    {
+        return $this->fund_request_member_id === null;
+    }
+
+    /**
      * @return string
      */
     public function effectiveState(): string
@@ -277,5 +303,18 @@ class VoucherPass extends Model implements DCPOrderable
     public function setPrintLabelAttribute(string $value): void
     {
         $this->attributes['print_label'] = trim($value);
+    }
+
+    /**
+     * @param Identity $identity
+     * @return array<string, string|null>
+     */
+    private function profileValuesFor(Identity $identity): array
+    {
+        $profile = $identity->profiles->first(
+            fn (Profile $profile) => $profile->organization_id === $this->organization_id,
+        );
+
+        return $profile?->profile_records->unique('record_type.key')->pluck('value', 'record_type.key')->all() ?? [];
     }
 }

@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Models\Fund;
 use App\Models\FundCriterion;
 use App\Models\FundRequestRecord;
-use App\Models\Identity;
+use App\Models\Record;
 use App\Models\RecordType;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
@@ -31,8 +31,11 @@ class FundRequestPrefillsTest extends TestCase
     {
         parent::setUp();
 
-        Identity::findByBsn('999994542')?->delete();
-        Identity::findByBsn('999993112')?->delete();
+        // Remove only the two test BSNs. Event logs can still reference the identities created by Dusk.
+        Record::query()
+            ->whereRelation('record_type', 'key', RecordType::KEY_BSN)
+            ->whereIn('value', ['999994542', '999993112'])
+            ->delete();
 
         Config::set('forus.person_bsn.fund_prefill_cache_time', 0);
         Cache::flush();
@@ -442,13 +445,33 @@ class FundRequestPrefillsTest extends TestCase
         $fundRequest = $fund->fund_requests()->find($response->json('data.id'));
         $this->assertNotNull($fundRequest);
 
-        $recordKeys = $fundRequest->records()->pluck('record_type_key')->toArray();
+        $this->assertFalse($fundRequest->is_household);
+        $this->assertFalse($fundRequest->members()->exists());
 
-        $this->assertContains($prefillKey, $recordKeys);
-        $this->assertContains('partner_bsn', $recordKeys);
-        $this->assertContains('child_1_first_name', $recordKeys);
-        $this->assertContains('children_age_group_18_99', $recordKeys);
-        $this->assertContains('children_age_group_12_17_gender_female_partner_female', $recordKeys);
+        $saved = $fundRequest->records;
+        $manual = $saved->sole('record_type_key', $manualKey);
+
+        $this->assertSame('3', $manual->value);
+        $this->assertSame(FundRequestRecord::SOURCE_FORM, $manual->source);
+
+        $prefills = $this->apiGetFundPrefillsRequest($fund, $identity)->assertOk();
+        $partner = $prefills->collect('partner')->sole('record_type_key', 'partner_bsn');
+        $child = $prefills->collect('children')->collapse()->sole('record_type_key', 'child_1_first_name');
+        $adults = $prefills->collect('children_groups_counts')->sole('record_type_key', 'children_age_group_18_99');
+
+        foreach ([
+            $prefillKey => 'Zon',
+            Fund::RECORD_TYPE_KEY_PARTNERS_SAME_ADDRESS => '2',
+            Fund::RECORD_TYPE_KEY_CHILDREN_SAME_ADDRESS => '3',
+            'partner_bsn' => $partner['value'],
+            'child_1_first_name' => $child['value'],
+            'children_age_group_18_99' => (string) $adults['value'],
+            'children_age_group_12_17_gender_female_partner_female' => '2',
+        ] as $key => $value) {
+            $answer = $saved->sole('record_type_key', $key);
+            $this->assertSame($value, $answer->value, $key);
+            $this->assertSame(FundRequestRecord::SOURCE_BRP, $answer->source, $key);
+        }
     }
 
     /**
@@ -497,8 +520,8 @@ class FundRequestPrefillsTest extends TestCase
                 : 'invalid_value';
 
             $valid = $record->fund_criterion
-                ? ($record->fund_criterion->record_type->type === RecordType::TYPE_NUMBER ? 2 : 'string')
-                : 3;
+                ? ($record->fund_criterion->record_type->type === RecordType::TYPE_NUMBER ? '2' : 'string')
+                : '3';
 
             $this->updateFundRequestRecordRequest($fundRequest, $record, $invalid)
                 ->assertJsonValidationErrorFor('value');
@@ -527,7 +550,8 @@ class FundRequestPrefillsTest extends TestCase
             'source' => FundRequestRecord::SOURCE_FORM,
         ]);
 
-        $this->updateFundRequestRecordRequest($fundRequest, $recordSourceForm, 3)
+        $this
+            ->updateFundRequestRecordRequest($fundRequest, $recordSourceForm, '3')
             ->assertJsonValidationErrorFor('value');
     }
 }

@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property int|null $fund_request_id
  * @property int|null $organization_id
  * @property string $value
+ * @property string|null $source
  * @property int $order
  * @property \Illuminate\Support\Carbon|null $deleted_at
  * @property \Illuminate\Support\Carbon|null $created_at
@@ -46,6 +47,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @method static Builder<static>|Record wherePrevalidationId($value)
  * @method static Builder<static>|Record whereRecordCategoryId($value)
  * @method static Builder<static>|Record whereRecordTypeId($value)
+ * @method static Builder<static>|Record whereSource($value)
  * @method static Builder<static>|Record whereUpdatedAt($value)
  * @method static Builder<static>|Record whereValue($value)
  * @method static Builder<static>|Record withTrashed()
@@ -56,6 +58,9 @@ class Record extends Model
 {
     use SoftDeletes;
 
+    public const string SOURCE_HOUSEHOLD = 'household';
+    public const string SOURCE_REQUESTER_IMPORT = 'requester_import';
+
     /**
      * The attributes that are mass assignable.
      *
@@ -63,7 +68,7 @@ class Record extends Model
      */
     protected $fillable = [
         'identity_address', 'record_type_id', 'record_category_id',
-        'value', 'order', 'prevalidation_id', 'fund_request_id', 'organization_id',
+        'value', 'source', 'order', 'prevalidation_id', 'fund_request_id', 'organization_id',
     ];
 
     protected $perPage = 1000;

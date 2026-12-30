@@ -10,21 +10,31 @@ use App\Models\FundRequestRecord;
 use App\Models\Identity;
 use App\Models\Implementation;
 use App\Models\Organization;
+use App\Models\RecordGroup;
 use App\Models\Role;
+use App\Modules\VoucherPass\Models\VoucherPass;
+use App\Services\DigIdService\Models\DigIdSession;
 use App\Services\EventLogService\Models\EventLog;
+use App\Services\FileService\Models\File;
+use App\Services\MailDatabaseLoggerService\MailDatabaseLogger;
 use Facebook\WebDriver\Exception\ElementClickInterceptedException;
 use Facebook\WebDriver\Exception\NoSuchElementException;
 use Facebook\WebDriver\Exception\TimeoutException;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
 use Tests\Browser\Traits\HasFrontendActions;
+use Tests\Browser\Traits\HasFundRequestFormActions;
 use Tests\Browser\Traits\NavigatesFrontendDashboard;
 use Tests\Browser\Traits\RollbackModelsTrait;
 use Tests\DuskTestCase;
 use Tests\Traits\MakesApiRequests;
 use Tests\Traits\MakesTestFundRequests;
 use Tests\Traits\MakesTestFunds;
+use Tests\Traits\MakesTestHouseholdApplications;
+use Tests\Traits\MakesTestRecords;
 use Throwable;
 
 class FundRequestValidatorTest extends DuskTestCase
@@ -33,9 +43,14 @@ class FundRequestValidatorTest extends DuskTestCase
     use MakesTestFunds;
     use MakesApiRequests;
     use HasFrontendActions;
+    use HasFundRequestFormActions;
     use RollbackModelsTrait;
     use MakesTestFundRequests;
+    use MakesTestHouseholdApplications;
+    use MakesTestRecords;
     use NavigatesFrontendDashboard;
+
+    private const array HOUSEHOLD_AMOUNTS = ['applicant' => 200, 'partner' => 200, 'child_1' => 100, 'child_2' => 335];
 
     /**
      * Tests the assignment of a partner BSN to a fund request.
@@ -545,6 +560,206 @@ class FundRequestValidatorTest extends DuskTestCase
     }
 
     /**
+     * Show the quantity error during preview and the answer error when the age requirement changes before approval.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testHouseholdReviewShowsFieldErrorsOnPreviewAndApproval(): void
+    {
+        $fixture = DB::transaction(function (): array {
+            $fixture = $this->makeHouseholdFixture(
+                implementation: Implementation::byKey('nijmegen'),
+                municipalityCode: '2020',
+            );
+
+            $product = $this->makeTestProduct($fixture['sponsor']);
+
+            $fixture['adult']->fund_formula_products()->create([
+                'product_id' => $product->id,
+                'price' => $product->price,
+                'record_type_key_multiplier' => 'adults_nth',
+            ]);
+
+            return [...$fixture, 'product' => $product];
+        });
+
+        try {
+            ['adult' => $adult, 'applicant' => $applicant, 'validator' => $validator] = $fixture;
+
+            $answers = $this->householdAnswers();
+            unset($answers['municipality_code']);
+
+            $request = $this->submitAndAssignHousehold($adult, $applicant, $validator, $answers);
+            $this->makeValidatedIdentityRecordForFund($applicant, $adult, 'adults_nth', '101');
+
+            $this->browse(function (Browser $browser) use ($request, $validator, $applicant, $adult) {
+                $this->signInAndOpenFundRequestPage($browser, $request, $validator->identity);
+
+                $preview = $this
+                    ->apiFundRequestHouseholdPreviewRequest($request, $validator)
+                    ->assertUnprocessable()
+                    ->assertJsonValidationErrors('adults_nth');
+
+                $browser
+                    ->waitFor('@fundRequestApproveBtn')
+                    ->click('@fundRequestApproveBtn')
+                    ->waitFor('@dangerNotification')
+                    ->assertSeeIn('@dangerNotification', $preview->json('errors.adults_nth.0'))
+                    ->waitUntilMissing('@householdReview');
+
+                $this->assertAndCloseDangerNotification($browser);
+                $this->makeValidatedIdentityRecordForFund($applicant, $adult, 'adults_nth', '1');
+                $browser->click('@fundRequestApproveBtn')->waitFor('@householdReview @householdDelivery');
+
+                $birthDate = $request->records->sole('record_type_key', 'birth_date');
+                $birthDate->fund_criterion->update(['min' => '60']);
+                $key = "records.$birthDate->id.value";
+
+                $errors = $this
+                    ->apiFundRequestHouseholdPreviewRequest($request, $validator)
+                    ->assertUnprocessable()
+                    ->assertJsonValidationErrors($key)
+                    ->json('errors');
+
+                $browser
+                    ->click('@householdReview @submitBtn')
+                    ->waitFor('@dangerNotification')
+                    ->assertSeeIn('@dangerNotification', $errors[$key][0])
+                    ->waitUntilMissing('@householdReview')
+                    ->assertMissing('@householdHistory')
+                    ->assertEnabled('@fundRequestApproveBtn');
+
+                $this->assertTrue($request->refresh()->isPending());
+                $this->assertFalse($request->vouchers()->exists());
+                $this->logout($browser);
+            });
+        } finally {
+            $fixture['adult']->fund_formula_products()->delete();
+            $fixture['product']->forceDelete();
+            $this->deleteHouseholdFixture($fixture);
+        }
+    }
+
+    /**
+     * Submit an application for two adults and two children, then check each member's profile, voucher and pass.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testHouseholdApprovalGivesTheApplicantAccessToAllFourPasses(): void
+    {
+        $implementation = Implementation::byKey('nijmegen');
+
+        $settings = [
+            'digid_enabled' => true,
+            'digid_required' => true,
+            'digid_connection_type' => DigIdSession::CONNECTION_TYPE_CGI,
+            'digid_app_id' => 'test',
+            'digid_shared_secret' => 'test',
+            'digid_a_select_server' => 'test',
+        ];
+
+        $fixture = DB::transaction(function () use ($implementation) {
+            $fixture = $this->makeHouseholdFixture(['household_partner_given_name'], $implementation, '2020');
+            $adult = $fixture['adult'];
+
+            // The validator dashboard can group answers differently from the webshop.
+            foreach ($adult->criteria_groups as $group) {
+                $records = RecordGroup::create([
+                    'title' => $group->title,
+                    'organization_id' => $adult->organization_id,
+                    'fund_id' => $adult->id,
+                    'order' => $group->order,
+                ]);
+
+                $criteria = $adult->criteria->where('fund_criteria_group_id', $group->id);
+                $records->record_group_record_types()->createMany($criteria->map->only('record_type_key'));
+            }
+
+            return $fixture;
+        });
+
+        $original = $implementation->only(array_keys($settings));
+
+        $this->rollbackModels([[$implementation, $original]], function () use ($implementation, $settings, $fixture) {
+            $implementation->forceFill($settings)->save();
+
+            $this->browse(function (Browser $browser) use ($implementation, $fixture) {
+                ['adult' => $adult, 'applicant' => $applicant, 'validator' => $validator, 'bsns' => $bsns] = $fixture;
+
+                $this->openFundRequestFormByDigiD($browser, $implementation, $adult, $applicant);
+                $this->submitHouseholdInWebshop($browser, $adult, $bsns);
+                $this->logout($browser);
+
+                $request = $adult->fund_requests()->where('identity_id', $applicant->id)->sole();
+                $this->assertTrue($request->is_household && $request->isPending());
+                $this->assertNull($request->employee_id);
+                $this->signInAndOpenFundRequestPage($browser, $request, $validator->identity);
+                $this->assignFundRequestAsValidator($browser);
+
+                $browser
+                    ->waitFor('@fundRequestApproveBtn')
+                    ->assertEnabled('@fundRequestApproveBtn')
+                    ->assertMissing('@addPartnerBsnBtn');
+
+                $this->assertSame($validator->id, $request->refresh()->employee_id);
+
+                $records = $request->records->keyBy('record_type_key');
+                $this->assertCount(1, $records['household_partner_given_name']->files);
+
+                foreach (RecordGroup::where('fund_id', $adult->id)->get() as $group) {
+                    $slot = $group->title;
+
+                    if (!isset($bsns[$slot])) {
+                        continue;
+                    }
+
+                    $prefix = $slot === 'applicant' ? '' : "household_{$slot}_";
+                    $name = $records[$prefix . 'given_name'];
+                    $row = "@tableFundRequestRecordGroupRow$group->id";
+                    $browser->waitFor($row)->assertSeeIn($row, $slot)->click($row);
+
+                    $browser
+                        ->waitFor("@tableFundRequestRecordRow$name->id")
+                        ->assertSeeIn("@tableFundRequestRecordRow$name->id", $name->value);
+
+                    if ($prefix) {
+                        $record = $records[$prefix . 'bsn'];
+                        $this->assertSame($bsns[$slot], $record->value);
+                        $browser->assertSeeIn("@tableFundRequestRecordRow$record->id", $bsns[$slot]);
+                    }
+                }
+
+                $browser->click('@fundRequestApproveBtn')->waitFor('@householdReview @householdDelivery');
+                $browser->within('@householdReview', function (Browser $modal) use ($fixture) {
+                    $this->assertHouseholdTable($modal, $fixture, true);
+                    $modal->assertSeeIn('@householdDelivery', 'Ada Jansen');
+                    $modal->assertSeeIn('@householdDelivery', 'Stationsweg 56, 6512AB NIJMEGEN');
+                    $modal->assertChecked('@householdPrintRequested input');
+                    $modal->click('@submitBtn');
+                });
+
+                $browser
+                    ->waitUntilMissing('@householdReview')
+                    ->waitFor('@householdHistory @householdMemberapplicant')
+                    ->assertMissing('@fundRequestApproveBtn');
+
+                $this->assertTrue($request->refresh()->isApproved());
+                $this->goToFundRequestPage($browser, $request);
+                $browser->whenAvailable('@householdHistory', function (Browser $history) use ($fixture) {
+                    $this->assertHouseholdTable($history, $fixture, false);
+                });
+
+                $this->logout($browser);
+                $this->assertHouseholdAwards($request, $fixture);
+            });
+        }, function () use ($fixture) {
+            $this->deleteHouseholdFixture($fixture);
+        });
+    }
+
+    /**
      * @param Browser $browser
      * @param FundRequest $fundRequest
      * @param bool $validator
@@ -966,5 +1181,294 @@ class FundRequestValidatorTest extends DuskTestCase
         $this->selectDashboardOrganization($browser, $organization);
 
         $this->goToFundRequestsPage($browser, true);
+    }
+
+    /**
+     * @param Browser $browser
+     * @param Fund $fund
+     * @param array<string, string> $bsns
+     * @throws Throwable
+     * @return void
+     */
+    private function submitHouseholdInWebshop(Browser $browser, Fund $fund, array $bsns): void
+    {
+        $ids = $fund->criteria->pluck('id', 'record_type_key');
+        $answers = $this->householdAnswers($bsns, mailing: true, separatePartner: true);
+        $answers['household_child_1_bsn'] = substr($bsns['child_1'], 1);
+        $answers['household_child_2_bsn'] = $bsns['child_1'];
+        $partner = '@fundRequestCriterion' . $ids['household_has_partner'] . ' @controlCheckbox';
+        $partnerName = '@fundRequestCriterion' . $ids['household_partner_given_name'] . ' @controlText';
+        $childBsn = '@fundRequestCriterion' . $ids['household_child_2_bsn'];
+
+        $browser
+            ->waitFor('@criteriaStepsOverview')
+            ->assertDontSeeIn('@criteriaStepsOverview', 'partner')
+            ->assertDontSeeIn('@criteriaStepsOverview', 'child_1')
+            ->click('@nextStepButton');
+
+        $this->fillHouseholdStep($browser, $fund, 'applicant', $answers);
+        $this->fillHouseholdStep($browser, $fund, 'mailing', $answers);
+
+        $browser->waitFor($partnerName)->type($partnerName, 'Discarded');
+        $this->attachFilesToFileUploader($browser);
+        $browser->click('@prevStepButton')->waitFor('#criterion_' . $ids['mailing_street'])->click('@prevStepButton');
+        $browser->waitFor($partner)->click($partner)->click('@prevStepButton');
+
+        $browser
+            ->waitFor('@criteriaStepsOverview')
+            ->assertDontSeeIn('@criteriaStepsOverview', 'partner')
+            ->assertSeeIn('@criteriaStepsOverview', 'child_1')
+            ->assertSeeIn('@criteriaStepsOverview', 'child_2')
+            ->assertDontSeeIn('@criteriaStepsOverview', 'child_3')
+            ->click('@nextStepButton');
+
+        $browser->waitFor($partner)->click($partner)->click('@nextStepButton');
+        $browser->waitFor('#criterion_' . $ids['mailing_street'])->click('@nextStepButton');
+        $browser->waitFor($partnerName)->assertInputValue($partnerName, '')->assertMissing('.file-item');
+        $this->attachFilesToFileUploader($browser);
+        $this->fillHouseholdStep($browser, $fund, 'partner', $answers);
+        $this->fillHouseholdStep($browser, $fund, 'child_1', $answers);
+        $this->fillHouseholdStep($browser, $fund, 'child_2', $answers);
+
+        // The children have the same BSN on different steps. Submission checks both answers together.
+        $browser->waitFor('@submitButton')->click('@submitButton')->waitFor("$childBsn .form-error");
+        $this->assertFalse($fund->fund_requests()->exists());
+        $this->clearInputCustom($browser, "$childBsn @controlText");
+
+        $browser
+            ->type("$childBsn @controlText", $bsns['child_2'])
+            ->assertInputValue("$childBsn @controlText", $bsns['child_2'])
+            ->click('@nextStepButton')
+            ->waitFor('@submitButton');
+
+        $answers['household_child_2_bsn'] = $bsns['child_2'];
+
+        foreach ([
+            'given_name', 'street', 'mailing_street', 'household_partner_given_name', 'household_partner_street',
+            'household_partner_bsn', 'household_child_1_given_name', 'household_child_1_bsn',
+            'household_child_2_given_name', 'household_child_2_bsn',
+        ] as $key) {
+            $browser->assertSeeIn('@fundRequestOverview' . $ids[$key], $answers[$key]);
+        }
+
+        $browser->click('@submitButton')->waitFor('@fundRequestSuccess');
+    }
+
+    /**
+     * @param Browser $browser
+     * @param Fund $fund
+     * @param string $slot
+     * @param array<string, string> $answers
+     * @throws Throwable
+     * @return void
+     */
+    private function fillHouseholdStep(Browser $browser, Fund $fund, string $slot, array $answers): void
+    {
+        $group = $fund->criteria_groups->sole('title', $slot);
+        $criteria = $fund->criteria->where('fund_criteria_group_id', $group->id)->sortBy('order');
+        $browser->waitForTextIn('.preview-item-subtitle', $slot);
+
+        foreach ($criteria as $criterion) {
+            $key = $criterion->record_type_key;
+            $selector = "@fundRequestCriterion$criterion->id";
+            $value = $answers[$key] ?? null;
+
+            if ($value === null) {
+                $browser->assertMissing($selector);
+                continue;
+            }
+
+            if ($value === '' || $value === 'Nee') {
+                continue;
+            }
+
+            $type = $criterion->record_type;
+            $control = $type->control_type;
+
+            if ($control === 'select') {
+                $value = $type->record_type_options->sole('value', $value)->getAttribute('name');
+            } elseif ($control === 'date') {
+                $value = Carbon::parse($value)->format('d-m-Y');
+            }
+
+            $input = match ($control) {
+                'select' => '@selectControl',
+                'checkbox' => '@controlCheckbox',
+                'date' => '@controlDate',
+                default => '@controlText',
+            };
+
+            $browser->within($selector, function (Browser $field) use ($input, $control, $value) {
+                $this->fillInput($field, $input, $control, $value);
+
+                if ($control === 'date') {
+                    $field->keys('@controlDate input', '{escape}')->waitUntilMissing('.react-datepicker');
+                }
+            });
+        }
+
+        $browser->click('@nextStepButton');
+    }
+
+    /**
+     * @param Browser $browser
+     * @param array $fixture
+     * @param bool $preview
+     * @throws Throwable
+     * @return void
+     */
+    private function assertHouseholdTable(Browser $browser, array $fixture, bool $preview): void
+    {
+        $people = $this->householdDetails()['people'];
+        $status = $preview ? 'eligible' : 'created';
+        $browser->assertCount('[data-dusk^="householdMember"]', 4);
+
+        foreach (self::HOUSEHOLD_AMOUNTS as $slot => $amount) {
+            $child = str_starts_with($slot, 'child_');
+            $fund = $fixture[$child ? 'youth' : 'adult'];
+            $other = $fixture[$child ? 'adult' : 'youth'];
+            $type = $fixture[$child ? 'youthType' : 'adultType'];
+            $row = "@householdMember$slot";
+            $details = "$row + tr";
+
+            $this->assertMatchesRegularExpression('/^1\D+2$/u', $browser->text("$row @householdFundCount"));
+            $this->assertSame('1', $browser->text("$row @householdPassCount"));
+            $browser->assertAttribute("$row button", 'aria-expanded', 'false')->keys("$row button", '{enter}');
+            $browser->waitFor("$details @householdFunds");
+
+            if ($preview) {
+                $browser
+                    ->assertSeeIn($row, $people[$slot]['given_name'] . ' ' . $people[$slot]['family_name'])
+                    ->assertVisible("$row @householdProfileNew")
+                    ->keys("$details @householdProfile button", '{enter}');
+
+                $street = $slot === 'partner' ? 'Kerkstraat' : 'Markt';
+                $browser->waitForTextIn("$details @householdProfile + tr", $street);
+            }
+
+            $award = "$details @householdFund$fund->id";
+
+            $browser
+                ->keys("$details @householdFunds button", '{enter}')
+                ->waitFor("$award @householdFundStatus_$status")
+                ->assertVisible("$details @householdFund$other->id @householdFundReason_unmet_criteria");
+
+            $this->assertMatchesRegularExpression('/^\D*1\D*$/u', $browser->text("$award @householdVoucherCount"));
+
+            $browser
+                ->keys("$award button", '{enter}')
+                ->waitFor("$award + tr @householdVoucher_main")
+                ->assertSeeIn("$award + tr @householdVoucher_main", currency_format_locale($amount))
+                ->keys("$details @householdPasses button", '{enter}')
+                ->waitForTextIn("$details @householdPasses + tr", $type->name);
+
+            if (!$preview) {
+                $browser->assertVisible("$details @householdPasses + tr @householdPassPrintRequested");
+            }
+
+            $browser->keys("$row button", '{enter}')->waitUntilMissing("$details @householdFunds");
+        }
+    }
+
+    /**
+     * @param FundRequest $request
+     * @param array $fixture
+     * @return void
+     */
+    private function assertHouseholdAwards(FundRequest $request, array $fixture): void
+    {
+        ['sponsor' => $sponsor, 'applicant' => $applicant, 'bsns' => $bsns] = $fixture;
+        $details = $this->householdDetails();
+        $members = $request->members()->with(['profile.identity', 'vouchers', 'voucher_passes'])->get();
+        $this->assertSame(4, $sponsor->profiles()->count());
+        $this->assertSame(4, $sponsor->voucher_passes()->count());
+        $this->assertSame(4, $fixture['adult']->vouchers()->count() + $fixture['youth']->vouchers()->count());
+        $this->assertFalse($sponsor->voucher_passes()->has('dcp_orders')->exists());
+
+        foreach (self::HOUSEHOLD_AMOUNTS as $slot => $amount) {
+            $child = str_starts_with($slot, 'child_');
+            $fund = $fixture[$child ? 'youth' : 'adult'];
+            $type = $fixture[$child ? 'youthType' : 'adultType'];
+            $member = $members->sole('slot', $slot);
+            $profile = $member->profile;
+            $identity = $profile->identity;
+            $this->assertSame($bsns[$slot], $identity->bsn);
+            $this->assertSame($sponsor->id, $profile->organization_id);
+            $address = $details[$slot === 'partner' ? 'partnerHome' : 'home'];
+            $personal = [...$details['people'][$slot], ...$address, 'municipality_code' => $sponsor->municipality_code];
+
+            // Trusted records keep the submitted date format. The profile stores dates as Y-m-d.
+            $this->assertTrustedRecords($identity, $fund, [
+                ...$personal,
+                'birth_date' => Carbon::parse($personal['birth_date'])->format('d-m-Y'),
+            ]);
+
+            $values = $profile->active_profile_records()->with('record_type')->get()->pluck('value', 'record_type.key');
+            $this->assertEquals([...$personal, ...($slot === 'applicant' ? $details['postal'] : [])], $values->all());
+
+            $voucher = $member->vouchers->sole();
+            $this->assertSame($fund->id, $voucher->fund_id);
+            $this->assertSame($identity->id, $voucher->identity_id);
+            $this->assertEquals($amount, $voucher->amount);
+
+            $pass = $member->voucher_passes->sole();
+            $this->assertSame($type->id, $pass->voucher_pass_type_id);
+            $this->assertSame($identity->id, $pass->owner_identity_id);
+            $this->assertSame($applicant->id, $pass->target_identity_id);
+            $this->assertSame(VoucherPass::STATE_ACTIVE, $pass->state);
+            $this->assertTrue($pass->print_requested);
+        }
+    }
+
+    /**
+     * Delete only the sponsor, household and accounts created by this test.
+     *
+     * @param array $fixture
+     * @throws Throwable
+     * @return void
+     */
+    private function deleteHouseholdFixture(array $fixture): void
+    {
+        ['adult' => $adult, 'youth' => $youth, 'sponsor' => $sponsor, 'applicant' => $applicant] = $fixture;
+        $funds = [$adult->id, $youth->id];
+        $requests = $adult->fund_requests()->pluck('id');
+        $profiles = $sponsor->profiles()->get();
+        $relatives = DB::table('identities')->where('creator_employee_id', $fixture['validator']->id);
+
+        $addresses = $relatives->pluck('address')->merge([
+            $sponsor->identity_address, $fixture['validator']->identity_address, $applicant->address,
+        ]);
+
+        File::where('identity_address', $applicant->address)->get()->each->unlink();
+        DB::table('voucher_passes')->where('organization_id', $sponsor->id)->delete();
+        DB::table('voucher_pass_type_funds')->whereIn('fund_id', $funds)->delete();
+        DB::table('voucher_pass_types')->where('organization_id', $sponsor->id)->delete();
+        DB::table('vouchers')->whereIn('fund_id', $funds)->delete();
+        DB::table('fund_request_members')->whereIn('fund_request_id', $requests)->delete();
+        DB::table('profile_records')->whereIn('profile_id', $profiles->modelKeys())->delete();
+        DB::table('profiles')->where('organization_id', $sponsor->id)->delete();
+        DB::table('records')->whereIn('identity_address', $addresses)->delete();
+        DB::table('fund_requests')->whereIn('id', $requests)->delete();
+
+        foreach ([$adult, $youth] as $fund) {
+            $fund->fund_formulas()->get()->each(fn ($formula) => $formula->conditions()->delete());
+            $fund->criteria()->get()->each(fn ($criterion) => $criterion->fund_criterion_rules()->delete());
+            $fund->criteria()->forceDelete();
+            $fund->criteria_steps()->forceDelete();
+            $fund->criteria_groups()->forceDelete();
+        }
+
+        $events = DB::table('event_logs')->whereIn('identity_address', $addresses)->pluck('id');
+        $emails = DB::table('email_logs')->whereIn('event_log_id', $events)->pluck('id');
+        $attachments = DB::table('email_log_attachments')->whereIn('email_log_id', $emails);
+        MailDatabaseLogger::make()->storage()->delete($attachments->pluck('path')->all());
+        $attachments->delete();
+        DB::table('email_logs')->whereIn('event_log_id', $events)->delete();
+        DB::table('notifications')->whereIn('event_id', $events)->orWhere('organization_id', $sponsor->id)->delete();
+        DB::table('event_logs')->whereIn('id', $events)->delete();
+        DB::table('sessions')->whereIn('identity_address', $addresses)->delete();
+        $relatives->delete();
+        DB::table('organizations')->where('id', $sponsor->id)->delete();
+        DB::table('identities')->whereIn('address', $addresses)->delete();
     }
 }

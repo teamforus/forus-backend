@@ -2,8 +2,8 @@
 
 namespace App\Rules\FundRequests\FundRequestRecords;
 
-use App\Http\Requests\BaseFormRequest;
 use App\Models\Fund;
+use App\Models\Identity;
 use App\Rules\FundRequests\BaseFundRequestRule;
 use Carbon\CarbonImmutable;
 
@@ -13,21 +13,19 @@ class FundRequestRequiredRecordsRule extends BaseFundRequestRule
      * Create a new rule instance.
      *
      * @param Fund|null $fund
-     * @param BaseFormRequest|null $request
+     * @param Identity|null $requester
      * @param array $submittedRecords
      * @param bool $isValidationRequest
      * @param CarbonImmutable|null $referenceDate
-     * @param bool $useTrustedRecords
      */
     public function __construct(
         protected ?Fund $fund,
-        protected ?BaseFormRequest $request,
+        private readonly ?Identity $requester,
         protected array $submittedRecords,
         protected bool $isValidationRequest = false,
         protected ?CarbonImmutable $referenceDate = null,
-        private bool $useTrustedRecords = true,
     ) {
-        parent::__construct($this->fund, $this->request);
+        parent::__construct($fund);
     }
 
     /**
@@ -50,7 +48,6 @@ class FundRequestRequiredRecordsRule extends BaseFundRequestRule
 
         // Track allowed criterion IDs (required and not excluded)
         $expectedCriterionIds = [];
-        $requester = $this->useTrustedRecords ? $this->request->identity() : null;
 
         foreach ($this->fund->criteria as $criterion) {
             $requiredRecordTypes = $criterion
@@ -58,8 +55,8 @@ class FundRequestRequiredRecordsRule extends BaseFundRequestRule
                 ->pluck('record_type_key')
                 ->toArray();
 
-            $existingRecordValues = $requester
-                ? $this->fund->getTrustedRecordOfTypes($requester, $requiredRecordTypes)
+            $existingRecordValues = $this->requester
+                ? $this->fund->getTrustedRecordOfTypes($this->requester, $requiredRecordTypes)
                 : [];
 
             $allRecordValues = array_merge($existingRecordValues, $submittedRecordValues);
@@ -77,8 +74,8 @@ class FundRequestRequiredRecordsRule extends BaseFundRequestRule
             $expectedCriterionIds[] = $criterion->id;
 
             if (!array_key_exists($criterion->id, $submittedCriteriaById)) {
-                if ($requester && $criterion->record_type?->isTypeDate()) {
-                    $date = $this->fund->getTrustedRecordOfType($requester, $criterion->record_type_key)?->value;
+                if ($this->requester && $criterion->record_type?->isTypeDate()) {
+                    $date = $this->fund->getTrustedRecordOfType($this->requester, $criterion->record_type_key)?->value;
 
                     if (filled($date) && static::validateRecordValue(
                         $criterion,

@@ -7,7 +7,6 @@ use App\Events\PrevalidationRequests\PrevalidationRequestFailedEvent;
 use App\Events\PrevalidationRequests\PrevalidationRequestMissingRecordsEvent;
 use App\Events\PrevalidationRequests\PrevalidationRequestStateResubmittedEvent;
 use App\Events\PrevalidationRequests\PrevalidationRequestStateUpdatedEvent;
-use App\Http\Requests\Api\Platform\Funds\Requests\StoreFundRequestRequest;
 use App\Models\Traits\ApprovesMissedRecords;
 use App\Models\Traits\HasNotes;
 use App\Services\EventLogService\Models\EventLog;
@@ -21,7 +20,6 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Validator;
 
 /**
  * @property int $id

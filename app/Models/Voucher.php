@@ -53,6 +53,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use Maatwebsite\Excel\Excel as ExcelModel;
 use Maatwebsite\Excel\Facades\Excel;
 use Throwable;
@@ -66,6 +67,7 @@ use ZipArchive;
  * @property string $number
  * @property int $fund_id
  * @property int|null $fund_request_id
+ * @property int|null $fund_request_member_id
  * @property string $voucher_type
  * @property string $address
  * @property string $address_with_confirmation
@@ -96,6 +98,7 @@ use ZipArchive;
  * @property-read \App\Models\Employee|null $employee
  * @property-read \App\Models\Fund $fund
  * @property-read \App\Models\FundRequest|null $fund_request
+ * @property-read FundRequestMember|null $fund_request_member
  * @property-read bool $activated
  * @property-read string $amount_available
  * @property-read string $amount_available_cached
@@ -245,6 +248,8 @@ class Voucher extends Model
     protected $hidden = [
         'address',
         'address_with_confirmation',
+        'fund_request_member_id',
+        'fund_request_member',
     ];
 
     /**
@@ -286,6 +291,14 @@ class Voucher extends Model
     public function fund_request(): BelongsTo
     {
         return $this->belongsTo(FundRequest::class);
+    }
+
+    /**
+     * @return BelongsTo
+     */
+    public function fund_request_member(): BelongsTo
+    {
+        return $this->belongsTo(FundRequestMember::class);
     }
 
     /**
@@ -1434,19 +1447,52 @@ class Voucher extends Model
      */
     public static function createWithAddresses(array $attributes): self
     {
-        return DB::transaction(static function () use ($attributes) {
-            $voucher = new self($attributes);
-            $voucher->address = self::generateScanAddress(false);
-            $voucher->address_with_confirmation = self::generateScanAddress(true);
-            $voucher->save();
+        return DB::transaction(static fn () => self::createWithAddressesInTransaction($attributes));
+    }
 
-            $voucher->tokens()->createMany([
-                ['address' => $voucher->address, 'need_confirmation' => false],
-                ['address' => $voucher->address_with_confirmation, 'need_confirmation' => true],
-            ]);
+    /**
+     * @param array $attributes
+     * @param FundRequestMember|null $member
+     * @param Employee|null $employee
+     * @throws LogicException
+     * @return self
+     */
+    public static function createWithAddressesInTransaction(
+        array $attributes,
+        ?FundRequestMember $member = null,
+        ?Employee $employee = null,
+    ): self {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('Creating a voucher and its tokens requires an active transaction.');
+        }
 
-            return $voucher;
-        });
+        $voucher = new self($attributes);
+
+        if ($member) {
+            $voucher->fund_request_member()->associate($member);
+        }
+
+        if ($employee) {
+            $voucher->employee()->associate($employee);
+        }
+
+        $voucher->address = self::generateScanAddress(false);
+        $voucher->address_with_confirmation = self::generateScanAddress(true);
+
+        if (!$voucher->save()) {
+            throw new LogicException('Could not save the voucher.');
+        }
+
+        $tokens = $voucher->tokens()->createMany([
+            ['address' => $voucher->address, 'need_confirmation' => false],
+            ['address' => $voucher->address_with_confirmation, 'need_confirmation' => true],
+        ]);
+
+        if ($tokens->contains(static fn (VoucherToken $token) => !$token->exists)) {
+            throw new LogicException('Could not save the voucher tokens.');
+        }
+
+        return $voucher;
     }
 
     /**

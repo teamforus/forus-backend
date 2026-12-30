@@ -11,9 +11,12 @@ use App\Models\Data\FundRequestProfileRecordPreview;
 use App\Models\Traits\ApprovesMissedRecords;
 use App\Models\Traits\HasNotes;
 use App\Rules\Base\IbanRule;
-use App\Rules\ProfileRecordValueRule;
 use App\Services\EventLogService\Traits\HasLogs;
+use App\Services\FundRequest\FundRequestProfileRecords;
+use App\Services\FundRequest\HouseholdApproval;
+use App\Services\FundRequest\HouseholdMembership;
 use Carbon\Constants\DiffOptions;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -21,11 +24,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -37,6 +39,8 @@ use Throwable;
  * @property int $fund_id
  * @property string $identity_address
  * @property int|null $employee_id
+ * @property bool $is_household
+ * @property-read Collection<int, FundRequestMember> $members
  * @property string|null $contact_information
  * @property string $note
  * @property string $disregard_note
@@ -145,7 +149,12 @@ class FundRequest extends Model
         'missing_records_approved', 'expire_at',
     ];
 
+    protected $hidden = [
+        'is_household', 'members',
+    ];
+
     protected $casts = [
+        'is_household' => 'boolean',
         'expire_at' => 'datetime',
         'resolved_at' => 'datetime',
         'disregard_notify' => 'boolean',
@@ -232,6 +241,14 @@ class FundRequest extends Model
     }
 
     /**
+     * @return HasMany
+     */
+    public function members(): HasMany
+    {
+        return $this->hasMany(FundRequestMember::class);
+    }
+
+    /**
      * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
     public function vouchers(): HasMany
@@ -278,6 +295,49 @@ class FundRequest extends Model
     }
 
     /**
+     * @template T
+     * @param Closure(self): T $callback
+     * @throws Throwable
+     * @return T
+     */
+    public function withRequestLock(Closure $callback): mixed
+    {
+        return DB::transaction(fn () => $callback($this->lockForChange()));
+    }
+
+    /**
+     * @return Collection<int, FundRequestRecord>
+     */
+    public function lockRecordsForUpdate(): Collection
+    {
+        $records = $this->records()->orderBy('id')->lockForUpdate()->get();
+        $this->setRelation('records', $records);
+
+        return $records;
+    }
+
+    /**
+     * @throws ValidationException
+     * @return self
+     */
+    public function lockForChange(): self
+    {
+        $locked = self::query()->lockForUpdate()->findOrFail($this->id);
+
+        if (
+            $locked->state !== $this->state || $locked->employee_id !== $this->employee_id ||
+            $locked->fund_id !== $this->fund_id || $locked->identity_id !== $this->identity_id ||
+            $locked->is_household !== $this->is_household
+        ) {
+            throw ValidationException::withMessages([
+                'records' => trans('validation.fund_request.household_changed'),
+            ]);
+        }
+
+        return $locked;
+    }
+
+    /**
      * @param string|null $note
      * @throws Throwable
      * @return FundRequest
@@ -317,11 +377,16 @@ class FundRequest extends Model
         ): self {
             $locked = self::query()->lockForUpdate()->findOrFail($this->id);
 
-            $this->setRawAttributes($locked->getAttributes(), true);
-            $this->setRelations(['identity' => $identity]);
+            if ($locked->is_household || $locked->fund->blocksOrdinaryApplication()) {
+                throw ValidationException::withMessages([
+                    'records' => trans('validation.fund_request.household_changed'),
+                ]);
+            }
 
-            $records = $this->records()->orderBy('id')->lockForUpdate()->get();
-            $this->setRelation('records', $records);
+            $this->setRawAttributes($locked->getAttributes(), true);
+            $this->setRelations(['identity' => $identity, 'fund' => $locked->fund]);
+
+            $records = $this->lockRecordsForUpdate();
 
             if ($employee || $copyToProfile) {
                 Gate::forUser($employee?->identity)->authorize(
@@ -335,25 +400,25 @@ class FundRequest extends Model
             }
 
             if ($copyToProfile) {
-                $prepared = $this->prepareProfileRecords($records, $this->profileRecordTypesForCopy($records));
-                $values = array_map(fn (array $record): string => $record['value'], $prepared);
+                $profileFields = FundRequestProfileRecords::forCopy(
+                    $records,
+                    $this->profileRecordTypesForCopy($records),
+                );
+
+                $values = array_map(fn (array $record): string => $record['value'], $profileFields);
                 $profile = $this->fund->organization->findOrMakeProfile($identity);
 
                 foreach ($profile->updateRecords($values, $employee) as $key => $profileRecord) {
-                    $profileRecord->origin()->associate($prepared[$key]['record'])->save();
+                    $profileRecord->origin()->associate($profileFields[$key]['record'])->save();
                 }
             }
 
-            $this->forceFill([
-                ...Arr::only($attributes, [
-                    'amount', 'fund_amount_preset_id',
-                ]),
-                'state' => FundRequest::STATE_APPROVED,
-                'resolved_at' => now(),
-            ])->save();
+            $this->forceFill(Arr::only($attributes, [
+                'amount', 'fund_amount_preset_id',
+            ]))->markApproved();
 
-            $records->each(function (FundRequestRecord $record) {
-                $record->makeValidation();
+            $records->load('record_type')->each(function (FundRequestRecord $record) {
+                $record->setRelation('fund_request', $this)->makeValidation();
             });
 
             FundRequestResolved::dispatch($this);
@@ -364,6 +429,57 @@ class FundRequest extends Model
 
             return $this;
         });
+    }
+
+    /**
+     * @param Identity $actor
+     * @param string|null $note
+     * @param string $previewVersion
+     * @param bool $printRequested
+     * @throws Throwable
+     * @return FundRequest
+     */
+    public function approveHousehold(
+        Identity $actor,
+        ?string $note,
+        string $previewVersion,
+        bool $printRequested,
+    ): self {
+        return resolve(HouseholdMembership::class)->withApprovalLocks($this, function (
+            self $locked,
+            SupportCollection $identitiesByBsn,
+            array $bsns,
+        ) use ($actor, $note, $previewVersion, $printRequested): self {
+            $sponsor = $locked->fund->organization;
+            $employee = $sponsor->employees()->whereKey($locked->employee_id)->sharedLock()->first();
+            $locked->setRelation('employee', $employee);
+
+            Gate::forUser($actor)->authorize('reviewHousehold', [$locked, $sponsor]);
+
+            resolve(HouseholdApproval::class)->apply(
+                $locked,
+                $identitiesByBsn,
+                $bsns,
+                $previewVersion,
+                $printRequested,
+            );
+
+            if (!$locked->markApproved()) {
+                throw ValidationException::withMessages([
+                    'records' => trans('validation.fund_request.household_conflict'),
+                ]);
+            }
+
+            if (filled($note) && !$locked->addNote($note, $employee)->exists) {
+                throw ValidationException::withMessages([
+                    'records' => trans('validation.fund_request.household_conflict'),
+                ]);
+            }
+
+            FundRequestResolved::dispatch($locked);
+
+            return $locked;
+        })->unsetRelations();
     }
 
     /**
@@ -387,15 +503,20 @@ class FundRequest extends Model
     }
 
     /**
-     * @return $this
+     * @throws Throwable
+     * @return self
      */
     public function disregardUndo(): self
     {
-        $this->update([
-            'state' => FundRequest::STATE_PENDING,
-        ]);
+        $restore = static function (self $request): self {
+            $request->update(['state' => self::STATE_PENDING]);
 
-        return $this;
+            return $request;
+        };
+
+        return $this->is_household
+            ? resolve(HouseholdMembership::class)->withDisregardUndoLocks($this, $restore)
+            : $restore($this);
     }
 
     /**
@@ -427,9 +548,11 @@ class FundRequest extends Model
      */
     public function resignEmployee(Employee $employee, ?Employee $supervisorEmployee = null): self
     {
-        $this->records()->where([
-            'record_type_key' => 'partner_bsn',
-        ])->forceDelete();
+        if (!$this->is_household) {
+            $this->records()->where([
+                'record_type_key' => 'partner_bsn',
+            ])->forceDelete();
+        }
 
         $this->update([
             'employee_id' => null,
@@ -438,6 +561,15 @@ class FundRequest extends Model
         FundRequestResigned::dispatch($this, $employee, $supervisorEmployee);
 
         return $this;
+    }
+
+    /**
+     * @param int $employeeId
+     * @return bool
+     */
+    public function isAssignedOrAssignableTo(int $employeeId): bool
+    {
+        return $this->employee_id === $employeeId || (!$this->employee_id && $this->isPending());
     }
 
     /**
@@ -678,7 +810,7 @@ class FundRequest extends Model
     {
         $records = $this->records()->orderBy('id')->get();
         $recordTypes = $this->profileRecordTypesForCopy($records);
-        $prepared = $this->prepareProfileRecords($records, $recordTypes);
+        $profileFields = FundRequestProfileRecords::forCopy($records, $recordTypes);
         $profile = $this->identity->profiles()->where('organization_id', $this->fund->organization_id)->first();
 
         $currentRecords = $profile?->profile_records()
@@ -699,7 +831,7 @@ class FundRequest extends Model
 
             /** @var ProfileRecord|null $current */
             $current = $currentRecords?->get($recordType->id);
-            $value = $prepared[$key]['value'] ?? null;
+            $value = $profileFields[$key]['value'] ?? null;
 
             $preview[] = new FundRequestProfileRecordPreview(
                 recordTypeKey: $key,
@@ -719,6 +851,17 @@ class FundRequest extends Model
     }
 
     /**
+     * @return bool
+     */
+    private function markApproved(): bool
+    {
+        return $this->forceFill([
+            'state' => self::STATE_APPROVED,
+            'resolved_at' => now(),
+        ])->save();
+    }
+
+    /**
      * @param Collection<int, FundRequestRecord> $records
      * @return SupportCollection<string, RecordType>
      */
@@ -727,71 +870,8 @@ class FundRequest extends Model
         return RecordType::searchRecordTypes(
             organizationId: $this->fund->organization_id,
             profileRecords: true,
-            includeKeys: $records->pluck('record_type_key')->unique()->all(),
-            excludeKeys: [RecordType::KEY_BSN],
+            includeKeys: $records->reject->isBsn()->pluck('record_type_key')->unique()->all(),
         );
-    }
-
-    /**
-     * @param Collection<int, FundRequestRecord> $records
-     * @param SupportCollection<string, RecordType> $recordTypes
-     * @throws ValidationException
-     * @return array<string, array{value: string, record: FundRequestRecord}>
-     */
-    private function prepareProfileRecords(Collection $records, SupportCollection $recordTypes): array
-    {
-        $prepared = [];
-        $errors = [];
-
-        foreach ($records as $record) {
-            $key = $record->record_type_key;
-            $recordType = $recordTypes->get($key);
-            $value = trim($record->value ?? '');
-
-            if (!$recordType || $value === '') {
-                continue;
-            }
-
-            if ($recordType->type === RecordType::TYPE_DATE) {
-                $validator = Validator::make(['value' => $value], [
-                    'value' => 'date_format:d-m-Y',
-                ], attributes: ['value' => $recordType->name ?: $key]);
-
-                if ($validator->fails()) {
-                    $errors['records.' . $key] = $validator->errors()->all();
-
-                    continue;
-                }
-
-                $value = Carbon::createFromFormat('!d-m-Y', $value)->format('Y-m-d');
-            }
-
-            (new ProfileRecordValueRule($recordType))->validate(
-                $key,
-                $value,
-                function (string $message) use (&$errors, $key): void {
-                    $errors['records.' . $key][] = $message;
-                },
-            );
-
-            if (array_key_exists($key, $prepared)) {
-                if ($prepared[$key]['value'] !== $value) {
-                    $errors['records.' . $key][] = trans('fund_request.profile_record_value_conflict', [
-                        'key' => $recordType->name ?: $key,
-                    ]);
-                }
-
-                continue;
-            }
-
-            $prepared[$key] = ['value' => $value, 'record' => $record];
-        }
-
-        if ($errors) {
-            throw ValidationException::withMessages($errors);
-        }
-
-        return $prepared;
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Modules\VoucherPass\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\FundRequest;
 use App\Models\Organization;
 use App\Modules\DCP\Models\DCPOrder;
 use App\Modules\VoucherPass\Http\Requests\VoucherPasses\IndexVoucherPassesRequest;
@@ -36,7 +37,9 @@ class VoucherPassesController extends Controller
             'q', 'state', 'print_requested',
         ]), $organization->voucher_passes());
 
-        return VoucherPassResource::queryCollection($search->query(), $request)->additional([
+        return VoucherPassResource::queryCollection($search->query(), $request, [
+            'canViewFundRequests' => Gate::allows('viewAnyAsValidator', [FundRequest::class, $organization]),
+        ])->additional([
             'meta' => ['can_prepare_dcp' => Gate::allows('create', [DCPOrder::class, $organization])],
         ]);
     }
@@ -129,6 +132,8 @@ class VoucherPassesController extends Controller
             ], 500);
         }
 
-        return VoucherPassResource::create($pass);
+        return VoucherPassResource::create($pass, [
+            'canViewFundRequests' => Gate::allows('viewAnyAsValidator', [FundRequest::class, $organization]),
+        ]);
     }
 }

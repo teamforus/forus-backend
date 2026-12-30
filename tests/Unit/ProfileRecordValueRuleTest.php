@@ -96,10 +96,59 @@ class ProfileRecordValueRuleTest extends TestCase
     {
         $recordType = $this->makeRecordType(RecordType::TYPE_STRING, RecordValidationKey::PERSON_NAME);
 
+        $this->assertRecordValue($recordType, 'A', true);
+        $this->assertRecordValue($recordType, str_repeat('é', 100), true);
+        $this->assertRecordValue($recordType, str_repeat('é', 101), false);
+    }
+
+    /**
+     * Accept 2 to 40 characters and reject values just outside that range.
+     *
+     * @return void
+     */
+    public function testValidatesShortTextPreset(): void
+    {
+        $recordType = $this->makeRecordType(RecordType::TYPE_STRING, RecordValidationKey::SHORT_TEXT);
+
         $this->assertRecordValue($recordType, 'A', false);
         $this->assertRecordValue($recordType, 'Al', true);
         $this->assertRecordValue($recordType, str_repeat('a', 40), true);
         $this->assertRecordValue($recordType, str_repeat('a', 41), false);
+    }
+
+    /**
+     * Allow punctuation and digits in address names and count accented letters as single characters.
+     *
+     * @return void
+     */
+    public function testAcceptsFreeFormCityAndStreetNamesWithinTheirLimits(): void
+    {
+        $city = $this->makeRecordType(RecordType::TYPE_STRING, RecordValidationKey::CITY_NAME);
+        $street = $this->makeRecordType(RecordType::TYPE_STRING, RecordValidationKey::STREET_NAME);
+
+        $this->assertRecordValue($city, "'s-Hertogenbosch", true);
+        $this->assertRecordValue($city, 'Mariënberg', true);
+        $this->assertRecordValue($city, str_repeat('ë', 100), true);
+        $this->assertRecordValue($city, str_repeat('ë', 101), false);
+
+        $this->assertRecordValue($street, 'Plein 1944', true);
+        $this->assertRecordValue($street, 'Chasséstraat', true);
+        $this->assertRecordValue($street, str_repeat('é', 80), true);
+        $this->assertRecordValue($street, str_repeat('é', 81), false);
+    }
+
+    /**
+     * Accept a ten-character addition with a hyphen and reject longer values or a slash.
+     *
+     * @return void
+     */
+    public function testValidatesHouseNumberAdditionPreset(): void
+    {
+        $addition = $this->makeRecordType(RecordType::TYPE_STRING, RecordValidationKey::HOUSE_ADDITION);
+
+        $this->assertRecordValue($addition, 'A-12345678', true);
+        $this->assertRecordValue($addition, 'A-123456789', false);
+        $this->assertRecordValue($addition, 'A/1', false);
     }
 
     /**

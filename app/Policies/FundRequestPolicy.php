@@ -10,6 +10,8 @@ use App\Models\Note;
 use App\Models\Organization;
 use App\Models\Permission;
 use App\Scopes\Builders\FundRequestQuery;
+use App\Services\FundRequest\HouseholdFormDefinition;
+use App\Services\FundRequest\HouseholdMembership;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Support\Facades\App;
@@ -70,6 +72,12 @@ class FundRequestPolicy
      */
     public function createAsRequester(Identity $identity, Fund $fund): Response|bool
     {
+        $household = $fund->usesHouseholdForm();
+
+        if ($household && (!HouseholdFormDefinition::isSupportedFund($fund) || $fund->start_date->isAfter(today()))) {
+            return $this->deny(__('policies.fund_requests.fund_not_active'));
+        }
+
         if (!$fund->isActive()) {
             return $this->deny(__('policies.fund_requests.fund_not_active'));
         }
@@ -78,12 +86,20 @@ class FundRequestPolicy
             return $this->deny(__('policies.misc.unauthorized_action'));
         }
 
-        if ($fund->fund_config->implementation->digid_required && !$identity->bsn) {
+        if (!$household && HouseholdFormDefinition::containsHouseholdQuestions($fund->criteria)) {
+            return $this->deny(trans('validation.fund_request.household_changed'));
+        }
+
+        if (($household || $fund->fund_config->implementation->digid_required) && !$identity->bsn) {
             return $this->deny(__('policies.fund_requests.bsn_is_required'));
         }
 
         if ($fund->fund_config->email_required && !$identity->email) {
             return $this->deny(__('policies.fund_requests.email_is_required'));
+        }
+
+        if ($household && resolve(HouseholdMembership::class)->hasHouseholdClaim($fund, $identity)) {
+            return $this->deny(trans('validation.fund_request.household_conflict'));
         }
 
         // has pending fund requests
@@ -94,8 +110,11 @@ class FundRequestPolicy
             return $this->deny(__('policies.fund_requests.pending_request_exists'));
         }
 
-        // has approved fund requests where voucher is not expired
-        if (FundRequestQuery::whereApprovedAndVoucherIsActive($fund->fund_requests(), $identity->id)->exists()) {
+        $alreadyReceived = $household
+            ? $fund->identityHasActiveVoucher($identity)
+            : FundRequestQuery::whereApprovedAndVoucherIsActive($fund->fund_requests(), $identity->id)->exists();
+
+        if ($alreadyReceived) {
             return $this->deny(__('policies.fund_requests.approved_request_exists'));
         }
 
@@ -213,6 +232,32 @@ class FundRequestPolicy
     }
 
     /**
+     * @param Identity $identity
+     * @param FundRequest $fundRequest
+     * @param Organization $organization
+     * @return Response|bool
+     */
+    public function reviewHousehold(
+        Identity $identity,
+        FundRequest $fundRequest,
+        Organization $organization,
+    ): Response|bool {
+        if (!$fundRequest->is_household || $fundRequest->employee?->organization_id !== $organization->id) {
+            return false;
+        }
+
+        // Check for approval errors separately so opening the preview does not write to the log.
+        $response = $this->resolveAsValidator($identity, $fundRequest, $organization);
+
+        if ($response !== true) {
+            return $response;
+        }
+
+        return !$fundRequest->getResolvingError() &&
+            (!$this->hasWarningMissedRecords($fundRequest) || $fundRequest->missing_records_approved);
+    }
+
+    /**
      * Determine whether the validator can approve the fundRequest.
      *
      * @param Identity $identity
@@ -232,7 +277,8 @@ class FundRequestPolicy
             return $response;
         }
 
-        return !$this->hasWarningMissedRecords($fundRequest) || $fundRequest->missing_records_approved;
+        return !$fundRequest->is_household &&
+            (!$this->hasWarningMissedRecords($fundRequest) || $fundRequest->missing_records_approved);
     }
 
     /**
@@ -373,7 +419,7 @@ class FundRequestPolicy
             return $this->deny(__('policies.fund_requests.bsn_not_enabled'));
         }
 
-        return $fundRequest->records()->where([
+        return !$fundRequest->is_household && $fundRequest->records()->where([
             'record_type_key' => 'partner_bsn',
         ])->doesntExist();
     }
@@ -423,7 +469,13 @@ class FundRequestPolicy
         FundRequest $fundRequest,
         Organization $organization
     ): Response|bool {
-        return $this->assignEmployeeAsSupervisor($identity, $fundRequest, $organization);
+        $response = $this->assignEmployeeAsSupervisor($identity, $fundRequest, $organization);
+
+        if ($response !== true) {
+            return $response;
+        }
+
+        return $fundRequest->employee !== null;
     }
 
     /**

@@ -75,6 +75,17 @@ class FundFormula extends Model
     }
 
     /**
+     * @param array<string, mixed> $values
+     * @return int
+     */
+    public function multipleVoucherCount(array $values): int
+    {
+        $value = $values[$this->record_type_key] ?? null;
+
+        return is_numeric($value) ? min(max((int) $value, 0), self::MULTIPLY_VOUCHERS_MAX) : 0;
+    }
+
+    /**
      * @return string|null
      * @noinspection PhpUnused
      */

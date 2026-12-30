@@ -110,6 +110,7 @@ use Illuminate\Validation\ValidationException;
  * @property int $provider_throttling_value
  * @property string $fund_request_resolve_policy
  * @property bool $bsn_enabled
+ * @property string|null $municipality_code
  * @property string|null $bank_cron_time
  * @property string $auth_2fa_policy
  * @property bool $auth_2fa_remember_ip
@@ -299,6 +300,7 @@ use Illuminate\Validation\ValidationException;
  * @method static EloquentBuilder<static>|Organization whereIsValidator($value)
  * @method static EloquentBuilder<static>|Organization whereKvk($value)
  * @method static EloquentBuilder<static>|Organization whereManageProviderProducts($value)
+ * @method static EloquentBuilder<static>|Organization whereMunicipalityCode($value)
  * @method static EloquentBuilder<static>|Organization whereName($value)
  * @method static EloquentBuilder<static>|Organization wherePhone($value)
  * @method static EloquentBuilder<static>|Organization wherePhonePublic($value)

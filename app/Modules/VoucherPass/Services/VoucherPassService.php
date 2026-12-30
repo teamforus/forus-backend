@@ -4,6 +4,7 @@ namespace App\Modules\VoucherPass\Services;
 
 use App\Models\Employee;
 use App\Models\Fund;
+use App\Models\FundRequestMember;
 use App\Models\Organization;
 use App\Modules\RequesterImport\Models\RequesterImportRow;
 use App\Modules\VoucherPass\Data\VoucherPassChange;
@@ -12,15 +13,17 @@ use App\Modules\VoucherPass\Data\VoucherPassPreview;
 use App\Modules\VoucherPass\Models\VoucherPass;
 use App\Modules\VoucherPass\Models\VoucherPassType;
 use App\Modules\VoucherPass\Rules\VoucherPassRowsRule;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Random\RandomException;
+use RuntimeException;
 use Throwable;
 
 class VoucherPassService
@@ -123,6 +126,84 @@ class VoucherPassService
     }
 
     /**
+     * A shared pass covers all linked funds, even those that do not issue a pass automatically.
+     *
+     * @param Organization $organization
+     * @param bool $lock
+     * @return array<int, array{name: string, funds: list<int>, triggers: list<int>}>
+     */
+    public function allocationTypes(Organization $organization, bool $lock = false): array
+    {
+        $query = $organization->voucher_pass_types()->toBase()
+            ->join('voucher_pass_type_funds as links', 'voucher_pass_types.id', '=', 'links.voucher_pass_type_id')
+            ->orderBy('voucher_pass_type_id')
+            ->orderBy('fund_id');
+
+        $links = ($lock ? $query->sharedLock() : $query)->get([
+            'voucher_pass_type_id', 'voucher_pass_types.name', 'fund_id', 'auto_allocate',
+        ]);
+
+        $types = [];
+
+        foreach ($links as $link) {
+            $id = $link->voucher_pass_type_id;
+            $types[$id] ??= ['name' => $link->name, 'funds' => [], 'triggers' => []];
+            $types[$id]['funds'][] = $link->fund_id;
+
+            if ($link->auto_allocate) {
+                $types[$id]['triggers'][] = $link->fund_id;
+            }
+        }
+
+        return $types;
+    }
+
+    /**
+     * @param array<int, array{name: string, funds: list<int>, triggers: list<int>}> $types
+     * @param int[] $fundIds
+     * @return array<int, array{name: string, funds: list<int>, triggers: list<int>}>
+     */
+    public function matchingTypes(array $types, array $fundIds): array
+    {
+        return array_filter($types, fn (array $type) => array_intersect($type['triggers'], $fundIds) !== []);
+    }
+
+    /**
+     * The caller must resolve the identities and pass type and start the transaction before creating the pass.
+     *
+     * @param Organization $organization
+     * @param array{
+     *     owner_identity_id: int, target_identity_id: int, voucher_pass_type_id: int|null,
+     *     state: string, print_label: string, print_requested: bool, employee_id: int|null, external_id?: string|null
+     * } $attributes
+     * @param FundRequestMember|null $member
+     * @throws RandomException
+     * @throws RuntimeException
+     * @return VoucherPass
+     */
+    public function create(
+        Organization $organization,
+        array $attributes,
+        ?FundRequestMember $member = null,
+    ): VoucherPass {
+        $pass = new VoucherPass([
+            ...$attributes,
+            'organization_id' => $organization->id,
+            'code' => VoucherPass::generateCode(),
+        ]);
+
+        if ($member) {
+            $pass->fund_request_member()->associate($member);
+        }
+
+        if (!$pass->save()) {
+            throw new RuntimeException('Could not create the voucher pass.');
+        }
+
+        return $pass;
+    }
+
+    /**
      * @param Organization $organization
      * @param VoucherPass $pass
      * @param array $row
@@ -211,7 +292,7 @@ class VoucherPassService
                 $organization->voucher_passes()->lockForUpdate()->findOrFail($passId) :
                 $this->findByExternalId($organization, $row['external_id'], lock: true);
 
-            $data = $this->prepareRow($organization, $row, $pass, lock: true);
+            $data = $this->prepareRow($organization, $row, $pass, lock: true, dashboardEdit: $passId !== null);
             $before = $this->rowValues($pass);
             $changes = $this->calculateChanges($before, $data->values);
             $created = $pass === null;
@@ -232,15 +313,22 @@ class VoucherPassService
             ];
 
             if ($created) {
-                $pass = VoucherPass::create([
-                    ...$attributes,
-                    'organization_id' => $organization->id,
-                    'code' => VoucherPass::generateCode(),
-                ]);
+                $pass = $this->create($organization, $attributes);
             } else {
                 $pass->fill($attributes);
                 $pass->updated_at = $pass->freshTimestamp();
-                $pass->save();
+
+                try {
+                    $pass->save();
+                } catch (UniqueConstraintViolationException $exception) {
+                    if (!str_ends_with($exception->errorInfo[2] ?? '', "voucher_passes_member_type_unique'")) {
+                        throw $exception;
+                    }
+
+                    throw ValidationException::withMessages([
+                        'type_name' => trans('voucher_pass::validation.member_type_in_use'),
+                    ]);
+                }
             }
 
             $pass->explicit_funds()->sync($data->values['fund_ids']);
@@ -280,9 +368,36 @@ class VoucherPassService
 
     /**
      * @param Organization $organization
+     * @param array<string, string> $bsns
+     * @param bool $lock
+     * @return Collection<array-key, RequesterImportRow>
+     */
+    private function importsByBsn(Organization $organization, array $bsns, bool $lock): Collection
+    {
+        if (!$bsns) {
+            return new Collection();
+        }
+
+        $query = RequesterImportRow::query()->where('organization_id', $organization->id)
+            ->whereIn('bsn', $bsns)->orderBy('id');
+
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        return $query->with(['profile' => function (BelongsTo $query) use ($lock) {
+            if ($lock) {
+                $query->orderBy('id')->lockForUpdate();
+            }
+        }])->get()->keyBy('bsn');
+    }
+
+    /**
+     * @param Organization $organization
      * @param array $row
      * @param VoucherPass|null $pass
      * @param bool $lock
+     * @param bool $dashboardEdit
      * @throws ValidationException
      * @return VoucherPassData
      */
@@ -291,6 +406,7 @@ class VoucherPassService
         array $row,
         ?VoucherPass $pass,
         bool $lock = false,
+        bool $dashboardEdit = false,
     ): VoucherPassData {
         $row = VoucherPassRowsRule::normalize($row);
         Validator::make($row, VoucherPassRowsRule::rules())->validate();
@@ -302,24 +418,46 @@ class VoucherPassService
 
         sort($row['fund_ids'], SORT_NUMERIC);
 
-        $importsQuery = RequesterImportRow::query()->where('organization_id', $organization->id)
-            ->whereIn('bsn', [$row['owner_bsn'], $row['target_bsn']])->orderBy('id');
+        $errors = [];
+        $bsns = ['owner_bsn' => $row['owner_bsn'], 'target_bsn' => $row['target_bsn']];
+
+        if ($dashboardEdit && $pass) {
+            $pass->loadMissing('owner_identity.record_bsn', 'target_identity.record_bsn');
+            $bsns = [];
+
+            if ($row['owner_bsn'] !== $pass->owner_identity->bsn) {
+                $errors['owner_bsn'][] = trans('voucher_pass::validation.owner_immutable');
+            }
+
+            if ($row['target_bsn'] !== $pass->target_identity->bsn) {
+                if ($pass->canChangeRecipient()) {
+                    $bsns['target_bsn'] = $row['target_bsn'];
+                } else {
+                    $errors['target_bsn'][] = trans('voucher_pass::validation.target_immutable');
+                }
+            }
+        }
+
+        $imports = $this->importsByBsn($organization, $bsns, $lock);
+        $identityIds = [];
+
+        foreach ($bsns as $field => $bsn) {
+            $profile = $imports->get($bsn)?->profile;
+
+            if ($profile?->organization_id !== $organization->id) {
+                $errors[$field][] = trans('voucher_pass::validation.import_identity_required');
+            } else {
+                $identityIds[$field] = $profile->identity_id;
+            }
+        }
 
         $typeQuery = $organization->voucher_pass_types()->where('name', $row['type_name']);
         $fundsQuery = $organization->funds()->whereKey($row['fund_ids'])->orderBy('id');
 
         if ($lock) {
-            $importsQuery->lockForUpdate();
             $typeQuery->lockForUpdate();
             $fundsQuery->lockForUpdate();
         }
-
-        /** @var Collection<array-key, RequesterImportRow> $imports */
-        $imports = $importsQuery->with(['profile' => function (BelongsTo $query) use ($lock) {
-            if ($lock) {
-                $query->orderBy('id')->lockForUpdate();
-            }
-        }])->get()->keyBy('bsn');
 
         /** @var VoucherPassType|null $type */
         $type = $row['type_name'] === null ? null : $typeQuery
@@ -331,13 +469,6 @@ class VoucherPassService
             ->first();
 
         $funds = $fundsQuery->get();
-        $errors = [];
-
-        foreach (['owner_bsn', 'target_bsn'] as $field) {
-            if ($imports->get($row[$field])?->profile?->organization_id !== $organization->id) {
-                $errors[$field][] = trans('voucher_pass::validation.import_identity_required');
-            }
-        }
 
         if ($row['type_name'] !== null && !$type) {
             $errors['type_name'][] = trans('voucher_pass::validation.type_unknown', ['name' => $row['type_name']]);
@@ -356,12 +487,25 @@ class VoucherPassService
             $errors['fund_ids'][] = trans('voucher_pass::validation.fund_selection_required');
         }
 
-        $ownerId = $imports->get($row['owner_bsn'])?->profile?->identity_id;
-        $targetId = $imports->get($row['target_bsn'])?->profile?->identity_id;
+        $ownerId = $identityIds['owner_bsn'] ?? $pass?->owner_identity_id;
+        $targetId = $identityIds['target_bsn'] ?? $pass?->target_identity_id;
 
         if ($pass !== null) {
+            if ($pass->fund_request_member_id && $type && $type->id !== $pass->voucher_pass_type_id) {
+                if ($organization->voucher_passes()
+                    ->where('fund_request_member_id', $pass->fund_request_member_id)
+                    ->where('voucher_pass_type_id', $type->id)
+                    ->exists()) {
+                    $errors['type_name'][] = trans('voucher_pass::validation.member_type_in_use');
+                }
+            }
+
             if ($ownerId !== null && $ownerId !== $pass->owner_identity_id) {
                 $errors['owner_bsn'][] = trans('voucher_pass::validation.owner_immutable');
+            }
+
+            if ($targetId !== null && $targetId !== $pass->target_identity_id && !$pass->canChangeRecipient()) {
+                $errors['target_bsn'][] = trans('voucher_pass::validation.target_immutable');
             }
 
             if ($pass->external_id !== null && $pass->external_id !== $row['external_id']) {

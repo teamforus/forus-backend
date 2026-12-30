@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\Fund;
 use App\Models\FundCriterion;
 use App\Models\FundRequest;
+use App\Models\FundRequestRecord;
 use App\Models\RecordType;
 use App\Models\Voucher;
 use App\Services\IdentityProviderService\Models\IdentityProviderMembership;
@@ -802,11 +803,21 @@ class FundCriteriaTest extends TestCase
 
         $records = [[
             ...$this->makeRequestCriterionValue($fund, 'test_date', '01-01-2015'),
+            'fund_criterion_id' => (string) $fund->criteria->sole()->id,
             'files' => [$fileModel->uid],
         ]];
 
         $response = $this->makeFundRequest($identity, $fund, $records, false);
         $response->assertSuccessful();
+
+        $answer = $fund->fund_requests()->findOrFail($response->json('data.id'))->records()->sole();
+        $this->assertSame($fund->criteria->sole()->id, $answer->fund_criterion_id);
+        $this->assertSame('01-01-2015', $answer->value);
+        $this->assertSame(FundRequestRecord::SOURCE_FORM, $answer->source);
+
+        $attachment = $answer->files()->sole();
+        $this->assertSame($fileModel->uid, $attachment->uid);
+        $this->assertSame($identity->address, $attachment->identity_address);
     }
 
     /**

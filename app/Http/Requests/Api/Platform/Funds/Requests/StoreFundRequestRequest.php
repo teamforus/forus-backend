@@ -6,24 +6,23 @@ use App\Http\Requests\BaseFormRequest;
 use App\Models\Fund;
 use App\Models\FundCriterion;
 use App\Models\FundRequest;
-use App\Rules\FundRequests\FundRequestRecords\FundRequestRecordCriterionIdRule;
-use App\Rules\FundRequests\FundRequestRecords\FundRequestRecordFilesRule;
-use App\Rules\FundRequests\FundRequestRecords\FundRequestRecordValueRule;
-use App\Rules\FundRequests\FundRequestRecords\FundRequestRequiredGroupRule;
-use App\Rules\FundRequests\FundRequestRecords\FundRequestRequiredRecordsRule;
+use App\Models\RecordType;
+use App\Rules\FundRequests\FundRequestRecordRules;
+use App\Services\FundRequest\HouseholdAnswers;
+use App\Services\FundRequest\HouseholdFormDefinition;
 use App\Services\IConnectApiService\IConnectPrefill;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
-/**
- * @property Fund $fund
- */
 class StoreFundRequestRequest extends BaseFormRequest
 {
     protected ?array $iConnectPrefill = null;
     protected bool $isValidationRequest = false;
+
+    private ?HouseholdFormDefinition $householdFormDefinition = null;
 
     /**
      * Determine if the user is authorized to make this request.
@@ -32,11 +31,13 @@ class StoreFundRequestRequest extends BaseFormRequest
      */
     public function authorize(): bool
     {
+        $fund = $this->getRouteModel('fund', Fund::class);
+
         return
-            Gate::allows('check', $this->fund) &&
-            Gate::allows('createAsRequester', [FundRequest::class, $this->fund]) &&
-            $this->fund->state === Fund::STATE_ACTIVE &&
-            !$this->fund->getResolvingError();
+            Gate::allows('check', $fund) &&
+            Gate::allows('createAsRequester', [FundRequest::class, $fund]) &&
+            $fund->state === Fund::STATE_ACTIVE &&
+            !$fund->getResolvingError();
     }
 
     /**
@@ -57,16 +58,18 @@ class StoreFundRequestRequest extends BaseFormRequest
     /**
      * Get the validation rules that apply to the request.
      *
+     * @throws ValidationException
      * @return array
      */
     public function rules(): array
     {
-        $records = $this->input('records');
+        $fund = $this->getRouteModel('fund', Fund::class);
+        $usesHouseholdForm = $fund->usesHouseholdForm();
 
         return [
-            ...$this->recordsRule($this->fund, is_array($records) ? $records : []),
-            ...$this->contactInformationRule($this->fund),
-            ...$this->physicalCardRequestRule($this->fund),
+            ...$this->submittedRecordRules($fund, $usesHouseholdForm),
+            ...$this->contactInformationRule($fund),
+            ...($usesHouseholdForm ? [] : $this->physicalCardRequestRule($fund)),
         ];
     }
 
@@ -76,7 +79,7 @@ class StoreFundRequestRequest extends BaseFormRequest
     public function messages(): array
     {
         $messages = [];
-        $records = $this->get('records', []);
+        $records = $this->input('records', []);
 
         foreach (is_array($records) ? $records : [] as $val) {
             $record_type_key = Arr::get($val, 'record_type_key', false);
@@ -94,81 +97,17 @@ class StoreFundRequestRequest extends BaseFormRequest
     }
 
     /**
-     * @param Fund $fund
-     * @param array $records
-     * @param bool $forPrevalidationRequestsCSV
-     * @param CarbonImmutable|null $referenceDate
-     * @return array
+     * @throws ValidationException
+     * @return HouseholdAnswers
      */
-    public function recordsRule(
-        Fund $fund,
-        array $records,
-        bool $forPrevalidationRequestsCSV = false,
-        ?CarbonImmutable $referenceDate = null,
-    ): array {
-        if ($this->isValidationRequest && !$this->has('records')) {
-            return [];
-        }
-
-        $referenceDate ??= $fund->effectiveReferenceDate();
-        $fund->criteria->loadMissing('fund_criterion_rules');
-        $prefills = !$forPrevalidationRequestsCSV && $records ? $this->getIConnectPrefills($fund) : null;
-        $prefillValues = $prefills ? Fund::preparePrefillRecords($prefills) : [];
-
-        if ($prefillValues) {
-            $records = $this->fillBlankPrefillAnswers($fund, $records, $prefillValues);
-            $this->merge(compact('records'));
-        }
-
-        $values = Arr::pluck($records, 'value', 'fund_criterion_id');
-
-        return [
-            'records' => [
-                'present',
-                'array',
-                'min:1',
-                new FundRequestRequiredRecordsRule(
-                    $fund,
-                    $this,
-                    $values,
-                    $this->isValidationRequest,
-                    $referenceDate,
-                    useTrustedRecords: !$forPrevalidationRequestsCSV,
-                ),
-            ],
-            'criteria_groups' => [
-                'present',
-                'array',
-            ],
-            'criteria_groups.*' => [
-                'required',
-                new FundRequestRequiredGroupRule($fund, $this, $values),
-            ],
-            'records.*' => 'required|array',
-            'records.*.value' => [
-                'present',
-                new FundRequestRecordValueRule(
-                    $fund,
-                    $this,
-                    $values,
-                    $records,
-                    $this->isValidationRequest,
-                    $forPrevalidationRequestsCSV,
-                    $referenceDate,
-                    $prefillValues,
-                    $prefills['error']['message'] ?? null,
-                ),
-            ],
-            'records.*.files' => $forPrevalidationRequestsCSV ? [] : [
-                'present',
-                new FundRequestRecordFilesRule($fund, $this, $values, $records),
-            ],
-            'records.*.fund_criterion_id' => [
-                'present',
-                'numeric',
-                new FundRequestRecordCriterionIdRule($fund, $this),
-            ],
-        ];
+    public function householdAnswers(): HouseholdAnswers
+    {
+        return new HouseholdAnswers(
+            $this->householdFormDefinition(),
+            $this->validated('records'),
+            $this->getRouteModel('fund', Fund::class)->effectiveReferenceDate(),
+            $this->identity()->bsn,
+        );
     }
 
     /**
@@ -177,7 +116,7 @@ class StoreFundRequestRequest extends BaseFormRequest
      */
     public function getIConnectPrefills(Fund $fund): ?array
     {
-        if ($this->iConnectPrefill) {
+        if ($this->iConnectPrefill !== null) {
             return $this->iConnectPrefill;
         }
 
@@ -237,10 +176,146 @@ class StoreFundRequestRequest extends BaseFormRequest
      */
     protected function prepareForValidation(): void
     {
-        $this->merge([
-            // Inject fund groups so rules can attach per-group validation errors.
-            'criteria_groups' => $this->fund->criteria_groups->pluck('id', 'id')->toArray(),
-        ]);
+        $groups = $this->getRouteModel('fund', Fund::class)->criteria_groups->where('required', true);
+
+        $this->merge(['criteria_groups' => $groups->pluck('id', 'id')->all()]);
+    }
+
+    /**
+     * @param Fund $fund
+     * @param bool $usesHouseholdForm
+     * @throws ValidationException
+     * @return array
+     */
+    private function submittedRecordRules(Fund $fund, bool $usesHouseholdForm): array
+    {
+        if ($this->isValidationRequest && !$this->has('records')) {
+            return [];
+        }
+
+        $input = $this->input('records');
+        $records = is_array($input) ? $input : [];
+        $referenceDate = $fund->effectiveReferenceDate();
+
+        return $usesHouseholdForm
+            ? $this->householdRecordRules($fund, $records, $referenceDate)
+            : $this->ordinaryRecordRules($fund, $records, $referenceDate);
+    }
+
+    /**
+     * @param Fund $fund
+     * @param array $records
+     * @param CarbonImmutable $referenceDate
+     * @throws ValidationException
+     * @return array
+     */
+    private function householdRecordRules(Fund $fund, array $records, CarbonImmutable $referenceDate): array
+    {
+        $records = $this->prepareHouseholdRecords($this->householdFormDefinition(), $records);
+        $this->merge(compact('records'));
+
+        $rules = new FundRequestRecordRules($fund, $records, $referenceDate);
+
+        return $rules->forSubmission($this, $this->isValidationRequest, household: true);
+    }
+
+    /**
+     * @param Fund $fund
+     * @param array $records
+     * @param CarbonImmutable $referenceDate
+     * @return array
+     */
+    private function ordinaryRecordRules(Fund $fund, array $records, CarbonImmutable $referenceDate): array
+    {
+        $fund->criteria->loadMissing('fund_criterion_rules');
+        $prefills = $records ? $this->getIConnectPrefills($fund) : null;
+        $prefillValues = $prefills ? Fund::preparePrefillRecords($prefills) : [];
+
+        if ($prefillValues) {
+            $records = $this->fillBlankPrefillAnswers($fund, $records, $prefillValues);
+            $this->merge(compact('records'));
+        }
+
+        $rules = new FundRequestRecordRules($fund, $records, $referenceDate);
+
+        return $rules->forSubmission(
+            $this,
+            $this->isValidationRequest,
+            prefillValues: $prefillValues,
+            prefillError: $prefills['error']['message'] ?? null,
+        );
+    }
+
+    /**
+     * @throws ValidationException
+     * @return HouseholdFormDefinition
+     */
+    private function householdFormDefinition(): HouseholdFormDefinition
+    {
+        return $this->householdFormDefinition ??= HouseholdFormDefinition::forFund(
+            $this->getRouteModel('fund', Fund::class),
+        );
+    }
+
+    /**
+     * @param HouseholdFormDefinition $household
+     * @param array $records
+     * @throws ValidationException
+     * @return array
+     */
+    private function prepareHouseholdRecords(HouseholdFormDefinition $household, array $records): array
+    {
+        if (!array_is_list($records)) {
+            throw ValidationException::withMessages(['records' => trans('validation.fund_request.extra_records')]);
+        }
+
+        $criteria = $household->criteria->keyBy('id');
+        $seen = [];
+
+        foreach ($records as $index => $record) {
+            $id = $record['fund_criterion_id'] ?? null;
+            $criterion = is_int($id) || is_string($id) ? $criteria->get($id) : null;
+
+            if (!$criterion || isset($seen[$id])) {
+                throw ValidationException::withMessages([
+                    "records.$index.fund_criterion_id" => trans('validation.fund_request.extra_records'),
+                ]);
+            }
+
+            $seen[$id] = true;
+
+            if (!array_key_exists('value', $record)) {
+                continue;
+            }
+
+            $value = $record['value'];
+
+            if ($value !== null && !is_scalar($value)) {
+                throw ValidationException::withMessages([
+                    "records.$index.value" => trans('validation.string', ['attribute' => $criterion->record_type_key]),
+                ]);
+            }
+
+            $type = $criterion->record_type;
+
+            if ($criterion->record_type_key === HouseholdFormDefinition::CHILDREN_COUNT && blank($value)) {
+                $records[$index]['value'] = '0';
+            } elseif ((is_int($value) || is_float($value)) && $type->isTypeNumeric()) {
+                $records[$index]['value'] = (string) $value;
+            } elseif (
+                $type->type === RecordType::TYPE_BOOL &&
+                !in_array($criterion->record_type_key, $household->additionalQuestionKeys, true) &&
+                (is_bool($value) || blank($value))
+            ) {
+                $records[$index]['value'] = $value === true
+                    ? RecordType::TYPE_BOOL_OPTION_YES
+                    : RecordType::TYPE_BOOL_OPTION_NO;
+            } elseif (blank($value)) {
+                $records[$index]['value'] = null;
+            }
+        }
+
+        return $records;
     }
 
     /**

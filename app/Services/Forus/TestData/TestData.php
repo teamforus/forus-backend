@@ -55,6 +55,9 @@ use App\Services\DigIdService\TvsService;
 use App\Services\FileService\Models\File;
 use App\Services\Forus\TestData\FakeGenerators\MarkdownBlockGenerator;
 use App\Services\Forus\TestData\FakeGenerators\MarkdownPageGenerator;
+use App\Services\FundRequest\HouseholdAnswers;
+use App\Services\FundRequest\HouseholdFormDefinition;
+use App\Services\FundRequest\HouseholdMembership;
 use App\Services\IdentityBsnService\IdentityBsnService;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -207,15 +210,20 @@ class TestData
             }
 
             foreach ($types as $name => $definition) {
-                $fundIds = array_map(function (string $key) use ($organization): int {
-                    return $organization->funds()->whereRelation('fund_config', 'key', $key)->sole()->id;
-                }, $definition['fund_keys'] ?? []);
+                $funds = [];
+
+                foreach ($definition['fund_keys'] ?? [] as $key) {
+                    $fund = $organization->funds()->whereRelation('fund_config', 'key', $key)->sole();
+                    $funds[$fund->id] = [
+                        'auto_allocate' => in_array($key, $definition['auto_allocate_fund_keys'] ?? [], true),
+                    ];
+                }
 
                 $type = $organization->voucher_pass_types()->updateOrCreate(['name' => $name], Arr::only($definition, [
                     'background_color', 'text_color', 'label_background_color', 'label_text_color', 'how_it_works',
                 ]));
 
-                $type->funds()->sync($fundIds);
+                $type->funds()->sync($funds);
             }
         }
     }
@@ -1213,32 +1221,28 @@ class TestData
         $funds = Fund::query()
             ->whereRelation('fund_config', 'allow_fund_requests', '=', true)
             ->where('auto_requests_validation', false)
+            ->with('fund_config')
             ->get();
 
         foreach ($funds as $fund) {
+            if ($fund->usesHouseholdForm()) {
+                $this->makeHouseholdFundRequests($fund, $fundRequestCount, $fundRequestFilesCount);
+                continue;
+            }
+
+            if (HouseholdFormDefinition::containsHouseholdQuestions($fund->criteria)) {
+                continue;
+            }
+
             /** @var Collection<int, FundCriterion> $criteria */
             $criteria = $fund->criteria->keyBy('id');
             $referenceDate = $fund->effectiveReferenceDate();
             $exampleDates = $this->exampleDatesForCompletedYears($criteria, $referenceDate);
-            $householdOptions = null;
 
-            if ($criteria->contains('record_type_key', 'household_children_count')) {
-                $criteria->loadMissing([
-                    'record_type.record_type_options.translations',
-                    'fund_criterion_rules.record_type.record_type_options.translations',
-                ]);
-
-                $householdOptions = $criteria->pluck('record_type.record_type_options', 'record_type_key');
-            }
-
-            foreach ($requesters as $index => $requester) {
-                $answers = $householdOptions !== null
-                    ? $this->makeHouseholdAnswers($requester, $index, $referenceDate, $householdOptions)
-                    : [];
-
-                $records = $criteria->map(function (FundCriterion $criterion) use ($answers, $exampleDates) {
+            foreach ($requesters as $requester) {
+                $records = $criteria->map(function (FundCriterion $criterion) use ($exampleDates) {
                     $key = $criterion->record_type_key;
-                    $value = $answers[$key] ?? $exampleDates[$criterion->id] ?? match ($criterion->operator) {
+                    $value = $exampleDates[$criterion->id] ?? match ($criterion->operator) {
                         '=' => $criterion->value,
                         '>',
                         '>=' => match ($key) {
@@ -1278,12 +1282,10 @@ class TestData
                         continue;
                     }
 
-                    if ($householdOptions === null || ($criterion->show_attachment && $fundRequestFilesCount > 0)) {
-                        $record['files'] = array_map(
-                            fn () => $this->makeFundRequestFile()->uid,
-                            range(1, $fundRequestFilesCount),
-                        );
-                    }
+                    $record['files'] = array_map(
+                        fn () => $this->makeFundRequestFile()->uid,
+                        range(1, $fundRequestFilesCount),
+                    );
 
                     $requestRecords[] = $record;
                 }
@@ -1826,11 +1828,7 @@ class TestData
 
         foreach ($members as [$owner, $role, $age]) {
             if (!$owner->bsn) {
-                do {
-                    $bsn = self::randomFakeBsn();
-                } while (Identity::findByBsn($bsn) || RequesterImportRow::where('bsn', $bsn)->exists());
-
-                $owner->setBsnRecord($bsn);
+                $owner->setBsnRecord($this->unusedBsn());
             }
 
             $details = $this->seededIdentityDetails[$owner->id];
@@ -1930,6 +1928,64 @@ class TestData
     }
 
     /**
+     * @param Fund $fund
+     * @param int $count
+     * @param int $fileCount
+     * @throws Throwable
+     * @return void
+     */
+    private function makeHouseholdFundRequests(Fund $fund, int $count, int $fileCount): void
+    {
+        $definition = HouseholdFormDefinition::forFund($fund);
+        $referenceDate = $fund->effectiveReferenceDate();
+        $options = $fund->criteria->pluck('record_type.record_type_options', 'record_type_key');
+
+        for ($index = 0; $index < $count; $index++) {
+            $requester = $this->makeIdentity();
+            $answers = $this->makeHouseholdAnswers($requester, $index, $referenceDate, $options);
+            $records = [];
+
+            foreach ($fund->criteria as $criterion) {
+                if ($criterion->isExcludedByRules($answers, referenceDate: $referenceDate)) {
+                    continue;
+                }
+
+                $checkbox = $criterion->record_type->type === RecordType::TYPE_BOOL;
+                $value = $answers[$criterion->record_type_key] ?? ($checkbox ? RecordType::TYPE_BOOL_OPTION_NO : null);
+                $files = [];
+
+                if ($criterion->show_attachment && (!$checkbox || $value === RecordType::TYPE_BOOL_OPTION_YES)) {
+                    for ($i = 0; $i < $fileCount; $i++) {
+                        $file = $this->makeFundRequestFile();
+                        $file->update(['identity_address' => $requester->address]);
+                        $files[] = $file->uid;
+                    }
+                }
+
+                $records[] = ['fund_criterion_id' => $criterion->id, 'value' => $value, 'files' => $files];
+            }
+
+            $requester->setBsnRecord($this->unusedBsn());
+            $submission = new HouseholdAnswers($definition, $records, $referenceDate, $requester->bsn);
+            $submission->validateCriteria($fund, $records);
+
+            resolve(HouseholdMembership::class)->submit($fund, $requester, $submission, $records, null);
+        }
+    }
+
+    /**
+     * @return string
+     */
+    private function unusedBsn(): string
+    {
+        do {
+            $bsn = self::randomFakeBsn();
+        } while (Identity::findByBsn($bsn) || RequesterImportRow::where('bsn', $bsn)->exists());
+
+        return $bsn;
+    }
+
+    /**
      * @param Identity $requester
      * @param int $index
      * @param CarbonImmutable $referenceDate
@@ -1947,7 +2003,8 @@ class TestData
 
         // the first eight applications cover zero to three children with and without a partner
         $hasPartner = $index % 2 === 1;
-        $childCount = [0, 0, 1, 1, 2, 2, 3, 3, 0, 10][$index] ?? 0;
+        $maxChildren = (int) $options['household_children_count']->max('value');
+        $childCount = min($maxChildren, [0, 0, 1, 1, 2, 2, 3, 3, 0, $maxChildren][$index] ?? 0);
         $answers = ['household_children_count' => (string) $childCount];
         $ages = ['' => $faker->numberBetween(36, 55)];
 
@@ -1958,7 +2015,6 @@ class TestData
 
         if ($hasPartner) {
             $answers['household_has_partner'] = RecordType::TYPE_BOOL_OPTION_YES;
-            $answers['household_partner_bsn'] = self::randomFakeBsn();
             $ages['household_partner_'] = $faker->numberBetween(36, 55);
         }
 
@@ -1971,18 +2027,21 @@ class TestData
         }
 
         foreach ($ages as $prefix => $age) {
+            if ($prefix !== '') {
+                $answers[$prefix . 'bsn'] = $this->unusedBsn();
+            }
+
             $isPartner = $prefix === 'household_partner_';
-            $gender = $options[$prefix . 'gender']->random()->value;
-            $givenName = $prefix === '' ? $names['given_name'] : match ($gender) {
-                'mannelijk' => $faker->firstNameMale(),
-                'vrouwelijk' => $faker->firstNameFemale(),
-                default => $faker->firstName(),
-            };
+            $givenName = $prefix === '' ? $names['given_name'] : $faker->firstName();
 
             $answers[$prefix . 'given_name'] = $givenName;
             $answers[$prefix . 'initials'] = mb_substr($givenName, 0, 1);
             $answers[$prefix . 'family_name'] = $isPartner ? $faker->lastName() : $names['family_name'];
-            $answers[$prefix . 'gender'] = $gender;
+
+            if (isset($options[$prefix . 'gender'])) {
+                $answers[$prefix . 'gender'] = $options[$prefix . 'gender']->random()->value;
+            }
+
             $answers[$prefix . 'birth_date'] = $referenceDate->subYearsNoOverflow($age)
                 ->subDays($faker->numberBetween(0, 364))
                 ->format('d-m-Y');
@@ -1995,9 +2054,16 @@ class TestData
                 continue;
             }
 
-            $municipality = $options[$prefix . 'municipality_code']->random();
-            $answers[$prefix . 'municipality_code'] = $municipality->value;
-            $answers += $this->makeHouseholdAddress($prefix, $municipality->name);
+            $key = $prefix . 'municipality_code';
+            $city = $faker->city();
+
+            if (isset($options[$key])) {
+                $municipality = $options[$key]->isNotEmpty() ? $options[$key]->random() : null;
+                $answers[$key] = $municipality?->value ?? '2020';
+                $city = $municipality?->name ?? $city;
+            }
+
+            $answers += $this->makeHouseholdAddress($prefix, $city);
         }
 
         return $answers;
@@ -2013,7 +2079,7 @@ class TestData
         $faker = fake('nl_NL');
 
         return [
-            $prefix . 'street' => $faker->streetName(),
+            $prefix . 'street' => $faker->randomElement(['Parklaan', 'Kerkstraat', 'Stationsweg', 'Marktplein']),
             $prefix . 'house_number' => (string) $faker->numberBetween(1, 200),
             $prefix . 'postal_code' => $faker->postcode(),
             $prefix . 'city' => $city,

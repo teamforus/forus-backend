@@ -25,9 +25,9 @@ class FundRequestRecordResource extends BaseJsonResource
     {
         return [
             ...$this->resource->only([
-                'id', 'record_type_key', 'fund_request_id', 'value',
-                'fund_criterion_id',
+                'id', 'record_type_key', 'fund_request_id', 'fund_criterion_id',
             ]),
+            'value' => $this->resource->isVisibleToRequester() ? $this->resource->value : null,
             'record_type' => [
                 ...$this->resource->record_type->only([
                     'key', 'name', 'type',

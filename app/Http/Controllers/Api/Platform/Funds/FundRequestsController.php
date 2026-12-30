@@ -10,6 +10,7 @@ use App\Http\Requests\Api\Platform\Funds\Requests\StoreFundRequestValidationRequ
 use App\Http\Resources\FundRequestResource;
 use App\Models\Fund;
 use App\Models\FundRequest;
+use App\Services\FundRequest\HouseholdMembership;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -48,6 +49,20 @@ class FundRequestsController extends Controller
         StoreFundRequestRequest $request,
         Fund $fund,
     ): FundRequestResource {
+        if ($fund->usesHouseholdForm()) {
+            $fundRequest = resolve(HouseholdMembership::class)->submit(
+                $fund,
+                $request->identity(),
+                $request->householdAnswers(),
+                $request->validated('records'),
+                $request->validated('contact_information'),
+            );
+
+            FundRequestCreated::dispatch($fundRequest);
+
+            return FundRequestResource::create($fundRequest);
+        }
+
         $this->authorize('check', $fund);
         $this->authorize('createAsRequester', [FundRequest::class, $fund]);
 

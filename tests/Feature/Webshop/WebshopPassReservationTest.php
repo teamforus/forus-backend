@@ -145,6 +145,38 @@ class WebshopPassReservationTest extends TestCase
     }
 
     /**
+     * Preserve the full city name and combined house letter and addition from the profile's mailing address.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testLockedReservationPreservesLongProfileAddressFields(): void
+    {
+        [
+            'product' => $product,
+            'profile' => $profile,
+            'selection' => $selection,
+            'headers' => $headers,
+        ] = $this->makePassReservationFixture();
+
+        $product->update(['reservation_address' => Product::RESERVATION_FIELD_REQUIRED]);
+
+        $profile->updateRecords([
+            ...self::POSTAL,
+            'mailing_city' => str_repeat('ë', 100),
+            'mailing_house_number_addition' => 'A-12345678',
+        ]);
+
+        [$pass, $quote] = $this->passOptionAndQuote($selection, $headers);
+        $this->assertFalse($pass['profile_incomplete']);
+
+        $reservation = $this->book([...$selection, 'quote' => $quote, 'address_type' => 'postal'], $headers);
+
+        $this->assertSame(str_repeat('ë', 100), $reservation->city);
+        $this->assertSame('B A-12345678', $reservation->house_nr_addition);
+    }
+
+    /**
      * @return array
      */
     public static function incompleteProfiles(): array

@@ -28,6 +28,8 @@ readonly class VoucherPassDCPService
 {
     public const int BATCH_SIZE = 100;
 
+    private const array FAMILY_NAME = ['family_name_prefix', 'family_name'];
+
     private const array MAILING_KEYS = [
         'mailing_street', 'mailing_house_number', 'mailing_house_letter', 'mailing_house_number_addition',
         'mailing_postal_code', 'mailing_city',
@@ -110,6 +112,48 @@ readonly class VoucherPassDCPService
         }
 
         return $results;
+    }
+
+    /**
+     * Check the required fields before formatting the pass holder's details.
+     *
+     * @param array $values
+     * @throws ValidationException
+     * @return array{initials: string, family_name: string, municipality_code: string}
+     */
+    public static function holderFields(array $values): array
+    {
+        return [
+            'family_name' => self::compose($values, self::FAMILY_NAME),
+            'initials' => self::compose($values, ['initials']),
+            'municipality_code' => self::compose($values, ['municipality_code']),
+        ];
+    }
+
+    /**
+     * @param array $values
+     * @param string $prefix
+     * @throws ValidationException
+     * @return DCPDeliveryAddress
+     */
+    public static function deliveryAddress(array $values, string $prefix): DCPDeliveryAddress
+    {
+        $street = self::compose($values, [
+            $prefix . 'street', $prefix . 'house_number', $prefix . 'house_letter', $prefix . 'house_number_addition',
+        ], DCPOrderData::ADDRESS_MAX);
+
+        $address = (new DCPDeliveryAddress(
+            self::compose($values, ['given_name']),
+            self::compose($values, self::FAMILY_NAME),
+            $street,
+            $values[$prefix . 'postal_code'] ?? '',
+            $values[$prefix . 'city'] ?? '',
+        ))->normalizedForDraft();
+
+        self::checkLength($prefix . 'city', $address->city, DCPOrderData::FIELD_MAX);
+        self::checkLength($prefix . 'postal_code', $address->postalCode, DCPOrderData::POSTCODE_MAX);
+
+        return $address;
     }
 
     /**
@@ -248,38 +292,60 @@ readonly class VoucherPassDCPService
             'recipient' => $recipientValues,
         ], $rules, attributes: trans('voucher_pass::dcp.fields'))->validate();
 
-        $ownerLastName = trim(($ownerValues['family_name_prefix'] ?? '') . ' ' . $ownerValues['family_name']);
-        $recipientLastName = trim(($recipientValues['family_name_prefix'] ?? '') . ' ' . $recipientValues['family_name']);
-
-        $address = implode(' ', array_filter([
-            $recipientValues[$prefix . 'street'],
-            $recipientValues[$prefix . 'house_number'],
-            $recipientValues[$prefix . 'house_letter'] ?? '',
-            $recipientValues[$prefix . 'house_number_addition'] ?? '',
-        ], fn (string $value) => $value !== ''));
+        $holder = self::holderFields($ownerValues);
 
         $data = new DCPOrderData(
-            new DCPDeliveryAddress(
-                $recipientValues['given_name'],
-                $recipientLastName,
-                $address,
-                $recipientValues[$prefix . 'postal_code'],
-                $recipientValues[$prefix . 'city'],
-            ),
+            self::deliveryAddress($recipientValues, $prefix),
             new GelrepasCardData(
-                $pass->print_label,
-                $ownerValues['initials'],
-                $ownerLastName,
+                trim($pass->print_label),
+                $holder['initials'],
+                $holder['family_name'],
                 CarbonImmutable::createFromFormat('!Y-m-d', $ownerValues['birth_date']),
-                $ownerValues['municipality_code'],
+                $holder['municipality_code'],
                 $pass->code,
             ),
         );
 
-        $data = $data->normalizedForDraft();
         $data->validate();
 
         return $data;
+    }
+
+    /**
+     * @param array $values
+     * @param string[] $keys
+     * @param int $max
+     * @throws ValidationException
+     * @return string
+     */
+    private static function compose(array $values, array $keys, int $max = DCPOrderData::FIELD_MAX): string
+    {
+        $parts = array_map(fn (string $key) => trim($values[$key] ?? ''), $keys);
+        $value = implode(' ', array_filter($parts, fn (string $part) => $part !== ''));
+
+        if ($value !== '') {
+            // Print the fields in the configured order. Show length errors on the first answer supplied.
+            $key = array_key_first(array_filter(Arr::only($values, $keys), 'filled'));
+            self::checkLength($key, $value, $max);
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param string $key
+     * @param string $value
+     * @param int $max
+     * @throws ValidationException
+     * @return void
+     */
+    private static function checkLength(string $key, string $value, int $max): void
+    {
+        if (mb_strlen($value) > $max) {
+            throw ValidationException::withMessages([
+                $key => trans('validation.max.string', ['attribute' => $key, 'max' => $max]),
+            ]);
+        }
     }
 
     /**

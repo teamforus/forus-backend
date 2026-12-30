@@ -165,7 +165,7 @@ class EventLogService implements IEventLogService
     {
         return $this->keyPrepend([
             'id' => $fundRequestRecord->id,
-            'value' => $fundRequestRecord->value,
+            'value' => $fundRequestRecord->isBsn() ? null : $fundRequestRecord->value,
             'record_type_key' => $fundRequestRecord->record_type_key,
             'fund_criterion_id' => $fundRequestRecord->fund_criterion_id,
         ], 'fund_request_record_');

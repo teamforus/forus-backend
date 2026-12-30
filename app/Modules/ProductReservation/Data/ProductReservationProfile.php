@@ -108,7 +108,7 @@ final readonly class ProductReservationProfile
             'house_letter' => ['nullable', ...RecordValidationRules::rules(RecordValidationKey::HOUSE_LETTER)],
             'house_number_addition' => 'nullable|house_addition',
             'postal_code' => 'required|postcode',
-            'city' => 'required|string|max:50',
+            'city' => 'required|city_name',
         ]);
 
         if ($validator->fails()) {

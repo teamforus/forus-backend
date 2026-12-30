@@ -37,6 +37,7 @@ trait FundRequestIConnectCli
             ->whereRelation('fund.organization', 'bsn_enabled', true)
             ->has('identity.record_bsn')
             ->where('fund_id', $fund_id)
+            ->where('is_household', false)
             ->get();
 
         if ($requests->isEmpty()) {

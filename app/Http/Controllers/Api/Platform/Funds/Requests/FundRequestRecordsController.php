@@ -29,7 +29,9 @@ class FundRequestRecordsController extends Controller
         $this->authorize('viewAnyAsRequester', [$fundRequest, $fund]);
         $this->authorize('viewAnyAsRequester', [FundRequestRecord::class, $fundRequest, $fund]);
 
-        return FundRequestRecordResource::queryCollection($fundRequest->records(), $request);
+        $records = $fundRequest->records()->where('source', '!=', FundRequestRecord::SOURCE_SPONSOR);
+
+        return FundRequestRecordResource::queryCollection($records, $request);
     }
 
     /**

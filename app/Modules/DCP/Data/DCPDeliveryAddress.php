@@ -2,6 +2,8 @@
 
 namespace App\Modules\DCP\Data;
 
+use Illuminate\Support\Str;
+
 readonly class DCPDeliveryAddress
 {
     public const string COUNTRY = 'NETHERLANDS';
@@ -22,6 +24,21 @@ readonly class DCPDeliveryAddress
         public string $city,
         public string $country = self::COUNTRY,
     ) {
+    }
+
+    /**
+     * @return self
+     */
+    public function normalizedForDraft(): self
+    {
+        return new self(
+            trim($this->firstName),
+            trim($this->lastName),
+            trim($this->address1),
+            Str::upper(str_replace(' ', '', trim($this->postalCode))),
+            Str::upper(trim($this->city)),
+            country: $this->country,
+        );
     }
 
     /**

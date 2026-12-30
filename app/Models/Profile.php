@@ -25,6 +25,7 @@ use Throwable;
  * @property-read \App\Models\Organization $organization
  * @property-read \Illuminate\Database\Eloquent\Collection|\App\Models\ProfileBankAccount[] $profile_bank_accounts
  * @property-read int|null $profile_bank_accounts_count
+ * @property-read Collection<int, ProfileRecord> $active_profile_records
  * @property-read \Illuminate\Database\Eloquent\Collection|\App\Models\ProfileRecord[] $profile_records
  * @property-read int|null $profile_records_count
  * @property-read \Illuminate\Database\Eloquent\Collection|\App\Models\ProfileRelation[] $profile_relations
@@ -70,6 +71,14 @@ class Profile extends Model
     public function profile_records(): HasMany
     {
         return $this->hasMany(ProfileRecord::class)->latest()->latest('id');
+    }
+
+    /**
+     * @return HasMany
+     */
+    public function active_profile_records(): HasMany
+    {
+        return $this->profile_records()->whereNull('deleted_at');
     }
 
     /**
@@ -120,15 +129,31 @@ class Profile extends Model
     }
 
     /**
+     * @return Collection<int, ProfileRecord>
+     */
+    public function currentRecordsByType(): Collection
+    {
+        /** @var Collection<int, ProfileRecord> $records */
+        $records = $this->active_profile_records->unique('record_type_id')->keyBy('record_type_id');
+
+        return $records;
+    }
+
+    /**
      * @param array $records
      * @param Employee|null $employee
      * @param string|null $source
+     * @param bool $excludeDeleted
      * @throws Throwable
      * @return Collection<string, ProfileRecord>
      */
-    public function updateRecords(array $records, ?Employee $employee = null, ?string $source = null): Collection
-    {
-        return DB::transaction(function () use ($records, $employee, $source): Collection {
+    public function updateRecords(
+        array $records,
+        ?Employee $employee = null,
+        ?string $source = null,
+        bool $excludeDeleted = false,
+    ): Collection {
+        $update = function () use ($records, $employee, $source, $excludeDeleted): Collection {
             $profile = self::query()->lockForUpdate()->findOrFail($this->id);
             $created = new Collection();
 
@@ -138,13 +163,16 @@ class Profile extends Model
 
             $recordTypeIds = RecordType::query()->whereIn('key', array_keys($records))->pluck('id', 'key');
 
-            $recordsQuery = $profile->profile_records()->whereIn('record_type_id', $recordTypeIds->values());
+            $recordsQuery = $excludeDeleted || $source === ProfileRecord::SOURCE_REQUESTER_IMPORT
+                ? $profile->active_profile_records()
+                : $profile->profile_records();
 
-            if ($source === ProfileRecord::SOURCE_REQUESTER_IMPORT) {
-                $recordsQuery->whereNull('deleted_at');
-            }
-
-            $currentRecords = $recordsQuery->lockForUpdate()->get()->unique('record_type_id')->keyBy('record_type_id');
+            $currentRecords = $recordsQuery
+                ->whereIn('record_type_id', $recordTypeIds->values())
+                ->lockForUpdate()
+                ->get()
+                ->unique('record_type_id')
+                ->keyBy('record_type_id');
 
             foreach ($records as $recordKey => $recordValue) {
                 $recordTypeId = $recordTypeIds->get($recordKey);
@@ -167,7 +195,10 @@ class Profile extends Model
             }
 
             return $created;
-        });
+        };
+
+        // Household approval locks the profiles and rolls back all changes if any member fails validation.
+        return $excludeDeleted && DB::transactionLevel() > 0 ? $update() : DB::transaction($update);
     }
 
     /**

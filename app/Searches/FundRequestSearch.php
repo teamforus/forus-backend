@@ -41,7 +41,7 @@ class FundRequestSearch extends BaseSearch
         }
 
         if ($q !== null && $q !== '') {
-            FundRequestQuery::whereQueryFilter($builder, $q);
+            FundRequestQuery::whereQueryFilter($builder, $q, $this->employee?->organization->bsn_enabled ?? false);
         }
 
         if ($this->hasFilter('fund_id') && $fundId = $this->getFilter('fund_id')) {

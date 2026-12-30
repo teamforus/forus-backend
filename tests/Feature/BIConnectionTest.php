@@ -8,7 +8,6 @@ use App\Services\BIConnectionService\BIConnectionService;
 use App\Services\BIConnectionService\Models\BIConnection;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Arr;
-use Illuminate\Testing\TestResponse;
 use Tests\Feature\Exports\Stubs\StubBIExporter;
 use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
@@ -213,41 +212,6 @@ class BIConnectionTest extends TestCase
         }
 
         $this->getJson($this->apiUrl)->assertForbidden();
-    }
-
-    /**
-     * @param Organization $organization
-     * @param string $ip
-     * @param array $dataTypes
-     * @return string
-     */
-    protected function createBiConnectionToken(Organization $organization, string $ip, array $dataTypes): string
-    {
-        $apiHeaders = $this->makeApiHeaders($this->makeIdentityProxy($organization->identity), [
-            'Client-Type' => 'sponsor',
-        ]);
-
-        $response = $this->postJson(sprintf($this->apiOrganizationUrl, $organization->id), [
-            'ips' => [$ip],
-            'enabled' => true,
-            'data_types' => $dataTypes,
-            'expiration_period' => BIConnection::EXPIRATION_PERIODS[0],
-        ], $apiHeaders);
-
-        $response->assertSuccessful();
-
-        return $response->json('data.access_token');
-    }
-
-    /**
-     * @param string $token
-     * @return TestResponse
-     */
-    protected function getBiExportResponse(string $token): TestResponse
-    {
-        return $this->getJson($this->apiUrl, [
-            BIConnection::AUTH_TYPE_HEADER_NAME => $token,
-        ]);
     }
 
     /**

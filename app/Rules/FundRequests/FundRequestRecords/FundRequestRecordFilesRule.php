@@ -21,12 +21,14 @@ class FundRequestRecordFilesRule extends BaseFundRequestRule
      * @param BaseFormRequest|null $request
      * @param array $submittedRecords
      * @param array $submittedRawRecords
+     * @param bool $household
      */
     public function __construct(
         protected ?Fund $fund,
         protected ?BaseFormRequest $request,
         protected array $submittedRecords,
         protected array $submittedRawRecords,
+        private readonly bool $household = false,
     ) {
         parent::__construct($fund, $request);
     }
@@ -47,13 +49,19 @@ class FundRequestRecordFilesRule extends BaseFundRequestRule
             return $this->reject(__('validation.in', [$attribute => $label]));
         }
 
-        // when attachments are not requested the files must not be submitted
-        if (!$criterion->show_attachment) {
-            if (!empty($value)) {
-                return $this->reject(__('validation.in', [$attribute => $label]));
-            }
+        $answer = $this->submittedRecords[$criterion->id] ?? null;
 
-            return true;
+        if (!$this->household && $criterion->show_attachment) {
+            $answer = $this->mapRecordValues($this->submittedRecords)[$criterion->record_type_key] ?? null;
+        }
+
+        $required = self::requiresAttachment($criterion, $answer, $this->household);
+
+        if (
+            !$criterion->show_attachment ||
+            ($this->household && !$required && self::isCheckbox($criterion, household: true))
+        ) {
+            return empty($value) || $this->reject(__('validation.in', [$attribute => $label]));
         }
 
         // value is an array
@@ -61,7 +69,7 @@ class FundRequestRecordFilesRule extends BaseFundRequestRule
             return $this->reject(__('validation.array', [$attribute => $label]));
         }
 
-        $validator = Validation::check($value, $this->filesRules($criterion), $label);
+        $validator = Validation::check($value, $required ? 'required|array|min:1' : 'nullable|array', $label);
 
         // files must be an array (if criterion not optional - not empty array)
         if ($validator->fails()) {
@@ -71,7 +79,7 @@ class FundRequestRecordFilesRule extends BaseFundRequestRule
         // validate each file
         foreach ($value as $index => $file) {
             $validation = Validation::check($file, [
-                $this->isRequiredRule($criterion) ? 'required' : 'nullable',
+                $required ? 'required' : 'nullable',
                 Rule::exists('files', 'uid')->where(function (Builder|File $builder) {
                     $builder->where('identity_address', $this->request->auth_address());
                     $builder->where('type', 'fund_request_record_proof');
@@ -90,33 +98,31 @@ class FundRequestRecordFilesRule extends BaseFundRequestRule
 
     /**
      * @param FundCriterion $criterion
-     * @return string
+     * @param mixed $value
+     * @param bool $household
+     * @return bool
      */
-    private function filesRules(FundCriterion $criterion): string
+    public static function requiresAttachment(FundCriterion $criterion, mixed $value, bool $household): bool
     {
-        if (!$this->isRequiredRule($criterion)) {
-            return 'nullable|array';
-        }
-
-        return 'required|array|min:1';
+        return $criterion->show_attachment && (!$criterion->optional || (
+            self::isCheckbox($criterion, $household) && filled($value) &&
+            $value === ($household ? $criterion->value : RecordType::TYPE_BOOL_OPTION_YES)
+        ));
     }
 
     /**
      * @param FundCriterion $criterion
-     * @return string
+     * @param bool $household
+     * @return bool
      */
-    private function isRequiredRule(FundCriterion $criterion): string
+    private static function isCheckbox(FundCriterion $criterion, bool $household): bool
     {
-        $value = $this->mapRecordValues($this->submittedRecords)[$criterion->record_type_key] ?? null;
+        $type = $criterion->record_type;
 
-        if (
-            $criterion->record_type->type === RecordType::TYPE_BOOL &&
-            $criterion->record_type->control_type === RecordType::CONTROL_TYPE_CHECKBOX &&
-            $value === RecordType::TYPE_BOOL_OPTION_YES
-        ) {
+        if ($household && $type->type === RecordType::TYPE_STRING && $criterion->operator === '=') {
             return true;
         }
 
-        return !$criterion->optional;
+        return $type->type === RecordType::TYPE_BOOL && $type->control_type === RecordType::CONTROL_TYPE_CHECKBOX;
     }
 }

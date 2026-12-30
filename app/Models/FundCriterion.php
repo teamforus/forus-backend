@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Helpers\Markdown;
 use App\Helpers\RecordDate;
 use App\Helpers\Validation;
+use App\Rules\FundRequests\BaseFundRequestRule;
 use App\Rules\FundRequests\CriterionRules\CriteriaRuleTypeBoolRule;
 use App\Rules\FundRequests\CriterionRules\CriteriaRuleTypeDateRule;
 use App\Rules\FundRequests\CriterionRules\CriteriaRuleTypeEmailRule;
@@ -54,7 +55,7 @@ use League\CommonMark\Exception\CommonMarkException;
  * @property-read string $extra_description_html
  * @property-read \App\Models\FundCriteriaGroup|null $group
  * @property-read \App\Models\RecordType|null $record_type
- * @property-read \App\Models\FundCriteriaGroup|null $step
+ * @property-read \App\Models\FundCriteriaStep|null $step
  * @property-read \Illuminate\Database\Eloquent\Collection|\App\Services\TranslationService\Models\TranslationValue[] $translation_values
  * @property-read int|null $translation_values_count
  * @method static \Illuminate\Database\Eloquent\Builder<static>|FundCriterion newModelQuery()
@@ -137,7 +138,7 @@ class FundCriterion extends Model
      */
     public function step(): BelongsTo
     {
-        return $this->belongsTo(FundCriteriaGroup::class, 'fund_criteria_step_id');
+        return $this->belongsTo(FundCriteriaStep::class, 'fund_criteria_step_id');
     }
 
     /**
@@ -176,6 +177,27 @@ class FundCriterion extends Model
     public function getExtraDescriptionHtmlAttribute(): string
     {
         return Markdown::convert($this->extra_description ?: '');
+    }
+
+    /**
+     * @return string[]
+     */
+    public function recordKeys(): array
+    {
+        return [$this->record_type_key, ...$this->fund_criterion_rules->pluck('record_type_key')];
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @param CarbonImmutable $referenceDate
+     * @return bool
+     */
+    public function isSatisfiedBy(array $values, CarbonImmutable $referenceDate): bool
+    {
+        $value = $values[$this->record_type_key] ?? null;
+
+        return $this->isExcludedByRules($values, referenceDate: $referenceDate) ||
+            BaseFundRequestRule::validateRecordValue($this, $value, referenceDate: $referenceDate)->passes();
     }
 
     /**

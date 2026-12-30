@@ -56,8 +56,30 @@ class FilePolicy
             return false;
         }
 
+        $owner = $file->identity_address === $identity->address;
+
+        if (in_array($file->type, ['fund_request_record_proof', 'fund_request_clarification_proof'], true)) {
+            $record = $file->fileable instanceof FundRequestClarification
+                ? $file->fileable->fund_request_record
+                : $file->fileable;
+
+            if (!$record instanceof FundRequestRecord) {
+                return $owner && !$file->fileable_id;
+            }
+
+            if ($owner && !$record->isBsn()) {
+                return true;
+            }
+
+            $request = $record->fund_request;
+
+            return Gate::forUser($identity)->allows('viewAsValidator', [
+                $record, $request, $request->fund->organization,
+            ]);
+        }
+
         // is file owner/creator
-        if ($file->identity_address === $identity->address) {
+        if ($owner) {
             return true;
         }
 
@@ -70,26 +92,6 @@ class FilePolicy
                 $identity,
                 Permission::MANAGE_REIMBURSEMENTS,
             );
-        }
-
-        // is fund request proof
-        if ($file->type === 'fund_request_record_proof') {
-            $fundRequestRecord = $file->fileable instanceof FundRequestRecord ? $file->fileable : null;
-
-            // is fund validator
-            return $fundRequestRecord
-                ?->fund_request?->fund?->organization
-                ?->identityCan($identity, Permission::VALIDATE_RECORDS);
-        }
-
-        // is fund request proof
-        if ($file->type === 'fund_request_clarification_proof') {
-            $clarification = $file->fileable instanceof FundRequestClarification ? $file->fileable : null;
-
-            // is fund validator
-            return $clarification
-                ?->fund_request_record?->fund_request?->fund?->organization
-                ?->identityCan($identity, Permission::VALIDATE_RECORDS);
         }
 
         if ($file->fileable && $file->type === 'product_reservation_custom_field') {

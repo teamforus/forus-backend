@@ -621,6 +621,16 @@ $router->group(['middleware' => 'api.auth'], static function () use ($router) {
     );
 
     $router->get(
+        'organizations/{organization}/fund-requests/{fund_request}/household-preview',
+        "Api\Platform\Organizations\FundRequestsController@householdPreview"
+    );
+
+    $router->patch(
+        'organizations/{organization}/fund-requests/{fund_request}/household-approve',
+        "Api\Platform\Organizations\FundRequestsController@householdApprove"
+    );
+
+    $router->get(
         'organizations/{organization}/fund-requests/{fund_request}/profile-copy-preview',
         "Api\Platform\Organizations\FundRequestsController@profileCopyPreview"
     );
