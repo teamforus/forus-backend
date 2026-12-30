@@ -7,7 +7,7 @@
   "nodes": {
     "welfare-benefits": {
       "type": "decision",
-      "label": "Bijstands uitkering?",
+      "label": "Bijstandsuitkering?",
       "description": "Zie de bijstandsnorm op rijksoverheid.nl.",
       "options": [
         {
@@ -188,7 +188,7 @@
     },
     "retirement-age-single": {
       "type": "decision",
-      "label": "Pensioengerechtigde leeftijd?",
+      "label": "Pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
