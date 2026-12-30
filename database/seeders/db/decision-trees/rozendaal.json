@@ -3,7 +3,7 @@
   "name": "Rozendaal",
   "is_common": false,
   "start": "welfare-benefits",
-  "application_url": "https://gelrepas.passcloud.nl/link/pasaanvraaggemeente?orgcode=GEPASS&gemeente=Rozendaal",
+  "application_url": "https://gelrepas.nl",
   "nodes": {
     "welfare-benefits": {
       "type": "decision",
