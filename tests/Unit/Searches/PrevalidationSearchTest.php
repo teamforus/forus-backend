@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;;
 use Illuminate\Support\Facades\Cache;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class PrevalidationSearchTest extends SearchTestCase
 {
@@ -31,6 +32,7 @@ class PrevalidationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryUid(): void
@@ -50,6 +52,7 @@ class PrevalidationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryRecordValue(): void
@@ -87,6 +90,7 @@ class PrevalidationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -107,6 +111,7 @@ class PrevalidationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByState(): void
@@ -126,6 +131,7 @@ class PrevalidationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByExported(): void
@@ -145,6 +151,7 @@ class PrevalidationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFilterByCreatedAt(): void
@@ -184,6 +191,7 @@ class PrevalidationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void

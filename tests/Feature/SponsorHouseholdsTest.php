@@ -11,6 +11,7 @@ use Tests\Traits\MakesApiRequests;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestIdentities;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class SponsorHouseholdsTest extends TestCase
 {
@@ -270,6 +271,7 @@ class SponsorHouseholdsTest extends TestCase
     /**
      * Tests that a sponsor organization can successfully add a member to a household.
      *
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCanAddMemberToHousehold(): void
@@ -300,6 +302,7 @@ class SponsorHouseholdsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCanOrderHouseholdMembersByCreatedAtAsc(): void
@@ -351,6 +354,7 @@ class SponsorHouseholdsTest extends TestCase
     /**
      * Verifies that a sponsor cannot add the same member to a household more than once.
      *
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCannotAddSameMemberTwice(): void
@@ -381,6 +385,7 @@ class SponsorHouseholdsTest extends TestCase
     /**
      * Ensures that a sponsor organization cannot add a member from another organization to their household.
      *
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCannotAddMemberFromAnotherOrganization(): void
@@ -414,6 +419,7 @@ class SponsorHouseholdsTest extends TestCase
     /**
      * Tests that a sponsor organization can successfully remove a member from a household.
      *
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCanRemoveMemberFromHousehold(): void
@@ -451,6 +457,7 @@ class SponsorHouseholdsTest extends TestCase
     /**
      * Verifies that a sponsor organization cannot remove a member from a household that belongs to a different organization.
      *
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCannotRemoveMemberFromAnotherOrganization(): void

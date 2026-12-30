@@ -8,6 +8,7 @@ use App\Models\Identity;
 use App\Models\Organization;
 use App\Models\Permission;
 use App\Models\Profile;
+use Carbon\CarbonImmutable;
 use Exception;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
@@ -257,19 +258,26 @@ class FundPolicy
      * @param Identity $identity
      * @param Fund $fund
      * @param string|null $logScope from where the policy is called
+     * @param CarbonImmutable|null $referenceDate
      * @return Response|bool
      */
-    public function apply(Identity $identity, Fund $fund, ?string $logScope): Response|bool
-    {
+    public function apply(
+        Identity $identity,
+        Fund $fund,
+        ?string $logScope,
+        ?CarbonImmutable $referenceDate = null,
+    ): Response|bool {
         $restrictions = $this->checkAwardRestrictions($identity, $fund, $logScope);
 
         if ($restrictions !== true) {
             return $restrictions;
         }
 
-        // Check criteria
+        $referenceDate ??= $fund->effectiveReferenceDate();
+
         $hasInvalidCriteria = $fund->criteria
-            ->filter(fn (FundCriterion $criterion) => !$fund->checkFundCriteria($identity, $criterion))
+            ->loadMissing('fund_criterion_rules')
+            ->filter(fn (FundCriterion $criterion) => !$fund->checkFundCriteria($identity, $criterion, $referenceDate))
             ->isNotEmpty();
 
         if ($hasInvalidCriteria) {
@@ -283,6 +291,7 @@ class FundPolicy
      * @param Identity $identity
      * @param Fund $fund
      * @param Profile $profile
+     * @param CarbonImmutable $referenceDate
      * @param string|null $logScope
      * @return Response|bool
      */
@@ -290,6 +299,7 @@ class FundPolicy
         Identity $identity,
         Fund $fund,
         Profile $profile,
+        CarbonImmutable $referenceDate,
         ?string $logScope = null,
     ): Response|bool {
         if ($profile->identity_id !== $identity->id || $profile->organization_id !== $fund->organization_id) {
@@ -310,7 +320,7 @@ class FundPolicy
             return $restrictions;
         }
 
-        return $fund->checkProfileCriteria($profile) ?: $this->deny(__('fund.unmet_criteria'));
+        return $fund->checkProfileCriteria($profile, $referenceDate) ?: $this->deny(__('fund.unmet_criteria'));
     }
 
     /**

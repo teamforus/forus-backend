@@ -84,6 +84,7 @@ class VoucherTransactionsProviderExportTest extends TestCase
 
     /**
      * @param Organization $organization
+     * @throws Throwable
      * @return VoucherTransaction
      */
     protected function prepareData(Organization $organization): VoucherTransaction

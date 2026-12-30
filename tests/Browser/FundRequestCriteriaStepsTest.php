@@ -9,6 +9,7 @@ use App\Models\Organization;
 use App\Models\Prevalidation;
 use App\Models\RecordType;
 use App\Models\Voucher;
+use Facebook\WebDriver\Chrome\ChromeDevToolsDriver;
 use Facebook\WebDriver\Exception\TimeoutException;
 use Facebook\WebDriver\Remote\RemoteWebElement;
 use Illuminate\Foundation\Testing\WithFaker;
@@ -29,6 +30,85 @@ class FundRequestCriteriaStepsTest extends DuskTestCase
     use MakesTestFundRequests;
     use MakesTestOrganizations;
     use RollbackModelsTrait;
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testAgeRuleTogglesRequiredQuestionOnTheWebshop(): void
+    {
+        $implementation = Implementation::byKey('nijmegen');
+
+        $fund = $this->makeTestFund($implementation->organization, [], [
+            'reference_date' => '2026-01-01',
+            'allow_prevalidations' => false,
+            'bsn_confirmation_time' => null,
+            'bsn_confirmation_api_time' => null,
+        ], $implementation);
+
+        [$birthDate, $answer] = $this->makeAgeDependentCriteria($fund);
+        $requester = $this->makeIdentity($this->makeUniqueEmail());
+
+        $original = $implementation->only([
+            'digid_enabled', 'digid_required',
+        ]);
+
+        $this->rollbackModels([[$implementation, $original]], function () use (
+            $implementation,
+            $fund,
+            $requester,
+            $birthDate,
+        ) {
+            $implementation->forceFill(['digid_enabled' => false, 'digid_required' => false])->save();
+
+            $this->browse(function (Browser $browser) use ($implementation, $fund, $requester) {
+                $browser->visit($implementation->urlWebshop());
+                $this->loginIdentity($browser, $requester);
+                $browser->waitFor('@headerTitle')->visit($implementation->urlWebshop("fondsen/$fund->id"));
+                $browser->waitFor('@requestButton')->click('@requestButton');
+                $browser->waitFor('@criteriaStepsOverview')->click('@nextStepButton');
+
+                $browser
+                    ->waitFor('@controlDate input')
+                    ->assertInputValue('@controlDate input', '')
+                    ->assertMissing('@controlText');
+
+                $devTools = new ChromeDevToolsDriver($browser->driver);
+                $devTools->execute('Emulation.setTimezoneOverride', ['timezoneId' => 'America/Los_Angeles']);
+
+                try {
+                    $this->fillInput($browser, '@controlDate', 'date', '01-01-2020');
+                    $browser->waitUntilMissing('@controlText');
+
+                    $this->fillInput($browser, '@controlDate', 'date', '02-01-2020');
+                    $browser->waitFor('@controlText');
+
+                    $this->fillInput($browser, '@controlDate', 'date', '01-01-2020');
+                    $browser->waitUntilMissing('@controlText');
+
+                    $this->fillInput($browser, '@controlDate', 'date', '02-01-2020');
+                    $browser->waitFor('@controlText');
+                } finally {
+                    $devTools->execute('Emulation.setTimezoneOverride', ['timezoneId' => '']);
+                }
+
+                $browser->waitFor('@controlText')->click('@nextStepButton')->waitFor('.form-error');
+                $this->fillInput($browser, '@controlText', 'text', 'Submitted answer');
+                $browser->click('@nextStepButton')->waitFor('@submitButton')->click('@submitButton');
+                $browser->waitFor('@fundRequestSuccess');
+                $this->logout($browser);
+            });
+
+            $request = $fund->fund_requests()->whereBelongsTo($requester, 'identity')->sole();
+            $storedBirthDate = $request->records()->where('record_type_key', $birthDate->key)->sole();
+
+            $this->assertSame('02-01-2020', $storedBirthDate->value);
+        }, function () use ($fund, $birthDate, $answer) {
+            $this->deleteFund($fund);
+            $birthDate->delete();
+            $answer->delete();
+        });
+    }
 
     /**
      * @throws Throwable

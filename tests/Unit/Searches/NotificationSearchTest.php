@@ -10,6 +10,7 @@ use App\Searches\NotificationSearch;
 use App\Traits\DoesTesting;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class NotificationSearchTest extends SearchTestCase
 {
@@ -31,6 +32,7 @@ class NotificationSearchTest extends SearchTestCase
      * Create organization, it will add employee and notification about employee created.
      * Next create fund and notification that fund created, it will have organization_id.
      * Now we can check filter by organization_id.
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByOrganizationId(): void
@@ -77,6 +79,7 @@ class NotificationSearchTest extends SearchTestCase
      * Then update fund created notifications as read.
      * Now check with seen "false" we don't get fund created notification.
      * After check with seen "true" that we fetch only fund created notification.
+     * @throws Throwable
      * @return void
      */
     public function testFiltersBySeen(): void

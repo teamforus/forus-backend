@@ -20,6 +20,7 @@ use Tests\Traits\MakesProductReservations;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestVouchers;
 use Tests\Traits\TestsReservations;
+use Throwable;
 
 class FundProviderProductsTest extends TestCase
 {
@@ -184,6 +185,7 @@ class FundProviderProductsTest extends TestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testUnlimitedOfferRequiresApprovalForTheVouchersOwnFund(): void
@@ -332,6 +334,7 @@ class FundProviderProductsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testProductMinimumPriceUsesLatestApprovalPerFund(): void
@@ -737,6 +740,7 @@ class FundProviderProductsTest extends TestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testReservationLimitsOnWebshop(): void
@@ -990,6 +994,7 @@ class FundProviderProductsTest extends TestCase
 
     /**
      * @param FundProvider $fundProvider
+     * @throws Throwable
      * @return void
      */
     protected function assertReservationLimitsOnWebshop(FundProvider $fundProvider): void

@@ -29,7 +29,7 @@ class ProductBoughtProviderMail extends ImplementationMail
 
         return [
             'provider_dashboard_link' => $this->makeLink($link, 'hier', '#315EFD'),
-            'provider_dashboard_button' => $this->makeButton($link, 'GA NAAR DE RESERVERING', '#315EFD'),
+            'provider_dashboard_button' => $this->makeButton($link, 'Ga naar de reservering', '#315EFD'),
         ];
     }
 }

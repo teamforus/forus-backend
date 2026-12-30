@@ -16,6 +16,7 @@ use Tests\TestCase;
 use Tests\Traits\MakesTestFundRequests;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class IConnectPrefillTest extends TestCase
 {
@@ -27,6 +28,7 @@ class IConnectPrefillTest extends TestCase
     use MakesTestOrganizations;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testGetPersonPrefillsMapsControlTypes(): void
@@ -119,6 +121,7 @@ class IConnectPrefillTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testGetChildrenPrefillsGroupsCounts(): void
@@ -198,6 +201,7 @@ class IConnectPrefillTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testGetChildrenPrefillsChildrenCountsByAge(): void
@@ -274,6 +278,7 @@ class IConnectPrefillTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testGetChildrenPrefillsReturnsEmptyWhenNotRequired(): void
@@ -299,6 +304,7 @@ class IConnectPrefillTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testGetChildrenPrefillsReturnsEmptyWhenConfigMissing(): void

@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Models\FundFormulaCondition;
 use App\Models\RecordType;
+use Carbon\CarbonImmutable;
 use Tests\TestCase;
 
 class FundFormulaConditionTest extends TestCase
@@ -32,7 +33,7 @@ class FundFormulaConditionTest extends TestCase
                     foreach ($values as $index => $value) {
                         $this->assertSame(
                             $expected[$index],
-                            $condition->matchesValue($value),
+                            $condition->matchesValue($value, CarbonImmutable::today()),
                             "$value $operator $comparison",
                         );
                     }
@@ -64,7 +65,7 @@ class FundFormulaConditionTest extends TestCase
                     foreach ($values as $index => $value) {
                         $this->assertSame(
                             $expected[$index],
-                            $condition->matchesValue($value),
+                            $condition->matchesValue($value, CarbonImmutable::today()),
                             "$type $variant: $value $operator $comparison",
                         );
                     }
@@ -91,7 +92,8 @@ class FundFormulaConditionTest extends TestCase
             'unsupported string type' => [RecordType::TYPE_STRING, '=', 'same', 'same'],
             'unsupported operator' => [RecordType::TYPE_NUMBER, '!=', '10', '2'],
         ] as $variant => [$type, $operator, $comparison, $value]) {
-            $this->assertFalse($this->makeCondition($type, $operator, $comparison)->matchesValue($value), $variant);
+            $condition = $this->makeCondition($type, $operator, $comparison);
+            $this->assertFalse($condition->matchesValue($value, CarbonImmutable::today()), $variant);
         }
     }
 

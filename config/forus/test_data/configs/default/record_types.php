@@ -3,7 +3,9 @@
 use App\Enums\RecordValidationKey;
 use App\Models\RecordType;
 
-return [[
+$household = require __DIR__ . '/gelrepas_household.php';
+
+$recordTypes = [[
     'key' => 'children_nth',
     'profile_records' => true,
     'requester_imports' => true,
@@ -51,16 +53,7 @@ return [[
     'criteria' => true,
     'profile_records' => true,
     'requester_imports' => true,
-    'options' => [
-        ['2020', 'Arnhem'],
-        ['2021', 'Brummen'],
-        ['2022', 'Duiven'],
-        ['2023', 'Renkum'],
-        ['2024', 'Rheden'],
-        ['2025', 'Rozendaal'],
-        ['2026', 'Westervoort'],
-        ['2027', 'Zevenaar'],
-    ],
+    'options' => $household['fields']['municipality_code']['options'],
 ], [
     'key' => 'has_different_mailing_address',
     'name' => 'Different mailing address',
@@ -475,3 +468,49 @@ return [[
     'vouchers' => true,
     'criteria' => true,
 ]];
+
+$householdDefaults = [
+    'type' => RecordType::TYPE_STRING,
+    'control_type' => RecordType::CONTROL_TYPE_TEXT,
+    'system' => false,
+    'criteria' => true,
+    'profile_records' => false,
+    'requester_imports' => false,
+    'vouchers' => false,
+];
+
+$recordTypes[] = [
+    ...$householdDefaults,
+    'key' => 'household_has_partner',
+    'name' => 'Partner',
+    'type' => RecordType::TYPE_BOOL,
+    'control_type' => RecordType::CONTROL_TYPE_CHECKBOX,
+];
+
+$recordTypes[] = [
+    ...$householdDefaults,
+    'key' => 'household_children_count',
+    'name' => 'Aantal kinderen',
+    'type' => RecordType::TYPE_SELECT_NUMBER,
+    'control_type' => RecordType::CONTROL_TYPE_SELECT,
+    'options' => array_map(static fn (int $count) => [(string) $count, (string) $count], range(0, 10)),
+];
+
+$recordTypes[] = [
+    ...$householdDefaults,
+    'key' => 'household_partner_bsn',
+    'name' => 'Burgerservicenummer van uw partner',
+];
+
+foreach ($household['members'] as $member) {
+    foreach ($household['fields'] as $key => $field) {
+        $recordTypes[] = [
+            ...$householdDefaults,
+            ...$field,
+            'key' => "household_{$member['key']}_$key",
+            'name' => "{$field['name']} van {$member['label']}",
+        ];
+    }
+}
+
+return $recordTypes;

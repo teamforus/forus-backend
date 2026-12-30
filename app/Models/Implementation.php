@@ -1153,18 +1153,20 @@ class Implementation extends Model
 
         return $funds->reduce(function (array $vouchers, Fund $fund) use ($identity) {
             return $identity->transactionWithFundAwardLock(function (Identity $identity) use ($vouchers, $fund): array {
-                if (Gate::forUser($identity)->denies('apply', [$fund, 'apply'])) {
+                $referenceDate = $fund->load('fund_config')->effectiveReferenceDate();
+
+                if (Gate::forUser($identity)->denies('apply', [$fund, 'apply', $referenceDate])) {
                     return $vouchers;
                 }
 
-                if ($voucher = $fund->makeVoucher(identity: $identity)) {
+                if ($voucher = $fund->makeVoucher(identity: $identity, referenceDate: $referenceDate)) {
                     $vouchers[] = $voucher;
                 }
 
                 return [
                     ...$vouchers,
-                    ...$fund->makeFundFormulaProductVouchers($identity),
-                    ...$fund->makeFundFormulaMultipleVouchers($identity),
+                    ...$fund->makeFundFormulaProductVouchers($identity, referenceDate: $referenceDate),
+                    ...$fund->makeFundFormulaMultipleVouchers($identity, referenceDate: $referenceDate),
                 ];
             });
         }, []);

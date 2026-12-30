@@ -217,6 +217,7 @@ class PayoutTransactionPayoutBankAccountSearchTest extends SearchTestCase
      * @param Identity $identity
      * @param RecordType $recordTypeIban
      * @param RecordType $recordTypeIbanName
+     * @throws Throwable
      * @return FundRequest
      */
     protected function prepareFundRequest(

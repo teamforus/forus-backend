@@ -2,7 +2,6 @@
 
 namespace App\Services\MeAppApiService;
 
-use App\Models\Implementation;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Config;
@@ -18,9 +17,9 @@ class MeAppApiService
      */
     public function appKeyForClientType(?string $clientType): ?string
     {
-        return match ($clientType) {
-            Implementation::ME_APP_REQUESTER_ANDROID, Implementation::ME_APP_REQUESTER_IOS => 'requester',
-            Implementation::ME_APP_PROVIDER_ANDROID, Implementation::ME_APP_PROVIDER_IOS => 'provider',
+        return match (true) {
+            in_array($clientType, Config::get('forus.clients.requester_mobile'), true) => 'requester',
+            in_array($clientType, Config::get('forus.clients.provider_mobile'), true) => 'provider',
             default => null,
         };
     }

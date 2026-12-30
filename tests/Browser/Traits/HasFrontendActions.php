@@ -22,6 +22,8 @@ trait HasFrontendActions
 {
     use MakesTestIdentities;
 
+    private const array SELECT_ALL_KEYS = [PHP_OS_FAMILY === 'Darwin' ? '{command}' : '{control}', 'a'];
+
     /**
      * @param Browser $browser
      * @param string $selector
@@ -105,6 +107,18 @@ trait HasFrontendActions
     /**
      * @param Browser $browser
      * @param string $selector
+     * @param string|int|float $value
+     * @throws TimeoutException
+     * @return void
+     */
+    protected function replaceFieldValue(Browser $browser, string $selector, string|int|float $value): void
+    {
+        $browser->waitFor($selector)->keys($selector, self::SELECT_ALL_KEYS, (string) $value);
+    }
+
+    /**
+     * @param Browser $browser
+     * @param string $selector
      * @throws TimeoutException
      * @return void
      */
@@ -114,7 +128,7 @@ trait HasFrontendActions
 
         try {
             $browser->click($selector)
-                ->keys($selector, [PHP_OS_FAMILY === 'Darwin' ? '{command}' : '{control}', 'a'])
+                ->keys($selector, self::SELECT_ALL_KEYS)
                 ->keys($selector, '{delete}')
                 ->pause(100);
 
@@ -535,8 +549,14 @@ trait HasFrontendActions
         ?string $id,
         int $expected = 1,
     ): void {
-        $browser->waitFor($selector . 'Search');
-        $this->typeSearchInput($browser, $selector . 'Search', $value);
+        $searchSelector = $selector . 'Search';
+        $browser->waitFor($searchSelector);
+
+        if ($browser->value($searchSelector) != '') {
+            $this->clearField($browser, $searchSelector);
+        }
+
+        $this->typeSearchInput($browser, $searchSelector, $value);
 
         if ($id !== null) {
             $browser->waitFor($selector . "Row$id");

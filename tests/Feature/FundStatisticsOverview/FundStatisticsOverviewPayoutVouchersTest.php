@@ -79,6 +79,7 @@ class FundStatisticsOverviewPayoutVouchersTest extends TestCase
     /**
      * @param Fund $fund
      * @param int $count
+     * @throws Throwable
      * @return void
      */
     private function createPayouts(Fund $fund, int $count): void
@@ -128,6 +129,7 @@ class FundStatisticsOverviewPayoutVouchersTest extends TestCase
      *
      * @param Organization $organization
      * @param float|int $topUpAmount
+     * @throws Throwable
      * @return Fund
      */
     private function createFundAndTopUpBudget(Organization $organization, float|int $topUpAmount): Fund

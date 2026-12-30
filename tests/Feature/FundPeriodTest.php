@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class FundPeriodTest extends TestCase
 {
@@ -15,6 +16,7 @@ class FundPeriodTest extends TestCase
     use MakesTestOrganizations;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundGetsExtended(): void

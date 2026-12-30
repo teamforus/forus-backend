@@ -511,6 +511,7 @@ class VoucherBatchUploadDuplicatesTest extends DuskTestCase
      * @param Fund $fund
      * @param int $count
      * @param bool $lowercaseCsvValue
+     * @throws Throwable
      * @return array
      */
     private function seedExistingVouchersAndBuildCsvRowsForClientUid(
@@ -559,6 +560,7 @@ class VoucherBatchUploadDuplicatesTest extends DuskTestCase
     /**
      * @param Fund $fund
      * @param int $count
+     * @throws Throwable
      * @return array
      */
     private function seedExistingVouchersAndBuildCsvRowsForEmail(Fund $fund, int $count): array

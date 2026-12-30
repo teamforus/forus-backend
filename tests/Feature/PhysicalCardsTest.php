@@ -19,6 +19,7 @@ use Tests\Traits\MakesProductReservations;
 use Tests\Traits\MakesTestFundRequests;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class PhysicalCardsTest extends TestCase
 {
@@ -80,6 +81,7 @@ class PhysicalCardsTest extends TestCase
     /**
      * Test getting a list of physical card types.
      *
+     * @throws Throwable
      * @return void
      */
     public function testPhysicalCardTypesGetList(): void
@@ -168,6 +170,7 @@ class PhysicalCardsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPhysicalCardTypeDelete(): void
@@ -205,6 +208,7 @@ class PhysicalCardsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testAddPhysicalCardTypeToFund(): void
@@ -255,6 +259,7 @@ class PhysicalCardsTest extends TestCase
 
     /**
      * @throws RandomException
+     * @throws Throwable
      * @return void
      */
     public function testPhysicalCardsList()
@@ -303,6 +308,7 @@ class PhysicalCardsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPhysicalCardRequestInFundApplication()
@@ -398,6 +404,7 @@ class PhysicalCardsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testCantRemovePhysicalCardTypeFromFundWhileUsedInFundApplication()
@@ -443,6 +450,7 @@ class PhysicalCardsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundPhysicalCardTypeFlags()

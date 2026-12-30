@@ -5,6 +5,7 @@ namespace App\Rules;
 use App\Models\Fund;
 use App\Models\FundCriterion;
 use App\Rules\FundRequests\BaseFundRequestRule;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 class PrevalidationDataItemRule extends BaseRule
@@ -15,11 +16,13 @@ class PrevalidationDataItemRule extends BaseRule
      * @param Collection $recordTypes
      * @param Fund|null $fund
      * @param array|null $data
+     * @param CarbonImmutable|null $referenceDate
      */
     public function __construct(
         protected Collection $recordTypes,
         protected ?Fund $fund = null,
-        protected ?array $data = []
+        protected ?array $data = [],
+        private readonly ?CarbonImmutable $referenceDate = null,
     ) {
     }
 
@@ -63,11 +66,11 @@ class PrevalidationDataItemRule extends BaseRule
         $criterion = $this->fund->criteria->where(function (FundCriterion $criterion) use ($key, $values) {
             return
                 $criterion->record_type_key === $key &&
-                !$criterion->isExcludedByRules($values);
+                !$criterion->isExcludedByRules($values, referenceDate: $this->referenceDate);
         })->first();
 
         $validation = $criterion
-            ? BaseFundRequestRule::validateRecordValue($criterion, $value)
+            ? BaseFundRequestRule::validateRecordValue($criterion, $value, referenceDate: $this->referenceDate)
             : null;
 
         if ($validation && !$validation->passes()) {

@@ -81,6 +81,7 @@ class IdentityProfilesExportTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testTypeAndProvisioningFiltersMatchProfileListAndCsvExport(): void
@@ -129,6 +130,7 @@ class IdentityProfilesExportTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testTypeAndProvisioningColumnsRespectOrganizationVisibility(): void
@@ -169,6 +171,7 @@ class IdentityProfilesExportTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return array{Organization, Identity, Fund, array<string, Identity>}
      */
     protected function makeProfileExportContext(): array

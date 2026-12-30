@@ -150,6 +150,7 @@ class FundRequestQueryTest extends TestCase
     /**
      * @param Fund $fund
      * @param Identity $identity
+     * @throws Throwable
      * @return FundRequest
      */
     protected function makePendingFundRequest(Fund $fund, Identity $identity): FundRequest
@@ -160,6 +161,7 @@ class FundRequestQueryTest extends TestCase
     /**
      * @param Fund $fund
      * @param Identity $identity
+     * @throws Throwable
      * @return FundRequest
      */
     protected function makeApprovedFundRequest(Fund $fund, Identity $identity): FundRequest
@@ -173,6 +175,7 @@ class FundRequestQueryTest extends TestCase
     /**
      * @param Fund $fund
      * @param Identity $identity
+     * @throws Throwable
      * @return FundRequest
      */
     protected function makeApprovedFundRequestWithVoucher(Fund $fund, Identity $identity): FundRequest

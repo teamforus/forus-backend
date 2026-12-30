@@ -2,6 +2,7 @@
 
 namespace App\Services\Forus\Notification\Repositories;
 
+use App\Mail\Auth\ProviderMobileLoginMail;
 use App\Mail\Auth\UserLoginMail;
 use App\Mail\Digest\DigestProviderFundsMail;
 use App\Mail\Digest\DigestProviderProductsMail;
@@ -181,6 +182,7 @@ class NotificationRepo implements INotificationRepo
         // Authorization emails
         'auth.user_login' => UserLoginMail::class,
         'auth.email_activation' => EmailActivationMail::class,
+        'auth.provider_mobile_login' => ProviderMobileLoginMail::class,
 
         // Digests
         'digest.daily_sponsor' => DigestSponsorMail::class,
@@ -210,7 +212,7 @@ class NotificationRepo implements INotificationRepo
      */
     protected static array $mandatoryEmail = [
         'auth.user_login', 'auth.email_activation', 'vouchers.share_voucher',
-        'vouchers.send_voucher',
+        'vouchers.send_voucher', 'auth.provider_mobile_login',
     ];
 
     /**

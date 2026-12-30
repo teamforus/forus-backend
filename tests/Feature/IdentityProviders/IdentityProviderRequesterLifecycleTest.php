@@ -115,6 +115,7 @@ class IdentityProviderRequesterLifecycleTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testDeleteRetainsHistoryAndReprovisionRecoversTheSameRequester(): void

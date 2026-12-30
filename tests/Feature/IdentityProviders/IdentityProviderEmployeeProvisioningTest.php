@@ -19,6 +19,7 @@ use Tests\Traits\MakesTestIdentityProviders;
 use Tests\Traits\MakesTestOrganizationOffices;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class IdentityProviderEmployeeProvisioningTest extends TestCase
 {
@@ -70,6 +71,7 @@ class IdentityProviderEmployeeProvisioningTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testDisableAndReactivatePreservesEmployeeAndClearsAssignments(): void

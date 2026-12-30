@@ -55,7 +55,19 @@ return [
     ],
     'Nijmegen' => [
         'offices_count' => 0,
+        'voucher_pass_types' => [
+            'Gelrepas' => [
+                ...$passTypeGelrepas,
+                'fund_keys' => ['nijmegen-gelrepas-adult'],
+            ],
+            'Gelrepas Kind' => [
+                ...$passTypeGelrepasKind,
+                'fund_keys' => ['nijmegen-gelrepas-child'],
+            ],
+        ],
+        'allocate_voucher_passes' => true,
         'organization' => [
+            'allow_voucher_passes' => true,
             'backoffice_available' => true,
             'translations_enabled' => true,
             'allow_payouts' => true,

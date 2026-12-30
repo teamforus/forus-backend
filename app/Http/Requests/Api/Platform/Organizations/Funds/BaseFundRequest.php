@@ -7,6 +7,7 @@ use App\Models\Fund;
 use App\Models\FundConfig;
 use App\Models\Organization;
 use App\Models\PhysicalCardType;
+use App\Models\RecordType;
 use App\Rules\FundCriteria\FundCriteriaKeyRule;
 use App\Rules\FundCriteria\FundCriteriaMaxRule;
 use App\Rules\FundCriteria\FundCriteriaMinRule;
@@ -14,6 +15,7 @@ use App\Rules\FundCriteria\FundCriteriaOperatorRule;
 use App\Rules\FundCriteria\FundCriteriaValueRule;
 use App\Rules\MediaUidRule;
 use App\Traits\ValidatesFaq;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Validation\Rule;
 
@@ -43,6 +45,62 @@ abstract class BaseFundRequest extends BaseFormRequest
         return [
             'external_page_url.required_if' => 'Het external URL veld is verplicht',
         ];
+    }
+
+    /**
+     * @return void
+     */
+    protected function prepareForValidation(): void
+    {
+        $fund = $this->route('fund');
+        $criteria = $this->input('criteria');
+
+        if (!$fund instanceof Fund || !is_array($criteria) || !$criteria) {
+            return;
+        }
+
+        $ids = array_filter(Arr::pluck($criteria, 'id'), 'is_numeric');
+
+        if (!$ids) {
+            return;
+        }
+
+        $existing = $fund->criteria()
+            ->whereKey($ids)
+            ->whereRelation('record_type', 'type', RecordType::TYPE_DATE)
+            ->get()
+            ->keyBy('id');
+
+        foreach ($criteria as $index => $row) {
+            $criterion = is_numeric($row['id'] ?? null) ? $existing->get($row['id']) : null;
+
+            if (!$criterion) {
+                continue;
+            }
+
+            if (!Arr::hasAny($row, [
+                'record_type_key', 'operator', 'value', 'min', 'max', 'compare_as_completed_years',
+            ])) {
+                $row += $criterion->only([
+                    'record_type_key', 'operator', 'value',
+                ]);
+            }
+
+            if (($row['record_type_key'] ?? null) !== $criterion->record_type_key) {
+                $criteria[$index] += ['compare_as_completed_years' => false, 'min' => null, 'max' => null];
+                continue;
+            }
+
+            $row += ['compare_as_completed_years' => $criterion->compare_as_completed_years];
+
+            if ((bool) $row['compare_as_completed_years'] === $criterion->compare_as_completed_years) {
+                $row += $criterion->only(['min', 'max']);
+            }
+
+            $criteria[$index] = $row;
+        }
+
+        $this->merge(compact('criteria'));
     }
 
     /**
@@ -168,29 +226,80 @@ abstract class BaseFundRequest extends BaseFormRequest
      */
     protected function criteriaRule(array $criteriaIds = []): array
     {
-        $organization = $this->organization;
-        $criteriaEditable = Config::get('forus.features.dashboard.organizations.funds.criteria');
+        if (!Config::get('forus.features.dashboard.organizations.funds.criteria')) {
+            return [];
+        }
 
-        return $criteriaEditable ? [
+        $organization = $this->organization;
+        $keys = array_filter($this->input('criteria.*.record_type_key', []), 'is_string');
+        $dateKeys = $keys ? RecordType::whereIn('key', $keys)
+            ->where('type', RecordType::TYPE_DATE)
+            ->pluck('key')
+            ->all() : [];
+
+        return [
             'criteria' => 'nullable|array',
-            'criteria.*' => 'required|array',
+            'criteria.*' => Rule::forEach(function ($row, $path) use ($dateKeys) {
+                if (!is_array($row) || !$row) {
+                    return ['required', 'array'];
+                }
+
+                $isDate = in_array($row['record_type_key'] ?? null, $dateKeys, true);
+
+                return $this->criterionComparisonRules($row, $path, $isDate);
+            }),
             'criteria.*.id' => ['nullable', Rule::in($criteriaIds)],
 
             'criteria.*.operator' => ['present', new FundCriteriaOperatorRule($this, $organization)],
             'criteria.*.record_type_key' => ['required', new FundCriteriaKeyRule($this, $organization)],
-            'criteria.*.value' => ['nullable', new FundCriteriaValueRule($this, $organization)],
 
             'criteria.*.optional' => 'nullable|boolean',
             'criteria.*.show_attachment' => 'nullable|boolean',
-
-            'criteria.*.min' => ['nullable', new FundCriteriaMinRule($this, $organization)],
-            'criteria.*.max' => ['nullable', new FundCriteriaMaxRule($this, $organization)],
 
             'criteria.*.title' => 'nullable|string|max:100',
             'criteria.*.label' => 'nullable|string|min:1|max:200',
             'criteria.*.description' => ['nullable', ...$this->markdownRules(0, 4000)],
             'criteria.*.extra_description' => ['nullable', ...$this->markdownRules(0, 4000)],
-        ] : [];
+        ];
+    }
+
+    /**
+     * @param array $row
+     * @param string $path
+     * @param bool $isDate
+     * @return array
+     */
+    private function criterionComparisonRules(array $row, string $path, bool $isDate): array
+    {
+        $operator = $row['operator'] ?? null;
+
+        if (empty($row['compare_as_completed_years'])) {
+            return [
+                'compare_as_completed_years' => 'sometimes|boolean',
+                'value' => [
+                    $isDate && $operator !== '*' ? 'required' : 'nullable',
+                    new FundCriteriaValueRule($this, $this->organization),
+                ],
+                'min' => ['nullable', new FundCriteriaMinRule($this, $this->organization)],
+                'max' => ['nullable', new FundCriteriaMaxRule($this, $this->organization)],
+            ];
+        }
+
+        $years = ['integer', 'regex:/^\d+$/D'];
+        $min = is_numeric($row['min'] ?? null) ? ["gte:$path.min"] : [];
+        $max = is_numeric($row['max'] ?? null) ? ["lte:$path.max"] : [];
+        $valueMin = $operator === '<' && $min ? ["gt:$path.min"] : $min;
+        $valueMax = $operator === '>' && $max ? ["lt:$path.max"] : $max;
+
+        return [
+            'compare_as_completed_years' => $isDate ? 'boolean' : 'prohibited',
+            'value' => [
+                $operator === '*' ? 'nullable' : 'required', ...$years,
+                $operator === '<' ? 'min:1' : 'min:0', ...$valueMin, ...$valueMax,
+            ],
+            'min' => ['nullable', ...$years, 'min:0', ...$max],
+            'max' => ['nullable', ...$years, 'min:0', ...$min],
+        ];
     }
 
     /**

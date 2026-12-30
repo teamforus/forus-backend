@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\FundFormula;
 use App\Models\Prevalidation;
 use App\Models\PrevalidationRecord;
+use App\Models\RecordType;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Support\Arr;
@@ -55,6 +57,89 @@ class PrevalidationsTest extends TestCase
         $this
             ->apiMakePrevalidationForTestCriteriaRequest($organization, $fund, $uid)
             ->assertJsonValidationErrors('data.uid');
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testManualAndCsvPrevalidationsApplyAgeSpecificBoundsToTheMultiplier(): void
+    {
+        $this->travelTo('2026-11-13 12:00:00');
+        $organization = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($organization, fundConfigsData: ['reference_date' => '2026-01-01']);
+        $date = $this->makeRecordType($organization, RecordType::TYPE_DATE, 'test_date');
+        $this->makeRecordType($organization, RecordType::TYPE_NUMBER, 'test_number');
+        $this->makeRecordType($organization, RecordType::TYPE_STRING, 'test_string');
+
+        $underSix = ['compare_as_completed_years' => true, 'operator' => '<', 'value' => '6'];
+        $rules = [['record_type_key' => $date->key, ...$underSix]];
+
+        $ageFive = [[
+            'record_type_key' => $date->key,
+            'compare_as_completed_years' => true,
+            'operator' => '=',
+            'value' => '5',
+        ]];
+
+        $this->makeFundCriteria($fund, [
+            $this->makeCriterion($date->key, '', '*'),
+            [...$this->makeCriterion('test_string', 'yes', '='), 'rules' => $rules],
+            [
+                ...$this->makeCriterion('test_number', '', '*', min: '1', max: '3'),
+                'optional' => true,
+                'rules' => $ageFive,
+            ],
+        ]);
+
+        $formula = $fund->fund_formulas()->create([
+            'type' => FundFormula::TYPE_MULTIPLY,
+            'record_type_key' => 'test_number',
+            'amount' => 10,
+        ]);
+
+        $formula->conditions()->create(['record_type_id' => $date->id, ...$underSix]);
+
+        $younger = ['uid' => 'young', 'test_date' => '02-01-2020', 'test_string' => 'yes', 'test_number' => '2'];
+        $older = ['uid' => 'older', 'test_date' => '01-01-2020'];
+
+        $invalidRows = [
+            [...$younger, 'uid' => 'below', 'test_number' => '0'],
+            [...$younger, 'uid' => 'above', 'test_number' => '4'],
+        ];
+
+        foreach ($invalidRows as $row) {
+            $this
+                ->apiMakeStorePrevalidationRequest($organization, $fund, [], $row)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrorFor('data.test_number');
+        }
+
+        $this
+            ->makeStorePrevalidationBatchRequest($organization, $fund, [$older, ...$invalidRows])
+            ->assertUnprocessable()
+            ->assertOnlyJsonValidationErrors(['data.1.test_number', 'data.2.test_number']);
+
+        $this->assertFalse(Prevalidation::where('fund_id', $fund->id)->exists());
+
+        $rows = [$older, $younger];
+        $batch = $this
+            ->makeStorePrevalidationBatchRequest($organization, $fund, $rows)
+            ->assertSuccessful()
+            ->assertJsonCount(2, 'data');
+
+        foreach ($rows as $index => $row) {
+            $this->assertRecordsEquals(Prevalidation::findOrFail($batch->json("data.$index.id")), $row);
+
+            $row['uid'] = 'manual-' . $row['uid'];
+            $response = $this->apiMakeStorePrevalidationRequest($organization, $fund, [], $row)->assertSuccessful();
+            $prevalidation = Prevalidation::findOrFail($response->json('data.id'));
+            $this->assertRecordsEquals($prevalidation, $row);
+
+            $values = $prevalidation->prevalidation_records->pluck('value', 'record_type.key')->all();
+            $expectedAmount = $row['test_date'] === $younger['test_date'] ? 320 : 300;
+            $this->assertEquals($expectedAmount, $fund->amountForRecordValues($values));
+        }
     }
 
     /**
