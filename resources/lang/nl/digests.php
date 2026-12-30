@@ -89,7 +89,7 @@ return [
             ]),
         ],
 
-        'dashboard_button' => 'GA NAAR DE BEHEEROMGEVING',
+        'dashboard_button' => 'Ga naar de beheeromgeving',
     ],
     'provider_products' => [
         'subject' => 'Update: Nieuwe reserveringen',
@@ -108,7 +108,7 @@ return [
             "- :product_name :count_reservations reserveringen\n" .
             'De klant dient de reservering voor :fund_end_date_locale te gebruiken.',
         ]),
-        'dashboard_button' => 'GA NAAR DE BEHEEROMGEVING',
+        'dashboard_button' => 'Ga naar de beheeromgeving',
     ],
     'provider_reservations' => [
         'subject' => 'Overzicht van uw reserveringen',
@@ -137,7 +137,7 @@ return [
             'De transactie wordt na 14 dagen verwerkt.',
         ]),
 
-        'dashboard_button' => 'GA NAAR DE BEHEEROMGEVING',
+        'dashboard_button' => 'Ga naar de beheeromgeving',
     ],
     'requester' => [
         'subject' => 'Update: Nieuw aanbod op de webshop',
@@ -165,14 +165,14 @@ return [
             'price' => '- :product_name voor :product_price_locale',
         ],
 
-        'button_webshop' => 'GA NAAR DE WEBSHOP',
+        'button_webshop' => 'Ga naar de webshop',
     ],
     'sponsor' => [
         'subject' => 'Update: Blijf op de hoogte van uw aanbieders',
         'title' => 'Laatste ontwikkelingen omtrent uw aanbieders en aanbod',
 
         'greetings' => 'Beste :organization_name,',
-        'dashboard_button' => 'GA NAAR DE BEHEEROMGEVING',
+        'dashboard_button' => 'Ga naar de beheeromgeving',
 
         // new provider pending applications
         'providers_pending' => [
@@ -296,6 +296,6 @@ return [
             "U heeft :count_requests nieuwe aanvragen wachtende op uw beheeromgeving.\n" .
             'Ga naar de beheeromgeving om deze aanvragen goed te keuren.',
         ]),
-        'dashboard_button' => 'GA NAAR DE BEHEEROMGEVING',
+        'dashboard_button' => 'Ga naar de beheeromgeving',
     ],
 ];
