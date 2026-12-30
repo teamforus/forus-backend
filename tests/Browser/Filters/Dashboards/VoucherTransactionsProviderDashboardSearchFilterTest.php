@@ -81,6 +81,7 @@ class VoucherTransactionsProviderDashboardSearchFilterTest extends DuskTestCase
     /**
      * @param Fund $fund
      * @param int $transactionsCount
+     * @throws Throwable
      * @return VoucherTransaction
      */
     protected function prepareTestingData(Fund $fund, int $transactionsCount): VoucherTransaction
@@ -108,6 +109,7 @@ class VoucherTransactionsProviderDashboardSearchFilterTest extends DuskTestCase
     /**
      * @param Fund $fund
      * @param Organization $provider
+     * @throws Throwable
      * @return void
      */
     protected function makeOtherTransactions(Fund $fund, Organization $provider): void

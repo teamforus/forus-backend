@@ -13,6 +13,7 @@ use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestIdentities;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class TranslationLimitsTest extends TestCase
 {
@@ -26,6 +27,7 @@ class TranslationLimitsTest extends TestCase
     /**
      * A basic unit test example.
      *
+     * @throws Throwable
      * @return void
      */
     public function testDailyWeeklyAndMonthlyLimits(): void
@@ -96,6 +98,7 @@ class TranslationLimitsTest extends TestCase
      * @param string $daily_limit
      * @param string $weekly_limit
      * @param string $monthly_limit
+     * @throws Throwable
      * @return array
      */
     protected function makeTestData(

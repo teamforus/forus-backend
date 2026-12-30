@@ -20,6 +20,7 @@ class VouchersSearchTest extends SearchTestCase
     use MakesTestOrganizations;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersBudgetAndProductVouchersByDisplayedAmount(): void
@@ -59,6 +60,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByImplementationIdOrImplementationKey(): void
@@ -79,6 +81,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundIds(): void
@@ -97,6 +100,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByVoucherType(): void
@@ -117,6 +121,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByType(): void
@@ -174,6 +179,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByAllowReimbursements(): void
@@ -224,6 +230,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void
@@ -250,6 +257,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByVoucherType(): void

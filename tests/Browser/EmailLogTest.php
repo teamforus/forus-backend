@@ -153,6 +153,7 @@ class EmailLogTest extends DuskTestCase
      * @throws ElementClickInterceptedException
      * @throws NoSuchElementException
      * @throws TimeOutException
+     * @throws Throwable
      * @return void
      */
     protected function assertDontSeeUnrelatedEmailLogsFromTheSameOrganization(

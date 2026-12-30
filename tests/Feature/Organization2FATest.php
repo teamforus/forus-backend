@@ -13,6 +13,7 @@ use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestIdentities;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class Organization2FATest extends TestCase
 {
@@ -24,6 +25,7 @@ class Organization2FATest extends TestCase
     use MakesTestOrganizations;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testUpdateGlobal2FAFundSettings(): void
@@ -42,6 +44,7 @@ class Organization2FATest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testUpdateGlobal2FASettings(): void
@@ -58,6 +61,7 @@ class Organization2FATest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testUpdate2FAFundSettings(): void
@@ -68,6 +72,7 @@ class Organization2FATest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function test2FAGlobalFundSettings(): void
@@ -148,6 +153,7 @@ class Organization2FATest extends TestCase
 
     /**
      * @param $data
+     * @throws Throwable
      * @return void
      */
     protected function assertOrganization2FAUpdate($data): void
@@ -170,6 +176,7 @@ class Organization2FATest extends TestCase
 
     /**
      * @param $data
+     * @throws Throwable
      * @return void
      */
     protected function assertFund2FAUpdate($data): void
@@ -192,6 +199,7 @@ class Organization2FATest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return Organization
      */
     private function getOrganization(): Organization

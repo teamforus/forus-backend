@@ -15,6 +15,7 @@ use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestIdentityProviders;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class IdentityProviderScimProfileTest extends TestCase
 {
@@ -169,6 +170,7 @@ class IdentityProviderScimProfileTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPatchUpdatesPreservesAndClearsProfileValuesWithSponsorScopedHistory(): void

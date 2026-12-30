@@ -8,6 +8,7 @@ use App\Traits\DoesTesting;
 use Tests\Traits\MakesTestFundProviders;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class BusinessTypeSearchTest extends SearchTestCase
 {
@@ -27,6 +28,7 @@ class BusinessTypeSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByUsed(): void

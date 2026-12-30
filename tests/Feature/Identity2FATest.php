@@ -31,6 +31,7 @@ class Identity2FATest extends TestCase
     use MakesTest2FA;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function test2FASetupRequiredAuthenticator(): void
@@ -39,6 +40,7 @@ class Identity2FATest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function test2FASetupRequiredPhone(): void
@@ -47,6 +49,7 @@ class Identity2FATest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testAuthenticator2FASignIn(): void
@@ -55,6 +58,7 @@ class Identity2FATest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPhone2FASignIn(): void
@@ -164,6 +168,7 @@ class Identity2FATest extends TestCase
 
     /**
      * @param string $type
+     * @throws Throwable
      * @return IdentityProxy
      */
     protected function doTest2FASignIn(string $type): IdentityProxy
@@ -180,6 +185,7 @@ class Identity2FATest extends TestCase
 
     /**
      * @param string $type
+     * @throws Throwable
      * @return IdentityProxy
      */
     protected function doTest2FASetupRequired(string $type): IdentityProxy
@@ -259,6 +265,7 @@ class Identity2FATest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return Identity
      */
     protected function makeIdentityWithForce2fa(): Identity

@@ -344,6 +344,7 @@ class AuthRedirectTest extends DuskTestCase
     /**
      * @param Fund $fund
      * @param Identity $identity
+     * @throws Throwable
      * @return ProductReservation
      */
     protected function makeReservation(Fund $fund, Identity $identity): ProductReservation
@@ -385,6 +386,7 @@ class AuthRedirectTest extends DuskTestCase
 
     /**
      * @param FundRequest $fundRequest
+     * @throws Throwable
      * @return void
      */
     protected function approveFundRequest(FundRequest $fundRequest): void

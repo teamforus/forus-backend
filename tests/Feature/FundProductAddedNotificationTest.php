@@ -11,6 +11,7 @@ use App\Models\Product;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
+use Throwable;
 
 class FundProductAddedNotificationTest extends TestCase
 {
@@ -18,6 +19,7 @@ class FundProductAddedNotificationTest extends TestCase
     use MakesTestFunds;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorOwnedProductNotifiesOnlyItsSponsor(): void
@@ -37,6 +39,7 @@ class FundProductAddedNotificationTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testProviderOwnedProductNotifiesEachSponsorWithItsOwnRoute(): void
@@ -54,6 +57,7 @@ class FundProductAddedNotificationTest extends TestCase
 
     /**
      * @param Organization $provider
+     * @throws Throwable
      * @return array{FundProvider, Employee}
      */
     private function makeSponsorRecipient(Organization $provider): array

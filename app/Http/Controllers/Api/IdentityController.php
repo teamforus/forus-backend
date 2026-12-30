@@ -12,6 +12,7 @@ use App\Http\Requests\Api\IdentityStoreValidateEmailRequest;
 use App\Http\Requests\BaseFormRequest;
 use App\Http\Resources\IdentityResource;
 use App\Mail\Auth\IdentityProviderLoginMail;
+use App\Mail\Auth\ProviderMobileLoginMail;
 use App\Models\Identity;
 use App\Models\IdentityProxy;
 use App\Models\Implementation;
@@ -512,6 +513,7 @@ class IdentityController extends Controller
         $service = resolve(MeAppApiService::class);
         $source = sprintf('%s_%s', $request->implementation_key(), $request->client_type());
         $isMobile = in_array($request->client_type(), config('forus.clients.mobile'), true);
+        $isProviderMobile = in_array($request->client_type(), config('forus.clients.provider_mobile'), true);
         $proxy = $identity->makeAuthorizationEmailProxy();
 
         $queryParams = [
@@ -532,11 +534,18 @@ class IdentityController extends Controller
             http_build_query($queryParams)
         ));
 
-        $request->notification_repo()->loginViaEmail(
-            $email,
-            Implementation::emailFrom(),
-            $redirect_link,
-            $source
-        );
+        if ($isProviderMobile) {
+            $request->notification_repo()->sendSystemMail($email, new ProviderMobileLoginMail(
+                ['auth_link' => $redirect_link],
+                Implementation::emailFrom(),
+            ));
+        } else {
+            $request->notification_repo()->loginViaEmail(
+                $email,
+                Implementation::emailFrom(),
+                $redirect_link,
+                $source
+            );
+        }
     }
 }

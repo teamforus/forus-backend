@@ -11,6 +11,7 @@ use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesVoucherTransaction;
+use Throwable;
 
 class VoucherExpirationNotificationsTest extends TestCase
 {
@@ -23,6 +24,7 @@ class VoucherExpirationNotificationsTest extends TestCase
     /**
      * Test that no "expire soon" notification is sent before 6 weeks.
      *
+     * @throws Throwable
      * @return void
      */
     public function testExpireSoonNotificationIsNotSentBefore6Weeks(): void
@@ -43,6 +45,7 @@ class VoucherExpirationNotificationsTest extends TestCase
     /**
      * Test that an "expire soon" notification is sent exactly at 6 weeks and not repeated after.
      *
+     * @throws Throwable
      * @return void
      */
     public function testExpireSoonNotificationIsSentOnceAt6Weeks(): void
@@ -69,6 +72,7 @@ class VoucherExpirationNotificationsTest extends TestCase
     /**
      * Test that an "expire soon" notification is sent exactly at 3 weeks and not repeated after.
      *
+     * @throws Throwable
      * @return void
      */
     public function testExpireSoonNotificationIsSentOnceAt3Weeks(): void
@@ -92,6 +96,7 @@ class VoucherExpirationNotificationsTest extends TestCase
     /**
      * Test that "expire soon" notifications are sent exactly at 6 and 3 weeks.
      *
+     * @throws Throwable
      * @return void
      */
     public function testExpireSoonNotificationsAreSentOnceAt6And3Weeks(): void
@@ -128,6 +133,7 @@ class VoucherExpirationNotificationsTest extends TestCase
     /**
      * Test that an "expired" notification is sent exactly when the voucher expires.
      *
+     * @throws Throwable
      * @return void
      */
     public function testExpiredNotificationIsSentOnceOnExpiration(): void
@@ -154,6 +160,7 @@ class VoucherExpirationNotificationsTest extends TestCase
     /**
      * Create a test voucher.
      *
+     * @throws Throwable
      * @return Voucher
      */
     protected function makeVoucherForTest(): voucher

@@ -76,6 +76,7 @@ class ProviderFinancesExportTest extends DuskTestCase
 
     /**
      * @param Fund $fund
+     * @throws Throwable
      * @return Organization
      */
     protected function prepareData(Fund $fund): Organization

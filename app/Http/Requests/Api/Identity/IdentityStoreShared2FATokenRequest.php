@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Api\Identity;
 
 use App\Http\Requests\BaseFormRequest;
-use App\Models\Implementation;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Validation\Rule;
 
 class IdentityStoreShared2FATokenRequest extends BaseFormRequest
@@ -19,8 +19,8 @@ class IdentityStoreShared2FATokenRequest extends BaseFormRequest
                 'required',
                 'string',
                 Rule::in([
-                    Implementation::ME_APP_REQUESTER_ANDROID, Implementation::ME_APP_REQUESTER_IOS,
-                    Implementation::ME_APP_PROVIDER_ANDROID, Implementation::ME_APP_PROVIDER_IOS,
+                    ...Config::get('forus.clients.requester_mobile'),
+                    ...Config::get('forus.clients.provider_mobile'),
                 ]),
             ],
         ];

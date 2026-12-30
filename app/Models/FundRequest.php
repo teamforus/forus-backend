@@ -490,11 +490,12 @@ class FundRequest extends Model
      */
     public function formulaPreview(): array
     {
+        $referenceDate = $this->fund->effectiveReferenceDate();
         $totalAmount = 0;
         $values = $this->getTrustedAndPendingRecordValues();
 
         $products = $this->fund
-            ->matchingProductFormulas($values)
+            ->matchingProductFormulas($values, $referenceDate)
             ->sortByDesc('product_id')
             ->values()
             ->map(fn ($formula) => [
@@ -505,11 +506,11 @@ class FundRequest extends Model
                 'total' => $formula->product->name,
             ]);
 
-        $formula = $this->fund->matchingBudgetFormulas($values)
-            ->map(function (FundFormula $formula) use ($values, &$totalAmount) {
+        $formula = $this->fund->matchingBudgetFormulas($values, $referenceDate)
+            ->map(function (FundFormula $formula) use ($values, $referenceDate, &$totalAmount) {
                 $isMultiplyVouchers = $formula->type === FundFormula::TYPE_MULTIPLY_VOUCHERS;
                 $count = $isMultiplyVouchers
-                    ? $this->fund->getFormulaMultipleVouchersCount($formula, $this->identity, $values)
+                    ? $this->fund->getFormulaMultipleVouchersCount($formula, $this->identity, $values, $referenceDate)
                     : ($formula->record_type_key ? (float) Arr::get($values, $formula->record_type_key) : 1);
 
                 $total = $isMultiplyVouchers ? $formula->amount * $count : $formula->calculateAmount($values);

@@ -5,6 +5,7 @@ namespace Tests\Traits;
 use App\Models\Fund;
 use Illuminate\Support\Collection;
 use Illuminate\Testing\TestResponse;
+use Throwable;
 
 trait BaseExport
 {
@@ -64,6 +65,7 @@ trait BaseExport
      * @param Fund $fund
      * @param int $count
      * @param int $childrenCount
+     * @throws Throwable
      * @return Collection
      */
     private function makeProductVouchers(Fund $fund, int $count, int $childrenCount): Collection

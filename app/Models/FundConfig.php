@@ -27,6 +27,7 @@ use League\CommonMark\Exception\CommonMarkException;
  * @property bool $auth_2fa_restrict_reimbursements
  * @property int|null $record_validity_days
  * @property \Illuminate\Support\Carbon|null $record_validity_start_date
+ * @property \Illuminate\Support\Carbon|null $reference_date
  * @property bool $partner_deny
  * @property string $bunq_key
  * @property array $bunq_allowed_ip
@@ -276,7 +277,7 @@ class FundConfig extends Model
         'help_button_text', 'help_email', 'help_phone', 'help_website', 'help_chat',
         'help_description', 'help_show_email', 'help_show_phone', 'help_show_website',
         'provider_products_required', 'criteria_label_requirement_show',
-        'pre_check_excluded', 'pre_check_note',
+        'pre_check_excluded', 'pre_check_note', 'reference_date',
         'reservation_approve_offset', 'reimbursement_approve_offset', 'allow_provider_sign_up',
 
         // physical cards
@@ -289,7 +290,7 @@ class FundConfig extends Model
     protected $hidden = [
         'bunq_key', 'bunq_sandbox', 'bunq_allowed_ip', 'formula_amount',
         'formula_multiplier', 'is_configured', 'allow_physical_cards',
-        'csv_primary_key', 'subtract_transaction_costs',
+        'csv_primary_key', 'subtract_transaction_costs', 'reference_date',
         'implementation_id', 'implementation', 'partner_deny', 'limit_generator_amount',
         'backoffice_enabled', 'backoffice_url', 'backoffice_key', 'backoffice_check_partner',
         'backoffice_certificate', 'backoffice_fallback',
@@ -329,6 +330,7 @@ class FundConfig extends Model
         'show_payment_source' => 'boolean',
         'backoffice_check_partner' => 'boolean',
         'record_validity_start_date' => 'date',
+        'reference_date' => 'date',
         'employee_can_see_product_vouchers' => 'boolean',
         'email_required' => 'boolean',
         'contact_info_enabled' => 'boolean',

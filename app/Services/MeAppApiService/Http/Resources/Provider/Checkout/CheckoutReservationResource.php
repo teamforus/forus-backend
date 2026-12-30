@@ -42,16 +42,17 @@ class CheckoutReservationResource extends MobileBaseJsonResource
             'price_discount' => $reservation->price_discount,
             'amount_external' => $requiresPrice ? null : $reservation->amount_external,
             'amount_external_locale' => $requiresPrice ? null : currency_format_locale($reservation->amount_external),
+            'product_id' => $reservation->product_id,
             'product_name' => $reservation->product->name,
             'product_photo' => $photo ? new MediaSmallResource($photo) : null,
             'fund_organization_name' => $reservation->voucher->fund->organization->name,
             'first_name' => $reservation->first_name,
             'last_name' => $reservation->last_name,
             ...$this->makeTimestamps($reservation->only([
-                'birth_date',
+                'birth_date', 'expire_at',
             ]), true),
             ...$this->makeTimestamps($reservation->only([
-                'created_at', 'expire_at',
+                'created_at',
             ])),
         ];
     }

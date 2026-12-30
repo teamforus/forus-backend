@@ -112,6 +112,7 @@ class ProductReservationsWebshopSearchFilterTest extends BaseWebshopSearchFilter
     /**
      * @param Fund $fund
      * @throws Exception
+     * @throws Throwable
      * @return ProductReservation
      */
     protected function makeReservationForFund(Fund $fund): ProductReservation

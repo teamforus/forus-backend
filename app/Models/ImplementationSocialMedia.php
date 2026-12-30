@@ -32,11 +32,13 @@ class ImplementationSocialMedia extends Model
     public const string TYPE_FACEBOOK = 'facebook';
     public const string TYPE_TWITTER = 'twitter';
     public const string TYPE_YOUTUBE = 'youtube';
+    public const string TYPE_INSTAGRAM = 'instagram';
 
     public const array TYPES = [
         self::TYPE_FACEBOOK,
         self::TYPE_TWITTER,
         self::TYPE_YOUTUBE,
+        self::TYPE_INSTAGRAM,
     ];
 
     /**
