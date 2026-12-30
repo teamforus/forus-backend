@@ -11,6 +11,7 @@ use Tests\Traits\MakesProductReservations;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestProducts;
+use Throwable;
 
 class ProductSearchTest extends SearchTestCase
 {
@@ -96,6 +97,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -115,6 +117,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByUnlimitedStock(): void
@@ -140,6 +143,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByPrice(): void
@@ -183,6 +187,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByCreatedAt(): void
@@ -226,6 +231,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByHasReservation(): void
@@ -250,6 +256,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByUpdatedDate(): void
@@ -307,6 +314,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersBySource(): void
@@ -339,6 +347,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByState(): void
@@ -384,6 +393,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersById(): void
@@ -408,6 +418,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByName(): void
@@ -435,6 +446,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByPrice(): void
@@ -459,6 +471,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByExpireAt(): void
@@ -486,6 +499,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void
@@ -512,6 +526,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByLastMonitoredChangeAt(): void
@@ -552,6 +567,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByStockAmount(): void
@@ -578,6 +594,7 @@ class ProductSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersArchivedProductsByStockAmount(): void

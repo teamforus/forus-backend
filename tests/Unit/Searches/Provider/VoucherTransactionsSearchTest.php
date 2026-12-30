@@ -31,6 +31,7 @@ class VoucherTransactionsSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void

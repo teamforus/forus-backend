@@ -847,6 +847,7 @@ class FundRequestValidatorTest extends DuskTestCase
 
     /**
      * @param bool $requireFiles
+     * @throws Throwable
      * @return Fund
      */
     protected function setupNewFundAndCriteria(bool $requireFiles = false): Fund

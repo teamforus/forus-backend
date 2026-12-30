@@ -9,6 +9,7 @@ use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class VoucherTransactionThrottleTest extends TestCase
 {
@@ -17,6 +18,10 @@ class VoucherTransactionThrottleTest extends TestCase
     use DatabaseTransactions;
     use MakesTestOrganizations;
 
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testProviderVoucherTransactionIsThrottledByAttempts(): void
     {
         $initialHardLimit = Config::get('forus.transactions.hard_limit');

@@ -187,6 +187,7 @@ trait TestsBackoffice
      *
      * @param string $fundKey The unique identifier for the fund
      * @param array $credentials Array containing backoffice credentials including keys and certificates
+     * @throws Throwable
      * @return Fund A fully configured test fund model
      */
     protected function makeAndSetupBackofficeTestFund(string $fundKey, array $credentials): Fund

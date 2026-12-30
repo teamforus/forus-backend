@@ -104,6 +104,7 @@ class VouchersController extends Controller
         $voucherFields = compact('note', 'employee_id');
         $productVouchers = [];
         $multipleVouchers = [];
+        $referenceDate = $fund->effectiveReferenceDate();
         $allowVoucherRecords = $fund->fund_config?->allow_voucher_records;
 
         $identity = $email ? Identity::findOrBuild(
@@ -134,15 +135,22 @@ class VouchersController extends Controller
                 amount: $amount,
                 expireAt: $expire_at,
                 limitMultiplier: $multiplier,
+                referenceDate: $referenceDate,
             );
 
             $multipleVouchers = $fund->makeFundFormulaMultipleVouchers(
                 identity: $identity,
                 voucherFields: $voucherFields,
                 expireAt: $expire_at,
+                referenceDate: $referenceDate,
             );
 
-            $productVouchers = $fund->makeFundFormulaProductVouchers($identity, $voucherFields, $expire_at);
+            $productVouchers = $fund->makeFundFormulaProductVouchers(
+                $identity,
+                $voucherFields,
+                $expire_at,
+                $referenceDate,
+            );
         }
 
         /** @var Voucher[] $vouchers */
@@ -217,6 +225,7 @@ class VouchersController extends Controller
         $this->authorize('storeSponsor', [Voucher::class, $organization, $fund]);
 
         $event = $employee->logCsvUpload($employee::EVENT_UPLOADED_VOUCHERS, $file, $vouchers);
+        $referenceDate = $fund->effectiveReferenceDate();
 
         $voucherModels = collect($vouchers)->map(function ($voucher) use (
             $fund,
@@ -224,6 +233,7 @@ class VouchersController extends Controller
             $request,
             $employee,
             $allowVoucherRecords,
+            $referenceDate,
         ) {
             $note = $voucher['note'] ?? null;
             $email = $voucher['email'] ?? null;
@@ -271,15 +281,22 @@ class VouchersController extends Controller
                     amount: $amount,
                     expireAt: $expire_at,
                     limitMultiplier: $multiplier,
+                    referenceDate: $referenceDate,
                 );
 
                 $multipleVouchers = $fund->makeFundFormulaMultipleVouchers(
                     identity: $identity,
                     voucherFields: $voucherFields,
                     expireAt: $expire_at,
+                    referenceDate: $referenceDate,
                 );
 
-                $productVouchers = $fund->makeFundFormulaProductVouchers($identity, $voucherFields, $expire_at);
+                $productVouchers = $fund->makeFundFormulaProductVouchers(
+                    $identity,
+                    $voucherFields,
+                    $expire_at,
+                    $referenceDate,
+                );
             }
 
             /** @var Voucher[] $vouchers */

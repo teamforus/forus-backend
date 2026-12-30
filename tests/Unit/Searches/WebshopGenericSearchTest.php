@@ -11,6 +11,7 @@ use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizationOffices;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestProducts;
+use Throwable;
 
 class WebshopGenericSearchTest extends SearchTestCase
 {
@@ -34,6 +35,7 @@ class WebshopGenericSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByProductQuery(): void
@@ -98,6 +100,7 @@ class WebshopGenericSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundQuery(): void
@@ -148,6 +151,7 @@ class WebshopGenericSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByProviderQuery(): void
@@ -205,6 +209,7 @@ class WebshopGenericSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryAllTypesByName(): void
@@ -241,6 +246,7 @@ class WebshopGenericSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -279,6 +285,7 @@ class WebshopGenericSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByOrganizationId(): void
@@ -323,6 +330,7 @@ class WebshopGenericSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByWithExternal(): void
@@ -345,6 +353,7 @@ class WebshopGenericSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByProductCategoryId(): void
@@ -390,6 +399,7 @@ class WebshopGenericSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByPostcodeAndDistance(): void
@@ -455,6 +465,7 @@ class WebshopGenericSearchTest extends SearchTestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void

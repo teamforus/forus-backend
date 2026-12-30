@@ -10,6 +10,7 @@ use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestPhysicalCardTypes;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class PhysicalCardRequestSearchTest extends SearchTestCase
 {
@@ -30,6 +31,7 @@ class PhysicalCardRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -54,6 +56,7 @@ class PhysicalCardRequestSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByDate(): void

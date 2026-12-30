@@ -11,11 +11,6 @@ use Illuminate\Validation\Rule;
 class FundCriteriaValueRule extends BaseFundCriteriaRule
 {
     /**
-     * @var string
-     */
-    protected string $dateFormat = 'd-m-Y';
-
-    /**
      * @param $attribute
      * @param $value
      * @return bool
@@ -27,10 +22,14 @@ class FundCriteriaValueRule extends BaseFundCriteriaRule
 
         $min = Arr::get($criterion, 'min');
         $max = Arr::get($criterion, 'max');
+        $operator = Arr::get($criterion, 'operator');
 
-        if (!$criterion || !$recordType || !$this->validateMinMax($attribute, $min, $min)->passes()) {
+        if (!$criterion || !$recordType || !$this->validateMinMax($attribute, $min, $max)->passes()) {
             return $this->reject(__('validation.in', compact('attribute')));
         }
+
+        $after = $operator === '<' ? 'after' : 'after_or_equal';
+        $before = $operator === '>' ? 'before' : 'before_or_equal';
 
         $validation = match ($recordType->type) {
             $recordType::TYPE_STRING => Validation::check($value, implode([
@@ -53,21 +52,12 @@ class FundCriteriaValueRule extends BaseFundCriteriaRule
             $recordType::TYPE_BOOL => Validation::check($value, ['nullable', Rule::in(['Ja', 'Nee'])]),
             $recordType::TYPE_DATE => Validation::check($value, implode('', [
                 "nullable|date|date_format:$this->dateFormat",
-                $this->isValidDate($min) ? "|after_or_equal:$min" : '',
-                $this->isValidDate($max) ? "|before_or_equal:$max" : '',
+                $this->isValidDate($min) ? "|$after:$min" : '',
+                $this->isValidDate($max) ? "|$before:$max" : '',
             ])),
             default => Validation::check('', ['required', Rule::in([])]),
         };
 
         return $validation->passes() || $this->reject($validation->errors()->first('value'));
-    }
-
-    /**
-     * @param mixed $value
-     * @return bool
-     */
-    protected function isValidDate(mixed $value): bool
-    {
-        return Validation::check($value, "required|date|date_format:$this->dateFormat")->passes();
     }
 }

@@ -57,6 +57,7 @@ trait MakesTestFunds
      * @param array $fundData
      * @param array $fundConfigsData
      * @param Implementation|null $implementation
+     * @throws Throwable
      * @return Fund
      */
     protected function makeTestFund(

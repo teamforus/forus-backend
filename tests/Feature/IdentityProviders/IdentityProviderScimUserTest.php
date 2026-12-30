@@ -352,6 +352,7 @@ class IdentityProviderScimUserTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testEmailReplacementPreservesIdentityAndEmailRowWithPrivateChangeHistory(): void
@@ -458,6 +459,7 @@ class IdentityProviderScimUserTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testConflictingUpdateDoesNotPartiallyChangeOrDisableAccountAndRetainsFailureAudit(): void

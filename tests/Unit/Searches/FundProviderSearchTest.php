@@ -32,6 +32,7 @@ class FundProviderSearchTest extends SearchTestCase
     protected Organization $otherProvider;
 
     /**
+     * @throws Throwable
      * @return void
      */
     protected function setUp(): void
@@ -63,6 +64,7 @@ class FundProviderSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByOrganizationId(): void
@@ -100,6 +102,7 @@ class FundProviderSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -119,6 +122,7 @@ class FundProviderSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersIfFundArchived(): void
@@ -211,12 +215,13 @@ class FundProviderSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryMatchesFundProviderByFundName(): void
     {
-        $namePart1 = 'unique';
-        $namePart2 = 'other';
+        $namePart1 = 'fund-search-alpha';
+        $namePart2 = 'fund-search-beta';
 
         $provider1 = $this->makeTestProviderOrganization($this->makeIdentity());
 
@@ -300,6 +305,7 @@ class FundProviderSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByImplementationId(): void
@@ -319,6 +325,7 @@ class FundProviderSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByState(): void
@@ -339,6 +346,7 @@ class FundProviderSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByAllowExtraPayment(): void
@@ -359,6 +367,7 @@ class FundProviderSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByAllowBudget(): void
@@ -379,6 +388,7 @@ class FundProviderSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByAllowProducts(): void

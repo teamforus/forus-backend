@@ -5,6 +5,7 @@ namespace App\Rules\FundRequests\FundRequestRecords;
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Fund;
 use App\Rules\FundRequests\BaseFundRequestRule;
+use Carbon\CarbonImmutable;
 
 class FundRequestRequiredRecordsRule extends BaseFundRequestRule
 {
@@ -15,12 +16,16 @@ class FundRequestRequiredRecordsRule extends BaseFundRequestRule
      * @param BaseFormRequest|null $request
      * @param array $submittedRecords
      * @param bool $isValidationRequest
+     * @param CarbonImmutable|null $referenceDate
+     * @param bool $useTrustedRecords
      */
     public function __construct(
         protected ?Fund $fund,
         protected ?BaseFormRequest $request,
         protected array $submittedRecords,
         protected bool $isValidationRequest = false,
+        protected ?CarbonImmutable $referenceDate = null,
+        private bool $useTrustedRecords = true,
     ) {
         parent::__construct($this->fund, $this->request);
     }
@@ -45,6 +50,7 @@ class FundRequestRequiredRecordsRule extends BaseFundRequestRule
 
         // Track allowed criterion IDs (required and not excluded)
         $expectedCriterionIds = [];
+        $requester = $this->useTrustedRecords ? $this->request->identity() : null;
 
         foreach ($this->fund->criteria as $criterion) {
             $requiredRecordTypes = $criterion
@@ -52,14 +58,13 @@ class FundRequestRequiredRecordsRule extends BaseFundRequestRule
                 ->pluck('record_type_key')
                 ->toArray();
 
-            $existingRecordValues = $this->request->identity() ? $this->fund->getTrustedRecordOfTypes(
-                $this->request->identity(),
-                $requiredRecordTypes
-            ) : [];
+            $existingRecordValues = $requester
+                ? $this->fund->getTrustedRecordOfTypes($requester, $requiredRecordTypes)
+                : [];
 
             $allRecordValues = array_merge($existingRecordValues, $submittedRecordValues);
 
-            if ($criterion->isExcludedByRules($allRecordValues)) {
+            if ($criterion->isExcludedByRules($allRecordValues, referenceDate: $this->referenceDate)) {
                 // Excluded: must not be submitted
                 if (array_key_exists($criterion->id, $submittedCriteriaById)) {
                     return $this->reject(__('validation.fund_request.invalid_record', [
@@ -69,10 +74,21 @@ class FundRequestRequiredRecordsRule extends BaseFundRequestRule
                 continue;
             }
 
-            // Not excluded: required and must be submitted
             $expectedCriterionIds[] = $criterion->id;
 
             if (!array_key_exists($criterion->id, $submittedCriteriaById)) {
+                if ($requester && $criterion->record_type?->isTypeDate()) {
+                    $date = $this->fund->getTrustedRecordOfType($requester, $criterion->record_type_key)?->value;
+
+                    if (filled($date) && static::validateRecordValue(
+                        $criterion,
+                        $date,
+                        referenceDate: $this->referenceDate,
+                    )->passes()) {
+                        continue;
+                    }
+                }
+
                 return $this->reject(__('validation.fund_request.required_record', [
                     'attribute' => $criterion->record_type_key,
                 ]));

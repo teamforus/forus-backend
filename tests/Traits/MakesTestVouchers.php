@@ -7,6 +7,7 @@ use App\Models\Identity;
 use App\Models\Voucher;
 use App\Traits\DoesTesting;
 use Carbon\Carbon;
+use Throwable;
 
 trait MakesTestVouchers
 {
@@ -20,6 +21,7 @@ trait MakesTestVouchers
      * @param int|null $amount
      * @param int|null $limitMultiplier
      * @param bool $dispatchCreated
+     * @throws Throwable
      * @return Voucher
      */
     protected function makeTestVoucher(
@@ -47,6 +49,7 @@ trait MakesTestVouchers
      * @param Carbon|null $expireAt
      * @param float|null $price
      * @param bool $dispatchCreated
+     * @throws Throwable
      * @return Voucher
      */
     protected function makeTestProductVoucher(

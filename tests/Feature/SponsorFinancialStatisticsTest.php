@@ -21,6 +21,7 @@ use Tests\Traits\MakesTestIdentities;
 use Tests\Traits\MakesTestOrganizationOffices;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class SponsorFinancialStatisticsTest extends TestCase
 {
@@ -40,6 +41,7 @@ class SponsorFinancialStatisticsTest extends TestCase
     public array $mapBusinessTypes = [];
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundStatisticMonth()
@@ -48,6 +50,7 @@ class SponsorFinancialStatisticsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundStatisticQuarter()
@@ -56,6 +59,7 @@ class SponsorFinancialStatisticsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundStatisticYear()
@@ -64,6 +68,7 @@ class SponsorFinancialStatisticsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundStatisticDependsOnTransactionState(): void
@@ -135,6 +140,7 @@ class SponsorFinancialStatisticsTest extends TestCase
 
     /**
      * @param array $testCase
+     * @throws Throwable
      * @return void
      */
     public function processTestCase(array $testCase): void
@@ -167,6 +173,7 @@ class SponsorFinancialStatisticsTest extends TestCase
     /**
      * @param Fund $fund
      * @param array $vouchersArr
+     * @throws Throwable
      * @return void
      */
     public function makeVouchersWithTransactions(Fund $fund, array $vouchersArr): void
@@ -257,6 +264,7 @@ class SponsorFinancialStatisticsTest extends TestCase
     /**
      * @param Organization $organization
      * @param array $testCase
+     * @throws Throwable
      * @return void
      */
     private function createFundsAndVouchers(Organization $organization, array $testCase): void
@@ -286,6 +294,7 @@ class SponsorFinancialStatisticsTest extends TestCase
      * @param Organization $organization
      * @param float|int $topUpAmount
      * @param array $fundData
+     * @throws Throwable
      * @return Fund
      */
     private function createFundAndTopUpBudget(

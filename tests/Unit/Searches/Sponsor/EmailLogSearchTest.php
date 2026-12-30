@@ -18,6 +18,7 @@ use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
 use Tests\Unit\Searches\SearchTestCase;
+use Throwable;
 
 class EmailLogSearchTest extends SearchTestCase
 {
@@ -42,6 +43,7 @@ class EmailLogSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByIdentityIdOrFundRequestId(): void
@@ -81,6 +83,7 @@ class EmailLogSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void

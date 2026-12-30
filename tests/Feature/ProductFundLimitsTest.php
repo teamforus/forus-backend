@@ -1981,6 +1981,7 @@ class ProductFundLimitsTest extends TestCase
 
     /**
      * @param array $identitiesData
+     * @throws Throwable
      * @return void
      */
     protected function makeIdentities(array $identitiesData): void
@@ -2074,6 +2075,7 @@ class ProductFundLimitsTest extends TestCase
 
     /**
      * @param array $actions
+     * @throws Throwable
      * @return void
      */
     protected function processProductVouchers(array $actions): void

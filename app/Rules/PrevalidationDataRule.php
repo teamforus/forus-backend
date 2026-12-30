@@ -3,6 +3,7 @@
 namespace App\Rules;
 
 use App\Models\Fund;
+use Carbon\CarbonImmutable;
 
 class PrevalidationDataRule extends BaseRule
 {
@@ -11,9 +12,13 @@ class PrevalidationDataRule extends BaseRule
      *
      * @param Fund|null $fund
      * @param bool $exceptPrefillKeys
+     * @param CarbonImmutable|null $referenceDate
      */
-    public function __construct(protected ?Fund $fund = null, protected bool $exceptPrefillKeys = false)
-    {
+    public function __construct(
+        protected ?Fund $fund = null,
+        protected bool $exceptPrefillKeys = false,
+        readonly private ?CarbonImmutable $referenceDate = null,
+    ) {
     }
 
     /**
@@ -34,7 +39,12 @@ class PrevalidationDataRule extends BaseRule
         $fund = $this->fund;
 
         foreach ($data as $records) {
-            $requiredKeys = $fund ? $fund->requiredPrevalidationKeys(false, $records, $this->exceptPrefillKeys) : [];
+            $requiredKeys = $fund?->requiredPrevalidationKeys(
+                false,
+                $records,
+                $this->exceptPrefillKeys,
+                $this->referenceDate,
+            ) ?? [];
             $records = collect($records);
 
             if ($fund && $records->keys()->search($fund->fund_config->csv_primary_key) === false) {

@@ -10,6 +10,7 @@ use Tests\TestCase;
 use Tests\Traits\MakesTestFundRequests;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class FundRequestRequiredGroupRuleTest extends TestCase
 {
@@ -21,6 +22,7 @@ class FundRequestRequiredGroupRuleTest extends TestCase
     use MakesTestOrganizations;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testRequiredGroupFailsWithEmptyValues(): void
@@ -47,6 +49,7 @@ class FundRequestRequiredGroupRuleTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testRequiredGroupPassesWithValue(): void
@@ -73,6 +76,7 @@ class FundRequestRequiredGroupRuleTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testRequiredGroupFailsWithZeroValue(): void

@@ -20,6 +20,7 @@ use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class SystemNotificationsTest extends TestCase
 {
@@ -40,6 +41,7 @@ class SystemNotificationsTest extends TestCase
     ];
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testCustomMailNotificationTemplateFormal()
@@ -52,6 +54,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testCustomDatabaseNotificationTemplateFormal()
@@ -64,6 +67,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testCustomMailNotificationTemplateInformal()
@@ -76,6 +80,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testCustomDatabaseNotificationTemplateInformal()
@@ -88,6 +93,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundScopedNotificationConfigOverridesSelectedFundOnly()
@@ -136,6 +142,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testEditableNotificationUsesFundSpecificTemplateContext()
@@ -169,6 +176,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testNonOptionalNotificationUsesFundSpecificTemplateButIgnoresConfig()
@@ -210,6 +218,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundTemplateResetOnNonOptionalNotification()
@@ -261,6 +270,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testImplementationLevelUpdateDoesNotModifyFundScopedConfigOrTemplates()
@@ -329,6 +339,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testShowIncludesFundsForNonOptionalNotification()
@@ -350,6 +361,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testMissingFundIdFallsBackToImplementationScope()
@@ -398,6 +410,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testUpdateNormalizesDuplicateImplementationScopeConfigs()
@@ -434,6 +447,7 @@ class SystemNotificationsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testShowIncludesLastSentMetadataWhileIndexDoesNot()
@@ -467,6 +481,7 @@ class SystemNotificationsTest extends TestCase
      * @param Implementation $implementation
      * @param SystemNotification $notification
      * @param string $channel
+     * @throws Throwable
      * @return void
      */
     protected function startCustomTemplate(
@@ -723,6 +738,7 @@ class SystemNotificationsTest extends TestCase
 
     /**
      * @param bool $informalCommunication
+     * @throws Throwable
      * @return Implementation
      */
     protected function makeTestNotificationImplementation(bool $informalCommunication = false): Implementation
@@ -743,6 +759,7 @@ class SystemNotificationsTest extends TestCase
 
     /**
      * @param Fund $fund
+     * @throws Throwable
      * @return Voucher
      */
     protected function makeVoucher(Fund $fund): Voucher
@@ -756,6 +773,7 @@ class SystemNotificationsTest extends TestCase
      * @param SystemNotification $notification
      * @param Fund $fund
      * @param \Illuminate\Support\Carbon $createdAt
+     * @throws Throwable
      * @return void
      */
     protected function seedLastSentData(SystemNotification $notification, Fund $fund, Carbon $createdAt): void
@@ -795,6 +813,7 @@ class SystemNotificationsTest extends TestCase
      * @param Fund $fund
      * @param string $subject
      * @param string $channel
+     * @throws Throwable
      * @return void
      */
     private function assertNotifications(
@@ -814,6 +833,7 @@ class SystemNotificationsTest extends TestCase
     /**
      * @param Fund $fund
      * @param string $subject
+     * @throws Throwable
      * @return void
      */
     private function assertMailNotification(Fund $fund, string $subject = ''): void
@@ -830,6 +850,7 @@ class SystemNotificationsTest extends TestCase
     /**
      * @param Fund $fund
      * @param string $subject
+     * @throws Throwable
      * @return void
      */
     private function assertDatabaseNotification(Fund $fund, string $subject = ''): void

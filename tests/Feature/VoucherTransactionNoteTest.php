@@ -10,6 +10,7 @@ use Tests\Traits\MakesTestFundProviders;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class VoucherTransactionNoteTest extends TestCase
 {
@@ -30,6 +31,7 @@ class VoucherTransactionNoteTest extends TestCase
     protected string $note = 'Test note';
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testCheckTransactionNoteByProvider(): void
@@ -58,6 +60,7 @@ class VoucherTransactionNoteTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testCheckTransactionNoteBySponsor(): void
@@ -66,6 +69,7 @@ class VoucherTransactionNoteTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testCheckTransactionNoteBySponsorShared(): void
@@ -75,6 +79,7 @@ class VoucherTransactionNoteTest extends TestCase
 
     /**
      * @param bool $share
+     * @throws Throwable
      * @return void
      */
     private function makeTransactionNoteBySponsor(bool $share = true): void

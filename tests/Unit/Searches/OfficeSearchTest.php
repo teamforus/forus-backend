@@ -10,6 +10,7 @@ use Tests\Traits\MakesTestBusinessType;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizationOffices;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class OfficeSearchTest extends SearchTestCase
 {
@@ -191,6 +192,7 @@ class OfficeSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByApproved(): void

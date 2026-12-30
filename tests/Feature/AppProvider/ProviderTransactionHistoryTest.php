@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class ProviderTransactionHistoryTest extends TestCase
 {
@@ -17,6 +18,7 @@ class ProviderTransactionHistoryTest extends TestCase
     use MakesTestVouchers;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testListsOnlyProviderTransactionsMadeByTheEmployeeInTheSelectedOrganization(): void

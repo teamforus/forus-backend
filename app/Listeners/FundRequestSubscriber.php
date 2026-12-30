@@ -31,6 +31,7 @@ use App\Scopes\Builders\FundQuery;
 use Exception;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\Gate;
+use Throwable;
 
 class FundRequestSubscriber
 {
@@ -68,6 +69,7 @@ class FundRequestSubscriber
     /**
      * @param FundRequestResolved $fundCreated
      * @noinspection PhpUnused
+     * @throws Throwable
      */
     public function onFundRequestResolved(FundRequestResolved $fundCreated): void
     {
@@ -109,7 +111,9 @@ class FundRequestSubscriber
             }
 
             foreach ($funds as $fund) {
-                if (Gate::forUser($fundRequest->identity)->allows('apply', [$fund, $logScope])) {
+                $referenceDate = $fund->effectiveReferenceDate();
+
+                if (Gate::forUser($fundRequest->identity)->allows('apply', [$fund, $logScope, $referenceDate])) {
                     $amount = $fund->id === $fundRequest->fund_id ? $fundRequest->getPaymentAmount() : null;
                     $voucherFields = ['fund_request_id' => $fundRequest->id];
 
@@ -123,21 +127,28 @@ class FundRequestSubscriber
                                 $fundRequest->getIbanName(),
                             ),
                             voucherFields: $voucherFields,
+                            referenceDate: $referenceDate,
                         );
                     } else {
                         $fund->makeVoucher(
                             identity: $fundRequest->identity,
                             voucherFields: $voucherFields,
                             amount: $amount,
+                            referenceDate: $referenceDate,
                         );
 
                         $fund->makeFundFormulaMultipleVouchers(
                             identity: $fundRequest->identity,
                             voucherFields: $voucherFields,
+                            referenceDate: $referenceDate,
                         );
                     }
 
-                    $fund->makeFundFormulaProductVouchers($fundRequest->identity, voucherFields: $voucherFields);
+                    $fund->makeFundFormulaProductVouchers(
+                        $fundRequest->identity,
+                        voucherFields: $voucherFields,
+                        referenceDate: $referenceDate,
+                    );
                 }
             }
 
