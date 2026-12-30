@@ -306,7 +306,7 @@ abstract class BaseDigIdController extends Controller
 
         return $this->makeRedirectResponse($session, [
             'token' => $proxy->exchange_token,
-            ...($redirectHome ? ['target' => 'home'] : []),
+            ...($redirectHome ? ['target' => 'home', 'transport' => $session->getTransport()] : []),
         ], sprintf('%s/auth-link', rtrim($session->session_final_url, '/')));
     }
 
