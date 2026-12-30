@@ -484,7 +484,7 @@
     },
     "full-income-together-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.535,13?",
+      "label": "Inkomen t/m € 2.535,13?",
       "options": [
         {
           "label": "Ja",
@@ -500,7 +500,7 @@
     },
     "full-assets-together-retired": {
       "type": "decision",
-      "label": "Vermogen tot € 16.530?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -633,7 +633,7 @@
     },
     "full-assets-single-parent-retired-no-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 8.265?",
+      "label": "Vermogen t/m € 8.265?",
       "options": [
         {
           "label": "Ja",
@@ -734,7 +734,7 @@
     },
     "full-assets-single-parent-no-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 8.265?",
+      "label": "Vermogen t/m € 8.265?",
       "options": [
         {
           "label": "Ja",
@@ -785,7 +785,7 @@
       "label": "Inkomen",
       "options": [
         {
-          "label": "Tot € 2.358,24",
+          "label": "T/m € 2.358,24",
           "value": "low",
           "next": "full-assets-together-kids-retired-minor-child-low-income"
         },
@@ -835,7 +835,7 @@
     },
     "full-income-together-kids-retired-no-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 2.535,13?",
+      "label": "Inkomen t/m € 2.535,13?",
       "options": [
         {
           "label": "Ja",
@@ -904,7 +904,7 @@
     },
     "full-assets-together-kids-minor-child-low-income": {
       "type": "decision",
-      "label": "Vermogen tot € 16.530?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -920,7 +920,7 @@
     },
     "full-assets-together-kids-minor-child-mid-income": {
       "type": "decision",
-      "label": "Vermogen tot € 16.530?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -936,7 +936,7 @@
     },
     "full-income-together-kids-no-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 2.358,24?",
+      "label": "Inkomen t/m € 2.358,24?",
       "options": [
         {
           "label": "Ja",
@@ -952,7 +952,7 @@
     },
     "full-assets-together-kids-no-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 16.530?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
