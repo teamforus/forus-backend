@@ -3,7 +3,7 @@
   "name": "Rheden",
   "is_common": false,
   "start": "welfare-benefits",
-  "application_url": "https://gelrepas.nl",
+  "application_url": "https://loket.rheden.nl/aanvraag?schema=aanmeldformulier_gelrepas",
   "nodes": {
     "welfare-benefits": {
       "type": "decision",
