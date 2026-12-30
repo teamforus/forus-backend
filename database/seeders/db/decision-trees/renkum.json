@@ -3,11 +3,11 @@
   "name": "Renkum",
   "is_common": false,
   "start": "welfare-benefits",
-  "application_url": "https://gelrepas.passcloud.nl/link/pasaanvraaggemeente?orgcode=GEPASS&gemeente=Renkum",
+  "application_url": "https://gelrepas.nl",
   "nodes": {
     "welfare-benefits": {
       "type": "decision",
-      "label": "Bijstand?",
+      "label": "Bijstandsuitkering?",
       "description": "Zie de bijstandsnorm op rijksoverheid.nl.",
       "options": [
         {
@@ -64,7 +64,7 @@
           "next": "retirement-age-single"
         },
         {
-          "label": "Getrouwd/samenwonend",
+          "label": "Samenwonend",
           "value": "together",
           "next": "retirement-age-together"
         },
@@ -74,7 +74,7 @@
           "next": "retirement-age-single-parent"
         },
         {
-          "label": "Getrouwd/samenwonend met kinderen",
+          "label": "Samenwonend met kinderen",
           "value": "together_kids",
           "next": "retirement-age-together-kids"
         }
@@ -82,7 +82,7 @@
     },
     "retirement-age-single": {
       "type": "decision",
-      "label": "Pensioen 67+?",
+      "label": "Pensioengerechtigde leeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -98,7 +98,7 @@
     },
     "retirement-age-together": {
       "type": "decision",
-      "label": "Pensioen 67+ van een van jullie?",
+      "label": "Heeft een van jullie de pensioengerechtigde leeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -114,7 +114,7 @@
     },
     "retirement-age-single-parent": {
       "type": "decision",
-      "label": "Pensioen 67+?",
+      "label": "Pensioengerechtigde leeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -130,7 +130,7 @@
     },
     "retirement-age-together-kids": {
       "type": "decision",
-      "label": "Pensioen 67+ van een van jullie?",
+      "label": "Heeft een van jullie de pensioengerechtigde leeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -146,7 +146,7 @@
     },
     "income-single-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 1.904,81?",
+      "label": "Inkomen t/m € 1.946,14?",
       "description": "Maandbedrag exclusief vakantiegeld, inclusief alimentatie, onderhuur of kostgangers en heffingskortingen.",
       "options": [
         {
@@ -163,7 +163,7 @@
     },
     "assets-single-retired": {
       "type": "decision",
-      "label": "Vermogen tot € 8.000?",
+      "label": "Vermogen t/m € 8.265?",
       "options": [
         {
           "label": "Ja",
@@ -179,7 +179,7 @@
     },
     "income-together-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.611,32?",
+      "label": "Inkomen t/m € 2.668,56?",
       "description": "Maandbedrag exclusief vakantiegeld, inclusief alimentatie, onderhuur of kostgangers en heffingskortingen.",
       "options": [
         {
@@ -196,7 +196,7 @@
     },
     "income-single-parent-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 1.877,63?",
+      "label": "Inkomen t/m € 1.946,14?",
       "description": "Maandbedrag exclusief vakantiegeld, inclusief alimentatie, onderhuur of kostgangers en heffingskortingen.",
       "options": [
         {
@@ -213,7 +213,7 @@
     },
     "income-together-kids-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 3.264,15?",
+      "label": "Inkomen t/m € 3.335,70?",
       "description": "Maandbedrag exclusief vakantiegeld, inclusief alimentatie, onderhuur of kostgangers en heffingskortingen.",
       "options": [
         {
@@ -230,7 +230,7 @@
     },
     "assets-single-parent-retired": {
       "type": "decision",
-      "label": "Vermogen tot € 16.000?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -246,7 +246,7 @@
     },
     "assets-together-retired": {
       "type": "decision",
-      "label": "Vermogen tot € 16.000?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -262,7 +262,7 @@
     },
     "income-single": {
       "type": "decision",
-      "label": "Inkomen tot € 1.703,35?",
+      "label": "Inkomen t/m € 1.737,66?",
       "description": "Maandbedrag exclusief vakantiegeld, inclusief alimentatie, onderhuur of kostgangers en heffingskortingen.",
       "options": [
         {
@@ -279,7 +279,7 @@
     },
     "assets-single": {
       "type": "decision",
-      "label": "Vermogen tot € 8.000?",
+      "label": "Vermogen t/m € 8.265?",
       "options": [
         {
           "label": "Ja",
@@ -295,7 +295,7 @@
     },
     "income-together": {
       "type": "decision",
-      "label": "Inkomen tot € 2.433,35?",
+      "label": "Inkomen t/m € 2.482,36?",
       "description": "Maandbedrag exclusief vakantiegeld, inclusief alimentatie, onderhuur of kostgangers en heffingskortingen.",
       "options": [
         {
@@ -312,7 +312,7 @@
     },
     "income-single-parent": {
       "type": "decision",
-      "label": "Inkomen tot € 1.877,63?",
+      "label": "Inkomen t/m € 2.172,08?",
       "description": "Maandbedrag exclusief vakantiegeld, inclusief alimentatie, onderhuur of kostgangers en heffingskortingen.",
       "options": [
         {
@@ -329,7 +329,7 @@
     },
     "income-together-kids": {
       "type": "decision",
-      "label": "Inkomen tot € 3.041,69?",
+      "label": "Inkomen t/m € 3.103?",
       "description": "Maandbedrag exclusief vakantiegeld, inclusief alimentatie, onderhuur of kostgangers en heffingskortingen.",
       "options": [
         {
@@ -346,7 +346,7 @@
     },
     "assets-together": {
       "type": "decision",
-      "label": "Vermogen tot € 16.000?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -362,7 +362,7 @@
     },
     "assets-single-parent": {
       "type": "decision",
-      "label": "Vermogen tot € 16.000?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -378,25 +378,25 @@
     },
     "eligible-pass-sent-home": {
       "type": "result",
-      "label": "Je komt in aanmerking. De pas wordt gratis thuisgestuurd.",
+      "label": "Je kunt de pas aanvragen. Heb je recht op de pas? Dan krijg je deze gratis thuisgestuurd.",
       "eligible": true,
       "button": true
     },
     "not-eligible-assets": {
       "type": "result",
-      "label": "Niet in aanmerking: te veel vermogen.",
+      "label": "Je hebt te veel vermogen voor de pas. Twijfel je over je antwoorden? Dan kun je alsnog een aanvraag doen.",
       "eligible": false,
       "button": false
     },
     "not-eligible-income": {
       "type": "result",
-      "label": "Niet in aanmerking: inkomen te hoog.",
+      "label": "Je inkomen is te hoog voor de pas. Twijfel je over je antwoorden? Dan kun je alsnog een aanvraag doen.",
       "eligible": false,
       "button": false
     },
     "not-eligible-income-together": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie inkomen is te hoog.",
+      "label": "Jullie inkomen is te hoog voor de pas. Twijfelen jullie over de antwoorden? Dan kunnen jullie alsnog een aanvraag doen.",
       "eligible": false,
       "button": false
     },
@@ -408,25 +408,25 @@
     },
     "not-eligible-assets-together": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie vermogen is te hoog.",
+      "label": "Jullie hebben te veel vermogen voor de pas. Twijfelen jullie over de antwoorden? Dan kunnen jullie alsnog een aanvraag doen.",
       "eligible": false,
       "button": false
     },
     "not-eligible-assets-together-after-income": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie vermogen is te hoog.",
+      "label": "Jullie hebben te veel vermogen voor de pas. Twijfelen jullie over de antwoorden? Dan kunnen jullie alsnog een aanvraag doen.",
       "eligible": false,
       "button": false
     },
     "eligible-including-family": {
       "type": "result",
-      "label": "Je komt in aanmerking, ook voor je gezin.",
+      "label": "Je kunt de pas aanvragen voor jezelf en je gezin.",
       "eligible": true,
       "button": true
     },
     "not-eligible-student": {
       "type": "result",
-      "label": "Studenten komen niet in aanmerking.",
+      "label": "Als student kom je niet in aanmerking voor de Gelrepas, tenzij je een kind hebt.",
       "eligible": false,
       "button": false
     },
