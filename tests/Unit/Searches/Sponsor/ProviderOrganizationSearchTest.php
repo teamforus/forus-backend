@@ -176,6 +176,7 @@ class ProviderOrganizationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByGroupStateActive(): void
@@ -209,6 +210,7 @@ class ProviderOrganizationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByGroupStatePending(): void
@@ -261,6 +263,7 @@ class ProviderOrganizationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByGroupStateUnsubscribed(): void

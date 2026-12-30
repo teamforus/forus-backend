@@ -50,6 +50,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery()
@@ -149,6 +150,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryId(): void
@@ -171,6 +173,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByIdentity()
@@ -241,6 +244,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByImplementationIdOrImplementationKey(): void
@@ -261,6 +265,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByVoucherType(): void
@@ -281,6 +286,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFund(): void
@@ -357,6 +363,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFilterByCreatedAt(): void
@@ -395,6 +402,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByCountPerIdentity(): void
@@ -587,6 +595,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByTypeAndSource(): void
@@ -622,6 +631,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByVisibleToSponsor(): void
@@ -649,6 +659,7 @@ class VouchersSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void

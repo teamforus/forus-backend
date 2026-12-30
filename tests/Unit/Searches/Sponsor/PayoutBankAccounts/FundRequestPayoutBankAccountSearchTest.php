@@ -15,6 +15,7 @@ use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
 use Tests\Unit\Searches\SearchTestCase;
+use Throwable;
 
 class FundRequestPayoutBankAccountSearchTest extends SearchTestCase
 {
@@ -38,6 +39,7 @@ class FundRequestPayoutBankAccountSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByIdentityId(): void
@@ -86,6 +88,7 @@ class FundRequestPayoutBankAccountSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -198,6 +201,7 @@ class FundRequestPayoutBankAccountSearchTest extends SearchTestCase
      * @param Identity $identity
      * @param RecordType $recordTypeIban
      * @param RecordType $recordTypeIbanName
+     * @throws Throwable
      * @return FundRequest
      */
     protected function prepareFundRequest(

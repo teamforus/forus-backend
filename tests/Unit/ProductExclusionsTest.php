@@ -11,6 +11,7 @@ use Tests\Traits\MakesProductReservations;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestVouchers;
 use Tests\Traits\TestsReservations;
+use Throwable;
 
 class ProductExclusionsTest extends TestCase
 {
@@ -24,6 +25,7 @@ class ProductExclusionsTest extends TestCase
     /**
      * A basic unit test example.
      *
+     * @throws Throwable
      * @return void
      */
     public function testProductExclusionByProviderFromFund(): void
@@ -58,6 +60,7 @@ class ProductExclusionsTest extends TestCase
     /**
      * A basic unit test example.
      *
+     * @throws Throwable
      * @return void
      */
     public function testProviderProductsExclusionBySponsorOnWebshop(): void

@@ -186,6 +186,7 @@ class FundsPartnersWebshopSearchFilterTest extends BaseWebshopSearchFilter
     }
 
     /**
+     * @throws Throwable
      * @return array{
      *     implementation: Implementation,
      *     scope: string,

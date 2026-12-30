@@ -34,6 +34,7 @@ class ProviderOrganizationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -96,8 +97,8 @@ class ProviderOrganizationSearchTest extends SearchTestCase
      */
     public function testFiltersByQueryOfficeAddress(): void
     {
-        $addressPart1 = 'primary';
-        $addressPart2 = 'secondary';
+        $addressPart1 = 'provider-search-address-one';
+        $addressPart2 = 'provider-search-address-two';
 
         $identity = $this->makeIdentity();
         $sponsor = $this->makeTestOrganization($identity);
@@ -121,8 +122,8 @@ class ProviderOrganizationSearchTest extends SearchTestCase
      */
     public function testFiltersByQueryBusinessTypeName(): void
     {
-        $typePart1 = 'primary';
-        $typePart2 = 'secondary';
+        $typePart1 = 'provider-search-type-one';
+        $typePart2 = 'provider-search-type-two';
 
         $identity = $this->makeIdentity();
         $sponsor = $this->makeTestOrganization($identity);
@@ -284,6 +285,7 @@ class ProviderOrganizationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void
@@ -313,6 +315,7 @@ class ProviderOrganizationSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByName(): void

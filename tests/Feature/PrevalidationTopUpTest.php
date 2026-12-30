@@ -54,6 +54,38 @@ class PrevalidationTopUpTest extends TestCase
      * @throws Throwable
      * @return void
      */
+    public function testPrevalidationAgeFormulaCreditsTheDifferenceOnTheFundDate(): void
+    {
+        ['fund' => $fund, 'prevalidation' => $prevalidation, 'voucher' => $voucher] = $this->makeTopUpFixture();
+        $fund->fund_config->update(['reference_date' => '2015-01-01']);
+
+        $fund
+            ->fund_formulas()
+            ->sole()
+            ->conditions()
+            ->create([
+                'record_type_id' => RecordType::findByKey('test_date')->id,
+                'compare_as_completed_years' => true,
+                'operator' => '<',
+                'value' => '6',
+            ]);
+
+        $data = [...$this->topUpUploadData($prevalidation), 'test_date' => '15-06-2010'];
+
+        $this
+            ->makeStorePrevalidationBatchRequest($fund->organization, $fund, [$data], topUp: [
+                ['key' => $data['uid'], 'voucher_id' => $voucher->id],
+            ])
+            ->assertSuccessful();
+
+        $this->assertEquals(50, $voucher->top_up_transactions()->sole()->amount);
+        $this->assertEquals(150, $voucher->refresh()->amount_total);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testPrevalidationWithoutMatchingBudgetFormulaDoesNotTopUp(): void
     {
         ['fund' => $fund, 'prevalidation' => $prevalidation, 'voucher' => $voucher] = $this->makeTopUpFixture();

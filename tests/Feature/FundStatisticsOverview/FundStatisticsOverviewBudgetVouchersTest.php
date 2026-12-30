@@ -81,6 +81,7 @@ class FundStatisticsOverviewBudgetVouchersTest extends TestCase
      * @param int $vouchersCount
      * @param int $childrenCount
      * @param int|float $transactionAmount
+     * @throws Throwable
      * @return void
      */
     public function createActiveVouchers(
@@ -183,6 +184,7 @@ class FundStatisticsOverviewBudgetVouchersTest extends TestCase
      * @param Fund $fund
      * @param int $vouchersCount
      * @param int $childrenCount
+     * @throws Throwable
      * @return void
      */
     public function createPendingVouchers(
@@ -373,6 +375,7 @@ class FundStatisticsOverviewBudgetVouchersTest extends TestCase
      * @param int $vouchersCount
      * @param int $childrenCount
      * @param int|float $transactionAmount
+     * @throws Throwable
      * @return void
      */
     public function assertExpiredVouchers(
@@ -417,6 +420,7 @@ class FundStatisticsOverviewBudgetVouchersTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testBudgetFundsTotals(): void
@@ -464,6 +468,7 @@ class FundStatisticsOverviewBudgetVouchersTest extends TestCase
     /**
      * @param Organization $organization
      * @param float|int $topUpAmount
+     * @throws Throwable
      * @return Fund
      */
     private function createFundAndTopUpBudget(Organization $organization, float|int $topUpAmount): Fund
@@ -484,6 +489,7 @@ class FundStatisticsOverviewBudgetVouchersTest extends TestCase
      * @param int $count
      * @param int $childrenCount
      * @param int $amount
+     * @throws Throwable
      * @return Collection
      */
     private function makeVouchers(Fund $fund, int $count, int $childrenCount, int $amount = 300): Collection

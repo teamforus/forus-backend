@@ -28,6 +28,8 @@ class VoucherPassResource extends MobileBaseJsonResource
         'organization.logo' => MediaSmallResource::class,
     ];
 
+    protected ?array $webshopFundIds = null;
+
     /**
      * @param string|null $append
      * @return array
@@ -55,10 +57,15 @@ class VoucherPassResource extends MobileBaseJsonResource
 
         $state = $pass->effectiveState();
         $canUpdate = Gate::allows('updateOwnerDeactivation', $pass);
+        $fundIds = $pass->effectiveFundIds();
+
+        if ($this->webshopFundIds !== null) {
+            $fundIds = array_values(array_intersect($fundIds, $this->webshopFundIds));
+        }
 
         return [
             'id' => $pass->id,
-            'fund_ids' => $pass->effectiveFundIds(),
+            'fund_ids' => $fundIds,
             'state' => $state,
             'state_locale' => trans('states.voucher_passes.' . $state),
             'can_deactivate' => $canUpdate && !$pass->deactivated_by_owner,

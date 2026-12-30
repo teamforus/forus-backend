@@ -11,6 +11,7 @@ use App\Models\RecordType;
 use App\Rules\BaseRule;
 use App\Rules\FundRequests\RecordTypes\BaseRecordTypeRule;
 use App\Rules\FundRequests\RecordTypes\RecordTypeBoolRule;
+use App\Rules\FundRequests\RecordTypes\RecordTypeCompletedYearsRule;
 use App\Rules\FundRequests\RecordTypes\RecordTypeDateRule;
 use App\Rules\FundRequests\RecordTypes\RecordTypeEmailRule;
 use App\Rules\FundRequests\RecordTypes\RecordTypeIbanRule;
@@ -22,6 +23,7 @@ use App\Rules\FundRequests\Sponsor\RecordTypes\SponsorBaseRecordTypeRule;
 use App\Rules\FundRequests\Sponsor\RecordTypes\SponsorRecordTypeDateRule;
 use App\Rules\FundRequests\Sponsor\RecordTypes\SponsorRecordTypeNumericRule;
 use App\Rules\FundRequests\Sponsor\RecordTypes\SponsorRecordTypeStringRule;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use LogicException;
@@ -43,10 +45,14 @@ abstract class BaseFundRequestRule extends BaseRule
     /**
      * @param FundCriterion $criterion
      * @param ?string $label
+     * @param CarbonImmutable|null $referenceDate
      * @return BaseRecordTypeRule|null
      */
-    public static function recordTypeRuleFor(FundCriterion $criterion, string $label = null): ?BaseRecordTypeRule
-    {
+    public static function recordTypeRuleFor(
+        FundCriterion $criterion,
+        ?string $label = null,
+        ?CarbonImmutable $referenceDate = null,
+    ): ?BaseRecordTypeRule {
         $recordType = RecordType::where('key', Arr::get($criterion, 'record_type_key'))->first();
 
         return match ($recordType->type) {
@@ -57,7 +63,13 @@ abstract class BaseFundRequestRule extends BaseRule
             $recordType::TYPE_EMAIL => new RecordTypeEmailRule($criterion, $label),
             $recordType::TYPE_IBAN => new RecordTypeIbanRule($criterion, $label),
             $recordType::TYPE_BOOL => new RecordTypeBoolRule($criterion, $label),
-            $recordType::TYPE_DATE => new RecordTypeDateRule($criterion, $label),
+            $recordType::TYPE_DATE => $criterion->compare_as_completed_years
+                ? new RecordTypeCompletedYearsRule(
+                    $criterion,
+                    $referenceDate ?? $criterion->fund->effectiveReferenceDate(),
+                    $label,
+                )
+                : new RecordTypeDateRule($criterion, $label),
             default => null,
         };
     }
@@ -66,11 +78,20 @@ abstract class BaseFundRequestRule extends BaseRule
      * @param FundCriterion $criterion
      * @param mixed $value
      * @param string|null $label
+     * @param CarbonImmutable|null $referenceDate
      * @return Validator
      */
-    public static function validateRecordValue(FundCriterion $criterion, mixed $value, ?string $label = null): Validator
-    {
-        $rule = self::recordTypeRuleFor($criterion, $label);
+    public static function validateRecordValue(
+        FundCriterion $criterion,
+        mixed $value,
+        ?string $label = null,
+        ?CarbonImmutable $referenceDate = null,
+    ): Validator {
+        $rule = self::recordTypeRuleFor($criterion, $label, $referenceDate);
+
+        if ($rule instanceof RecordTypeCompletedYearsRule || $rule instanceof RecordTypeDateRule) {
+            return Validation::check($value, [$criterion->optional ? 'nullable' : 'required', $rule], $label);
+        }
 
         if ($rule) {
             return Validation::check($value, $rule);
@@ -125,7 +146,7 @@ abstract class BaseFundRequestRule extends BaseRule
         $index = explode('.', $attribute)[1] ?? null;
         $record = Arr::get($records, $index);
 
-        return $this->fund->criteria()->find($record['fund_criterion_id'] ?? null);
+        return $this->fund->criteria->firstWhere('id', $record['fund_criterion_id'] ?? null);
     }
 
     /**

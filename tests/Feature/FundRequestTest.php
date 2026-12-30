@@ -17,6 +17,7 @@ use Tests\Traits\MakesTestIdentities;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestRecords;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class FundRequestTest extends TestCase
 {
@@ -31,6 +32,7 @@ class FundRequestTest extends TestCase
     use MakesTestFundRequests;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundApplyWithOnlyProductFormula()
@@ -51,6 +53,7 @@ class FundRequestTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundApplyWithOnlyProductFormulaAndMultiplier()
@@ -74,6 +77,7 @@ class FundRequestTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundApplyWithFormulaAndProductFormula()
@@ -102,6 +106,7 @@ class FundRequestTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundApplyCustomAmount()
@@ -130,6 +135,7 @@ class FundRequestTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestKeepsOriginalExpirationWhenFundIsExtended(): void
@@ -162,6 +168,7 @@ class FundRequestTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestCannotBeApprovedBeforeAssignment(): void
@@ -175,6 +182,7 @@ class FundRequestTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestActionsForbiddenIfExpired(): void
@@ -213,6 +221,7 @@ class FundRequestTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestDisregardUndoRespectsExpiration(): void
@@ -251,6 +260,7 @@ class FundRequestTest extends TestCase
      * @param Identity $requester
      * @param Fund $fund
      * @param array $records
+     * @throws Throwable
      * @return void
      */
     protected function setCriteriaAndMakeFundRequest(Identity $requester, Fund $fund, array $records): void
@@ -295,6 +305,7 @@ class FundRequestTest extends TestCase
 
     /**
      * @param int $productsCount
+     * @throws Throwable
      * @return Fund
      */
     protected function createFundAndAddProviderWithProducts(int $productsCount): Fund

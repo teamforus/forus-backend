@@ -3,10 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\Fund;
+use App\Models\FundCriterion;
+use App\Models\FundRequestRecord;
+use App\Models\Organization;
+use App\Models\PersonBsnApiRecordType;
 use App\Models\RecordType;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Foundation\Testing\WithFaker;
+use Illuminate\Support\Facades\Config;
 use Tests\TestCase;
+use Tests\Traits\MakesTestFundRequestPrefills;
 use Tests\Traits\MakesTestFundRequests;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
@@ -20,6 +26,204 @@ class FundRequestCriteriaStepsTest extends TestCase
     use MakesTestOrganizations;
 
     use MakesTestFundRequests;
+    use MakesTestFundRequestPrefills;
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testAgeDependencyAcceptsTheRequestersAlreadyValidatedBirthDate(): void
+    {
+        $this->travelTo('2026-11-13 12:00:00');
+        $sponsor = $this->makeTestOrganization($this->makeIdentity($this->makeUniqueEmail()));
+        $fund = $this->makeTestFund($sponsor, [], ['reference_date' => '2026-01-01']);
+        [$birthDate, $answer] = $this->makeAgeDependentCriteria($fund);
+        $fund->criteria->sole('record_type_key', $answer->key)->fund_criterion_rules()->forceCreate([
+            'record_type_key' => $birthDate->key,
+            'operator' => '<',
+            'value' => '2021-01-01',
+        ]);
+
+        $requester = $this->makeIdentity($this->makeUniqueEmail(), $this->makeUniqueBsn());
+        $this->makeValidatedIdentityRecordForFund($requester, $fund, $birthDate->key, '02-01-2020');
+
+        $headers = $this->makeWebshopHeaders($requester, $fund);
+        $filters = ['fund_ids' => [$fund->id]];
+        $checked = $this
+            ->apiGetWebshopFundsRequest([...$filters, 'check_criteria' => 1], $headers)
+            ->assertOk()
+            ->assertJsonPath('data.0.effective_reference_date', '2026-01-01');
+
+        $criteria = collect($checked->json('data.0.criteria'))->keyBy('record_type_key');
+        $this->assertTrue($criteria[$birthDate->key]['has_record']);
+        $this->assertTrue($criteria[$birthDate->key]['is_valid']);
+        $this->assertFalse($criteria[$answer->key]['is_valid']);
+
+        $rules = collect($criteria[$answer->key]['rules']);
+        $this->assertSame('6', $rules->sole('compare_as_completed_years', true)['value']);
+        $this->assertSame('2021-01-01', $rules->sole('compare_as_completed_years', false)['value']);
+
+        $unchecked = $this->apiGetWebshopFundsRequest($filters, $headers)->assertOk();
+        $question = collect($unchecked->json('data.0.criteria'))->sole('record_type_key', $answer->key);
+        $this->assertEqualsCanonicalizing($rules->all(), $question['rules']);
+
+        $answerValue = $this->makeRequestCriterionValue($fund, $answer->key, 'Submitted answer');
+        $empty = $this->makeRequestCriterionValue($fund, $birthDate->key, '');
+        $ageSix = $this->makeRequestCriterionValue($fund, $birthDate->key, '01-01-2020');
+
+        $this
+            ->makeFundRequest($requester, $fund, [$empty, $answerValue], false)
+            ->assertJsonValidationErrors('records.0.value');
+
+        $this
+            ->makeFundRequest($requester, $fund, [$ageSix, $answerValue], false)
+            ->assertJsonValidationErrors('records');
+
+        $this->assertFalse($fund->fund_requests()->exists());
+        $this->makeFundRequest($requester, $fund, [$answerValue], false)->assertSuccessful();
+
+        $this->assertSame([$answer->key], $fund->fund_requests()->sole()->records()->pluck('record_type_key')->all());
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testBlankOptionalBirthDateUsesTheTrustedDateForAgeValidation(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity($this->makeUniqueEmail()), [
+            'fund_request_resolve_policy' => Organization::FUND_REQUEST_POLICY_AUTO_REQUESTED,
+        ]);
+
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['reference_date' => '2026-01-01']);
+        $birthDate = $this->makeCriteriaRecordType($sponsor, RecordType::TYPE_DATE, RecordType::CONTROL_TYPE_DATE);
+
+        $this->makeFundCriteria($fund, [[
+            ...$this->makeCriterion($birthDate->key, '', '*', min: '10', max: '18'),
+            'compare_as_completed_years' => true,
+            'optional' => true,
+        ]]);
+
+        $requester = $this->makeIdentity($this->makeUniqueEmail(), $this->makeUniqueBsn());
+        $blank = $this->makeRequestCriterionValue($fund, $birthDate->key, null);
+        $this->makeFundRequest($requester, $fund, [$blank], true)->assertSuccessful();
+
+        $this->makeValidatedIdentityRecordForFund($requester, $fund, $birthDate->key, '01-01-2006');
+
+        foreach ([true, false] as $validate) {
+            $this
+                ->makeFundRequest($requester, $fund, [$blank], $validate)
+                ->assertUnprocessable()
+                ->assertOnlyJsonValidationErrors('records.0.value');
+        }
+
+        $this->assertFalse($fund->fund_requests()->exists());
+
+        $corrected = $this->makeRequestCriterionValue($fund, $birthDate->key, '01-01-2016');
+        $this->makeFundRequest($requester, $fund, [$corrected], false)->assertSuccessful();
+
+        $request = $fund->fund_requests()->sole();
+        $employee = $sponsor->findEmployee($sponsor->identity);
+        $request->assignEmployee($employee);
+        $this->apiFundRequestApproveRequest($request, $employee)->assertOk();
+
+        $this->assertSame('01-01-2016', $fund->getTrustedRecordOfType($requester, $birthDate->key)->value);
+        $this->assertSame($requester->id, $request->vouchers()->sole()->identity_id);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testBrpPrefillsPreserveTheTrustedBirthDateUsedForEligibility(): void
+    {
+        $bsn = $this->makeUniqueBsn();
+        Config::set('forus.person_bsn.fund_prefill_cache_time', 0);
+        Config::set('forus.person_bsn.test_response_profile', 'default');
+        Config::set("forus.person_bsn.test_response_data.default.$bsn", [
+            ...Config::get('forus.person_bsn.test_response_data.default.999993112'),
+            'burgerservicenummer' => $bsn,
+            'geboorte' => ['datum' => ['datum' => '2020-01-01']],
+        ]);
+
+        $this->fakePersonBsnApiResponses();
+        $sponsor = $this->makeTestOrganization($this->makeIdentity($this->makeUniqueEmail()), [
+            'fund_request_resolve_policy' => Organization::FUND_REQUEST_POLICY_AUTO_REQUESTED,
+        ]);
+
+        $this->enablePersonBsnApiForOrganization($sponsor);
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: [
+            'allow_fund_request_prefill' => true,
+            'reference_date' => '2026-01-01',
+        ]);
+
+        $birthDate = $this->makeCriteriaRecordType($sponsor, RecordType::TYPE_DATE, RecordType::CONTROL_TYPE_DATE);
+        $name = $this->makePrefillRecordType($sponsor, 'applicant_last_name', 'naam.geslachtsnaam');
+
+        PersonBsnApiRecordType::create([
+            'person_bsn_api_field' => 'geboorte.datum.datum',
+            'record_type_key' => $birthDate->key,
+        ]);
+
+        $this->makeFundCriteria($fund, [
+            [...$this->makeCriterion($birthDate->key, '6', '<'), 'compare_as_completed_years' => true],
+            [...$this->makeCriterion($name->key, '', '*'), 'fill_type' => FundCriterion::FILL_TYPE_PREFILL],
+        ]);
+
+        // The applicant is five on the reference date according to the trusted record and six according to BRP.
+        $requester = $this->makeIdentity($this->makeUniqueEmail(), $bsn);
+        $this->makeValidatedIdentityRecordForFund($requester, $fund, $birthDate->key, '02-01-2020');
+        $records = [$this->makeRequestCriterionValue($fund, $name->key, 'Zon')];
+        $this->apiMakeFundRequestRequest($requester, $fund, compact('records'), false)->assertSuccessful();
+
+        $request = $fund->fund_requests()->sole();
+        $this->assertFalse($request->records->contains('record_type_key', $birthDate->key));
+
+        $lastName = $request->records->sole('record_type_key', $name->key);
+        $this->assertSame(FundRequestRecord::SOURCE_BRP, $lastName->source);
+        $this->assertSame('Zon', $lastName->value);
+
+        $employee = $sponsor->findEmployee($sponsor->identity);
+        $request->assignEmployee($employee);
+        $this->apiFundRequestApproveRequest($request, $employee)->assertOk();
+
+        $this->assertSame('02-01-2020', $fund->getTrustedRecordOfType($requester, $birthDate->key)->value);
+        $this->assertSame($requester->id, $request->vouchers()->sole()->identity_id);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testAgeRuleChecksRequiredAnswersOnTheFundReferenceDate(): void
+    {
+        $this->travelTo('2026-11-13 12:00:00');
+        $sponsor = $this->makeTestOrganization($this->makeIdentity($this->makeUniqueEmail()));
+        $fund = $this->makeTestFund($sponsor, [], ['reference_date' => '2026-01-01']);
+        [$birthDate, $answer] = $this->makeAgeDependentCriteria($fund);
+        $requester = $this->makeIdentity($this->makeUniqueEmail());
+
+        $ageFive = $this->makeRequestCriterionValue($fund, $birthDate->key, '02-01-2020');
+        $ageSix = $this->makeRequestCriterionValue($fund, $birthDate->key, '01-01-2020');
+        $answerValue = $this->makeRequestCriterionValue($fund, $answer->key, 'Submitted answer');
+
+        $this->makeFundRequest($requester, $fund, [$ageFive], false)->assertJsonValidationErrors('records');
+        $this
+            ->makeFundRequest($requester, $fund, [$ageSix, $answerValue], false)
+            ->assertJsonValidationErrors('records');
+        $this->makeFundRequest($requester, $fund, [$answerValue], true)->assertJsonValidationErrors('records.0.value');
+
+        $step = $fund->criteria_steps()->forceCreate(['title' => 'Additional details']);
+        $fund->criteria()->where('record_type_key', $answer->key)->update(['fund_criteria_step_id' => $step->id]);
+        $fund->refresh();
+
+        $this->makeFundRequest($requester, $fund, [$answerValue], true)->assertSuccessful();
+        $this->makeFundRequest($requester, $fund, [$answerValue], false)->assertJsonValidationErrors('records');
+        $this->makeFundRequest($requester, $fund, [$ageFive, $answerValue], false)->assertSuccessful();
+
+        $stored = $fund->fund_requests()->sole()->records->sole('record_type_key', $answer->key);
+        $this->assertSame('Submitted answer', $stored->value);
+    }
 
     /**
      * @throws Throwable
@@ -356,6 +560,101 @@ class FundRequestCriteriaStepsTest extends TestCase
                 ],
             ],
         ]);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testDateInequalityControlsConditionalCriteria(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['reference_date' => '2026-01-01']);
+        $date = $this->makeCriteriaRecordType($sponsor, RecordType::TYPE_DATE, RecordType::CONTROL_TYPE_DATE);
+        $answer = $this->makeCriteriaRecordType($sponsor, RecordType::TYPE_STRING, RecordType::CONTROL_TYPE_TEXT);
+        $literal = ['record_type_key' => $date->key, 'compare_as_completed_years' => false];
+        $years = ['record_type_key' => $date->key, 'compare_as_completed_years' => true];
+
+        $this->makeFundCriteria($fund, [
+            $this->makeCriterion('children_nth', '1', '>='),
+            [...$this->makeCriterion($date->key, '', '*'), 'optional' => true],
+            [
+                ...$this->makeCriterion($answer->key, '', '*'),
+                'rules' => [[...$literal, 'operator' => '!=', 'value' => '2020-01-01']],
+            ],
+        ]);
+
+        $count = $this->makeRequestCriterionValue($fund, 'children_nth', 2);
+        $dependent = $this->makeRequestCriterionValue($fund, $answer->key, 'Answer');
+        $dependency = $fund->criteria->sole('record_type_key', $answer->key)->fund_criterion_rules->sole();
+
+        foreach ([
+            [$literal, '!=', '2020-01-01', '01-01-2020', false],
+            [$literal, '!=', '2020-01-01', '02-01-2020', true],
+            [$literal, '!=', '2020-01-01', null, false],
+            [$literal, '!=', '2020-02-30', '02-01-2020', false],
+            [$literal, '<', '30-02-2020', '01-02-2020', false],
+            [$years, '=', 'invalid', '01-12-2025', false],
+            [$years, '!=', 'invalid', '01-12-2025', false],
+            [$years, '!=', 'invalid', '01-01-2025', false],
+            [$years, '=', '0', '01-12-2025', true],
+        ] as [$source, $operator, $operand, $value, $applies]) {
+            $dependency->forceFill([...$source, 'operator' => $operator, 'value' => $operand])->save();
+            $requester = $this->makeIdentity($this->makeUniqueEmail(), $this->makeUniqueBsn());
+            $dateRecord = $this->makeRequestCriterionValue($fund, $date->key, $value);
+
+            // Reject a missing required answer or an answer to a hidden question.
+            $invalid = $applies ? [$count, $dateRecord] : [$count, $dateRecord, $dependent];
+            $this->makeFundRequest($requester, $fund, $invalid, false)->assertJsonValidationErrors('records');
+
+            if ($value !== null) {
+                $this->makeValidatedIdentityRecordForFund($requester, $fund, $date->key, $value);
+            }
+
+            $headers = $this->makeWebshopHeaders($requester, $fund);
+            $filters = ['fund_ids' => [$fund->id], 'check_criteria' => 1];
+            $response = $this->apiGetWebshopFundsRequest($filters, $headers)->assertOk();
+            $question = collect($response->json('data.0.criteria'))->sole('record_type_key', $answer->key);
+            $this->assertSame(!$applies, $question['is_valid']);
+
+            // Use the trusted date when available and submit the dependent answer only if the question applies.
+            $records = $value === null ? [$count, $dateRecord] : [$count];
+
+            if ($applies) {
+                $records[] = $dependent;
+            }
+
+            $this->makeFundRequest($requester, $fund, $records, false)->assertSuccessful();
+        }
+
+        // Both comparison modes accept either date format and preserve the original answer.
+        $source = $fund->criteria->sole('record_type_key', $date->key);
+        $dependency->forceFill([...$literal, 'operator' => '!=', 'value' => '2020-01-01'])->save();
+
+        foreach ([
+            [false, '01-01-2020', false],
+            [false, '2020-01-01', false],
+            [false, '02-01-2020', true],
+            [false, '2020-01-02', true],
+            [true, '01-01-2020', false],
+            [true, '2020-01-01', false],
+            [true, '02-01-2020', true],
+            [true, '2020-01-02', true],
+        ] as [$completedYears, $value, $applies]) {
+            $source->update(['compare_as_completed_years' => $completedYears]);
+            $requester = $this->makeIdentity($this->makeUniqueEmail(), $this->makeUniqueBsn());
+            $records = [$count, $this->makeRequestCriterionValue($fund, $date->key, $value)];
+            $withAnswer = [...$records, $dependent];
+
+            $this
+                ->makeFundRequest($requester, $fund, $applies ? $records : $withAnswer, false)
+                ->assertJsonValidationErrors('records');
+
+            $this->makeFundRequest($requester, $fund, $applies ? $withAnswer : $records, false)->assertSuccessful();
+
+            $request = $fund->fund_requests()->whereBelongsTo($requester, 'identity')->sole();
+            $this->assertSame($value, $request->records->sole('record_type_key', $date->key)->value);
+        }
     }
 
     /**

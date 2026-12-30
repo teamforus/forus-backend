@@ -41,6 +41,7 @@ class PayoutsTest extends TestCase
     use MakesAssertStoreUploadedCsvFile;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundPayoutSettingsWhileNotAllowed(): void
@@ -55,6 +56,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundPayoutSettingsWhileAllowed(): void
@@ -69,6 +71,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundPayoutSettingsUpdatePresets(): void
@@ -105,6 +108,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutCreateSuccess(): void
@@ -142,6 +146,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutCreateValidationErrors(): void
@@ -202,6 +207,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherBackedPayoutCreateWithCustomAmount(): void
@@ -250,6 +256,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherBackedPayoutCreateWithPresetAmount(): void
@@ -277,6 +284,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherBackedPayoutRejectsIdentityMismatch(): void
@@ -299,6 +307,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherBackedPayoutRejectsVoucherFromAnotherFund(): void
@@ -313,6 +322,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherBackedPayoutRejectsInsufficientBalance(): void
@@ -331,6 +341,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherBackedPayoutRequiresVoucherPermission(): void
@@ -362,6 +373,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherBackedPayoutCancellationRestoresBalance(): void
@@ -396,6 +408,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorTransactionAndPayoutListsIncludeCanceledPayouts(): void
@@ -440,6 +453,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherBackedPayoutCannotBeUpdated(): void
@@ -467,6 +481,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherBackedPayoutRequiresStoredBankAccountSource(): void
@@ -501,6 +516,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorVoucherBackedPayoutRejectsIneligibleVouchers(): void
@@ -536,6 +552,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutCreateBatchSuccess(): void
@@ -564,6 +581,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutCreateBatchValidationErrors(): void
@@ -1412,6 +1430,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutFundRequestUsingFormula(): void
@@ -1428,6 +1447,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutFundRequestUsingCustomAmount(): void
@@ -1441,6 +1461,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutFundRequestUsingCustomAmountWhenFormulaIsMissing(): void
@@ -1455,6 +1476,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutFundRequestUsingCustomPreset(): void
@@ -1474,6 +1496,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutDelayTime(): void
@@ -1503,6 +1526,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutCancel(): void
@@ -1580,6 +1604,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPayoutBatchStoreUploadedCsvFile(): void
@@ -1709,6 +1734,7 @@ class PayoutsTest extends TestCase
 
     /**
      * @param int $voucherAmount
+     * @throws Throwable
      * @return array{
      *     organization: Organization,
      *     fund: Fund,
@@ -1782,6 +1808,7 @@ class PayoutsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return FundRequest
      */
     protected function makePayoutFundRequest(): FundRequest

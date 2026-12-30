@@ -57,6 +57,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Test the approval of a fund request with a predefined amount preset.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestApproveWithAmountPresets()
@@ -100,6 +101,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Test the approval of a fund request with a custom amount.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestApproveWithCustomAmount()
@@ -135,6 +137,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Tests the assignment of a partner BSN to a fund request.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestAssignPartnerBsn()
@@ -203,6 +206,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Tests the access permissions for employees based on their role and organization affiliation.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestAccessibleByEmployees()
@@ -249,6 +253,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Tests the functionality of employees assigning and resigning fund requests.
      *
+     * @throws Throwable
      * @return void
      */
     public function testEmployeeSelfAssigningFundRequests()
@@ -283,6 +288,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Tests the functionality of assigning an employee to a fund request by a supervisor.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestAssignEmployeeBySupervisor()
@@ -324,6 +330,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Test the functionality of answering a fund request clarification.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestClarificationAnswer()
@@ -370,6 +377,7 @@ class FundRequestValidatorTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testClarificationReplyLinksAssignedValidatorToFundRequest(): void
@@ -433,6 +441,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Test the functionality of listing fund request clarifications.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestClarificationsIndex(): void
@@ -466,6 +475,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Tests the visibility of fund requests based on different state groups.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestFilterByStateGroup()
@@ -660,6 +670,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Check that record groups are filtered by scope (groups from other funds and organizations are excluded).
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordGroupsFilterByScope(): void
@@ -766,6 +777,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Check that record type overlaps are assigned by priority and empty groups are filtered out.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordGroupsAssignByPriority(): void
@@ -826,6 +838,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Check that ungrouped records are listed under a "Without group" bucket only when needed.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordGroupsIncludeUngroupedBucket(): void
@@ -895,6 +908,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Check that BSN records are hidden when bsn_enabled is false and groups update accordingly.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordGroupsRespectBsnVisibility(): void
@@ -975,6 +989,7 @@ class FundRequestValidatorTest extends TestCase
     /**
      * Check that record_groups record_ids match visible records and records JSON is a list.
      *
+     * @throws Throwable
      * @return void
      */
     public function testFundRequestRecordGroupsRecordIds(): void
@@ -1073,6 +1088,7 @@ class FundRequestValidatorTest extends TestCase
 
     /**
      * @param bool $requireFiles
+     * @throws Throwable
      * @return Fund
      */
     protected function setupNewFundAndCriteria(bool $requireFiles = false): Fund

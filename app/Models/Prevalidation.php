@@ -6,6 +6,7 @@ use App\Helpers\Arr;
 use App\Models\Traits\HasDbTokens;
 use App\Scopes\Builders\PrevalidationQuery;
 use App\Scopes\Builders\VoucherQuery;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
@@ -265,6 +266,7 @@ class Prevalidation extends Model
         array $overwriteKeys,
     ): EloquentCollection|array {
         $primaryKeyName = $fund->fund_config->csv_primary_key;
+        $referenceDate = $fund->effectiveReferenceDate();
         $topUpKeys = Arr::pluck($topUps, 'key');
         $updateKeys = [...$topUpKeys, ...$overwriteKeys];
 
@@ -274,7 +276,15 @@ class Prevalidation extends Model
 
         $data = static::prepareDataForUpdate($employee, $fund, $data, $updateKeys);
 
-        $prevalidations = array_map(static function (array $records) use ($fund, $updateKeys, $topUpKeys, $topUps, $fundPrevalidationPrimaryKey, $employee) {
+        $prevalidations = array_map(static function (array $records) use (
+            $fund,
+            $referenceDate,
+            $updateKeys,
+            $topUpKeys,
+            $topUps,
+            $fundPrevalidationPrimaryKey,
+            $employee,
+        ) {
             if (in_array($records['primaryKey'], $updateKeys, true)) {
                 // find existing prevalidation to be updated
                 $prevalidation = Prevalidation::where([
@@ -309,7 +319,13 @@ class Prevalidation extends Model
                     return $topUp['key'] === $records['primaryKey'];
                 }))['voucher_id'] ?? null;
 
-                if (!$prevalidation->makeVoucherTopUp($employee, $fund, $records['primaryKey'], $voucherId)) {
+                if (!$prevalidation->makeVoucherTopUp(
+                    $employee,
+                    $fund,
+                    $records['primaryKey'],
+                    $voucherId,
+                    $referenceDate,
+                )) {
                     throw new RuntimeException('Kan geen opwaardeertransactie uitvoeren voor ' . $records['primaryKey']);
                 }
             }
@@ -362,12 +378,18 @@ class Prevalidation extends Model
      * @param Fund $fund
      * @param string $primaryKey
      * @param string|int $voucherId
+     * @param CarbonImmutable $referenceDate
      * @return bool
      */
-    public function makeVoucherTopUp(Employee $employee, Fund $fund, string $primaryKey, string|int $voucherId): bool
-    {
+    public function makeVoucherTopUp(
+        Employee $employee,
+        Fund $fund,
+        string $primaryKey,
+        string|int $voucherId,
+        CarbonImmutable $referenceDate,
+    ): bool {
         $voucher = $this->findVoucherForTopUp($employee, $fund, $primaryKey, $voucherId);
-        $diff = $voucher ? $this->calcVoucherTopUpAmount($fund, $voucher) : null;
+        $diff = $voucher ? $this->calcVoucherTopUpAmount($fund, $voucher, $referenceDate) : null;
 
         if ($voucher && $diff > 0) {
             $voucher->makeSponsorTopUpTransaction($employee, $diff, 'Top up-transactie vanwege gewijzigde gegevens.');
@@ -439,14 +461,16 @@ class Prevalidation extends Model
      */
     public static function getCollectionState(Fund $fund, array $data): array
     {
-        return array_map(static function ($row) use ($fund) {
+        $referenceDate = $fund->effectiveReferenceDate();
+
+        return array_map(static function ($row) use ($fund, $referenceDate) {
             ksort($row);
 
             return [
                 'data' => $row,
                 'uid_hash' => hash('sha256', $row[$fund->fund_config->csv_primary_key]),
                 'records_hash' => hash('sha256', json_encode($row)),
-                'records_amount' => currency_format($fund->amountForIdentity(null, records: $row)),
+                'records_amount' => currency_format($fund->amountForIdentity(null, $row, $referenceDate)),
             ];
         }, $data);
     }
@@ -589,19 +613,20 @@ class Prevalidation extends Model
     /**
      * @param Fund $fund
      * @param Voucher $voucher
+     * @param CarbonImmutable $referenceDate
      * @return string|null
      */
-    protected function calcVoucherTopUpAmount(Fund $fund, Voucher $voucher): ?string
+    protected function calcVoucherTopUpAmount(Fund $fund, Voucher $voucher, CarbonImmutable $referenceDate): ?string
     {
         $records = $this->records()->get()
             ->mapWithKeys(fn (PrevalidationRecord $record) => [$record->record_type->key => $record->value])
             ->toArray();
 
-        if ($fund->matchingBudgetFormulas($records)->isEmpty()) {
+        if ($fund->matchingBudgetFormulas($records, $referenceDate)->isEmpty()) {
             return null;
         }
 
-        $amount = $fund->amountForIdentity(identity: null, records: $records);
+        $amount = $fund->amountForIdentity(identity: null, records: $records, referenceDate: $referenceDate);
 
         return currency_format($amount - $voucher->amount_total);
     }

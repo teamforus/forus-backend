@@ -388,6 +388,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryProfileRecords(): void
@@ -486,6 +487,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByExcludeId(): void
@@ -537,6 +539,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByHouseholdId(): void
@@ -581,6 +584,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByExcludeRelationId(): void
@@ -626,6 +630,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByBirthDate(): void
@@ -670,6 +675,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByPostalCode(): void
@@ -701,6 +707,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByCity(): void
@@ -732,6 +739,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByMunicipalityName(): void
@@ -764,6 +772,7 @@ class IdentitiesSearchTest extends SearchTestCase
 
     /**
      * @param string $filter
+     * @throws Throwable
      * @return void
      */
     public function testFiltersBySessionActivity(string $filter = 'last_activity'): void
@@ -825,6 +834,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersBySessionLogin(): void
@@ -833,6 +843,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByProfileRecords(): void
@@ -901,6 +912,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersBySessionActivity(): void
@@ -985,6 +997,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAtOrId(): void
@@ -1029,6 +1042,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByEmailOrBsn(): void
@@ -1070,6 +1084,7 @@ class IdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByType(): void
@@ -1159,6 +1174,7 @@ class IdentitiesSearchTest extends SearchTestCase
      * @param Fund $fund
      * @param string $iban
      * @param string $ibanName
+     * @throws Throwable
      * @return FundRequest
      */
     private function makeTestFundRequestAsBankAccount(

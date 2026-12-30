@@ -2,6 +2,7 @@
 
 namespace App\Rules\FundRequests\RecordTypes;
 
+use App\Helpers\RecordDate;
 use App\Helpers\Validation;
 use App\Models\FundCriterion;
 use App\Rules\BaseRule;
@@ -142,7 +143,7 @@ abstract class BaseRecordTypeRule extends BaseRule
      */
     protected function isValidDate(mixed $value): bool
     {
-        return Validation::check($value, "required|date|date_format:$this->dateFormat")->passes();
+        return RecordDate::parse($value) !== null;
     }
 
     /**

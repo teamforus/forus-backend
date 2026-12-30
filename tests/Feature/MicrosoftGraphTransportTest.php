@@ -24,6 +24,7 @@ use Tests\Traits\FakesMicrosoftGraph;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestIdentities;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class MicrosoftGraphTransportTest extends TestCase
 {
@@ -36,6 +37,7 @@ class MicrosoftGraphTransportTest extends TestCase
     use MakesTestOrganizations;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testMailUsesDefaultMailerWithoutCustomConfiguration(): void
@@ -62,6 +64,7 @@ class MicrosoftGraphTransportTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testQueuedMailUsesImplementationSpecificGraphConfiguration(): void
@@ -123,6 +126,7 @@ class MicrosoftGraphTransportTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testQueuedMailUsesCurrentImplementationGraphConfiguration(): void
@@ -178,6 +182,7 @@ class MicrosoftGraphTransportTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testMailNotUseMicrosoftGraphWhenNotUsingCustomMailer(): void
@@ -210,6 +215,7 @@ class MicrosoftGraphTransportTest extends TestCase
      * The email log has the mailbox of Microsoft Graph as sender (the address the email is really sent from),
      * the mails which don't use the custom mailer keep the sender of the implementation.
      *
+     * @throws Throwable
      * @return void
      */
     public function testEmailLogHasMicrosoftGraphMailboxAsSender(): void

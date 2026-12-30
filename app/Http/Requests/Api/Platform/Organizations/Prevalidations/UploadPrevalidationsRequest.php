@@ -38,8 +38,9 @@ class UploadPrevalidationsRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $fund = Fund::find($this->input('fund_id'));
+        $fund = Fund::with('criteria.fund_criterion_rules')->find($this->input('fund_id'));
 
+        $referenceDate = $fund?->effectiveReferenceDate();
         $search = new RecordTypeSearch([], RecordType::query());
         $recordTypes = $search->query()->get()->keyBy('key');
 
@@ -54,7 +55,7 @@ class UploadPrevalidationsRequest extends BaseFormRequest
             'data' => [
                 'required',
                 'array',
-                new PrevalidationDataRule($fund),
+                new PrevalidationDataRule($fund, referenceDate: $referenceDate),
             ],
             'data.*' => [
                 'required',
@@ -62,7 +63,7 @@ class UploadPrevalidationsRequest extends BaseFormRequest
                 'min:1',
             ],
             'data.*.*' => [
-                new PrevalidationDataItemRule($recordTypes, $fund, $data),
+                new PrevalidationDataItemRule($recordTypes, $fund, $data, $referenceDate),
             ],
             'overwrite' => 'nullable|array',
             'overwrite.*' => 'required',

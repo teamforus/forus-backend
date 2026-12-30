@@ -89,6 +89,52 @@ trait MakesTestFundRequests
     }
 
     /**
+     * @param Fund $fund
+     * @return array{RecordType, RecordType}
+     */
+    protected function makeAgeDependentCriteria(Fund $fund): array
+    {
+        $birthDate = $this->makeCriteriaRecordType(
+            $fund->organization,
+            RecordType::TYPE_DATE,
+            RecordType::CONTROL_TYPE_DATE,
+        );
+
+        $answer = $this->makeCriteriaRecordType(
+            $fund->organization,
+            RecordType::TYPE_STRING,
+            RecordType::CONTROL_TYPE_TEXT,
+        );
+
+        $this->makeFundCriteria($fund, [[
+            'record_type_key' => $birthDate->key,
+            'title' => 'Birth date',
+            'show_attachment' => false,
+            'operator' => '*',
+            'value' => '',
+            'compare_as_completed_years' => true,
+            'min' => '0',
+            'max' => '6',
+            'step' => 'Application details',
+        ], [
+            'record_type_key' => $answer->key,
+            'title' => 'Answer for under sixes',
+            'show_attachment' => false,
+            'operator' => '*',
+            'value' => '',
+            'step' => 'Application details',
+            'rules' => [[
+                'record_type_key' => $birthDate->key,
+                'compare_as_completed_years' => true,
+                'operator' => '<',
+                'value' => '6',
+            ]],
+        ]]);
+
+        return [$birthDate, $answer];
+    }
+
+    /**
      * @param FundRequest $fundRequest
      * @param FundRequestRecord $fundRequestRecord
      * @param string|int $value
@@ -195,6 +241,7 @@ trait MakesTestFundRequests
      * @param Identity $requester
      * @param Fund $fund
      * @param array $records
+     * @throws Throwable
      * @return FundRequest
      */
     protected function setCriteriaAndMakeFundRequest(Identity $requester, Fund $fund, array $records): FundRequest
@@ -215,6 +262,7 @@ trait MakesTestFundRequests
     /**
      * @param Fund $fund
      * @param Identity $identity
+     * @throws Throwable
      * @return FundRequest
      */
     protected function makeFundRequestForIdentity(Fund $fund, Identity $identity): FundRequest
@@ -240,6 +288,7 @@ trait MakesTestFundRequests
      * @param string $recordTypeKey
      * @param string|int $value
      * @param array $criteria
+     * @throws Throwable
      * @return FundRequest
      */
     protected function makeFundRequestWithRecord(

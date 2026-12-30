@@ -205,6 +205,7 @@ class ProductExclusionsTest extends TestCase
 
     /**
      * @param Organization $organization
+     * @throws Throwable
      * @return Fund[]
      */
     protected function makeFunds(Organization $organization): array

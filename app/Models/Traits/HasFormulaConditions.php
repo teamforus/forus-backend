@@ -3,6 +3,7 @@
 namespace App\Models\Traits;
 
 use App\Models\FundFormulaCondition;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -12,12 +13,13 @@ trait HasFormulaConditions
 {
     /**
      * @param array<string, mixed> $values
+     * @param CarbonImmutable $referenceDate
      * @return bool
      */
-    public function matchesConditions(array $values): bool
+    public function matchesConditions(array $values, CarbonImmutable $referenceDate): bool
     {
         foreach ($this->conditions as $condition) {
-            if (!$condition->matchesValue($values[$condition->record_type->key] ?? null)) {
+            if (!$condition->matchesValue($values[$condition->record_type->key] ?? null, $referenceDate)) {
                 return false;
             }
         }

@@ -79,6 +79,7 @@ class FundRequestsExportTest extends DuskTestCase
 
     /**
      * @param Fund $fund
+     * @throws Throwable
      * @return FundRequest
      */
     protected function prepareData(Fund $fund): FundRequest

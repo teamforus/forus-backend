@@ -38,6 +38,7 @@ class ProductReservationTest extends TestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testReservationWithBudgetVoucher(): void
@@ -134,6 +135,7 @@ class ProductReservationTest extends TestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testReservationWithBudgetVoucherAsGuest(): void
@@ -151,6 +153,7 @@ class ProductReservationTest extends TestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testReservationProviderWithBudgetVoucher(): void
@@ -480,6 +483,7 @@ class ProductReservationTest extends TestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testReservationDropsNonRequestedRequesterFields(): void
@@ -531,6 +535,7 @@ class ProductReservationTest extends TestCase
 
     /**
      * @throws Exception
+     * @throws Throwable
      * @return void
      */
     public function testReservationDropsNonRequestedRequesterFieldsWhenAddressIsGlobalAndOrganizationDisablesIt(): void

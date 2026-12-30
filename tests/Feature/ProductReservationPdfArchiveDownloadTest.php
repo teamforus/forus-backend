@@ -447,6 +447,7 @@ class ProductReservationPdfArchiveDownloadTest extends TestCase
 
     /**
      * @param File $file
+     * @throws Throwable
      * @return Identity
      */
     protected function attachProductReservationFileToProviderReservation(File $file): Identity

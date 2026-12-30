@@ -8,6 +8,7 @@ use App\Notifications\Organizations\Funds\FundProviderAppliedNotification;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
+use Throwable;
 
 class FundProviderAppliedNotificationTest extends TestCase
 {
@@ -15,6 +16,7 @@ class FundProviderAppliedNotificationTest extends TestCase
     use MakesTestFunds;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testProviderApplicationLinksSponsorToFundProvider(): void
@@ -53,6 +55,7 @@ class FundProviderAppliedNotificationTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testSponsorCanReadOlderProviderApplicationNotificationWithoutRoute(): void

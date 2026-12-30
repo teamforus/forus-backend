@@ -8,6 +8,7 @@ use App\Models\ProductCategory;
 use App\Searches\ProductCategorySearch;
 use App\Traits\DoesTesting;
 use Tests\Traits\MakesTestFunds;
+use Throwable;
 
 class ProductCategorySearchTest extends SearchTestCase
 {
@@ -52,6 +53,7 @@ class ProductCategorySearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByUsed(): void

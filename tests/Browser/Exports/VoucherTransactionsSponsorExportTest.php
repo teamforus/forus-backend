@@ -79,6 +79,7 @@ class VoucherTransactionsSponsorExportTest extends DuskTestCase
 
     /**
      * @param Fund $fund
+     * @throws Throwable
      * @return VoucherTransaction
      */
     protected function prepareData(Fund $fund): VoucherTransaction
