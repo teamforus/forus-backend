@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\CreatesApplication;
 use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
+use Throwable;
 
 class FundTrustedRecordsTest extends TestCase
 {
@@ -20,6 +21,7 @@ class FundTrustedRecordsTest extends TestCase
     use MakesTestFunds;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundConfigRecordsValidityDays(): void
@@ -49,6 +51,7 @@ class FundTrustedRecordsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundConfigRecordsValidityStartDay(): void

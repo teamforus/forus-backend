@@ -126,6 +126,7 @@ class FundStatisticsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOnlyPaidTransactionsAreCountedTowardsBalanceSpent(): void

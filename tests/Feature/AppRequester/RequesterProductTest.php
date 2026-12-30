@@ -5,6 +5,7 @@ namespace Tests\Feature\AppRequester;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
+use Throwable;
 
 class RequesterProductTest extends TestCase
 {
@@ -12,6 +13,7 @@ class RequesterProductTest extends TestCase
     use MakesTestFunds;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testListAndDetailsShowTheRequesterPriceAndPaymentSourceForEachFund(): void
@@ -20,14 +22,19 @@ class RequesterProductTest extends TestCase
         $voucherFund = $this->makeTestFund($sponsor);
         $externalFund = $this->makeTestFund($sponsor, fundConfigsData: ['show_payment_source' => true]);
         $provider = $this->makeTestProviderOrganization($this->makeIdentity());
-        $product = $this->makeTestProduct($provider, 100);
+        $product = $this->makeTestProduct($provider, 100, attributes: ['expire_at' => today()->addMonth()]);
 
         $this->addProductToFund($voucherFund, $product, false);
         $this->addProductToFund($externalFund, $product, false);
+
+        $product->getFundProviderProduct($voucherFund)->update(['limit_per_identity_unlimited' => true]);
+
         $product->getFundProviderProduct($externalFund)->update([
             'payment_type' => 'subsidy',
             'amount' => 30,
             'payment_source' => 'external',
+            'limit_per_identity' => 0,
+            'limit_per_identity_unlimited' => false,
         ]);
 
         $headers = $this->makeRequesterAppHeaders();
@@ -41,6 +48,9 @@ class RequesterProductTest extends TestCase
 
             $funds = collect($row['funds'])->keyBy('id');
 
+            $this->assertNull($funds[$voucherFund->id]['limit']);
+            $this->assertSame(0, $funds[$externalFund->id]['limit']);
+            $this->assertSame($product->expire_at->toDateString(), $funds[$externalFund->id]['expire_at']);
             $this->assertSame(currency_format_locale(100), $funds[$voucherFund->id]['user_price']['value']);
             $this->assertSame('voucher', $funds[$voucherFund->id]['payment_source']);
             $this->assertSame(currency_format_locale(70), $funds[$externalFund->id]['user_price']['value']);
@@ -63,6 +73,7 @@ class RequesterProductTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testRemovingABookmarkOnlyChangesTheCurrentRequestersProducts(): void

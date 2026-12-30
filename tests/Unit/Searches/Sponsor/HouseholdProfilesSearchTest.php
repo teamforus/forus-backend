@@ -10,6 +10,7 @@ use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestHousehold;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Unit\Searches\SearchTestCase;
+use Throwable;
 
 class HouseholdProfilesSearchTest extends SearchTestCase
 {
@@ -29,6 +30,7 @@ class HouseholdProfilesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQueryAndOrganizationId(): void
@@ -65,6 +67,7 @@ class HouseholdProfilesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void

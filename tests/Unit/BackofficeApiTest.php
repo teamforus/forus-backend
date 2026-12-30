@@ -145,6 +145,7 @@ class BackofficeApiTest extends TestCase
      * simulates receiving and first use reports, asserts log fields,
      * and sends logs through an artisan command.
      *
+     * @throws Throwable
      * @return void
      */
     public function testReceivedAndFirstUseRequest(): void
@@ -204,6 +205,7 @@ class BackofficeApiTest extends TestCase
      * simulates log sending, and asserts the correct state and attempt count of
      * the backoffice logs. It also tests different scenarios including error states
      * and maintenance periods to ensure the retry logic behaves as expected.
+     * @throws Throwable
      */
     public function testSendingLogRetries(): void
     {
@@ -291,6 +293,7 @@ class BackofficeApiTest extends TestCase
      * This method sets up a test fund with an invalid backoffice key, simulates the API response,
      * and asserts that the response code is 403 and the error message is "Invalid Access Token."
      * It also verifies the correctness of the log fields.
+     * @throws Throwable
      */
     public function testEligibilityCheckWithInvalidAuthorizationToken(): void
     {
@@ -320,6 +323,7 @@ class BackofficeApiTest extends TestCase
      * configures responses, and checks if the backoffice API correctly
      * returns a 422 response code and an error message indicating an
      * invalid fund key.
+     * @throws Throwable
      */
     public function testInvalidFundKey(): void
     {
@@ -341,6 +345,7 @@ class BackofficeApiTest extends TestCase
      *
      * This test ensures that when a BSN that is not exactly 9 characters long is provided,
      * the backoffice API returns a 422 Unprocessable Entity status code along with an appropriate error message.
+     * @throws Throwable
      */
     public function testInvalidBsnFormat(): void
     {
@@ -358,6 +363,7 @@ class BackofficeApiTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testErrorResponse(): void
@@ -380,6 +386,7 @@ class BackofficeApiTest extends TestCase
      * This method generates test certificates, sets up a fund, configures responses to simulate
      * maintenance mode, and checks if the eligibility check returns the expected 503 status code
      * with a 'Maintenance mode.' message.
+     * @throws Throwable
      */
     public function testMaintenanceResponse(): void
     {

@@ -74,6 +74,10 @@ class FundRequestPolicy
             return $this->deny(__('policies.fund_requests.fund_not_active'));
         }
 
+        if (!$fund->fund_config->allow_fund_requests) {
+            return $this->deny(__('policies.misc.unauthorized_action'));
+        }
+
         if ($fund->fund_config->implementation->digid_required && !$identity->bsn) {
             return $this->deny(__('policies.fund_requests.bsn_is_required'));
         }

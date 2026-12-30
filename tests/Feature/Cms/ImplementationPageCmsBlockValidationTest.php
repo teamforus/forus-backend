@@ -6,6 +6,7 @@ use App\Models\ImplementationPage;
 use App\Models\Organization;
 use App\Services\CmsService\ImplementationBlocks\Configs\BannerCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\CalloutCmsBlockConfig;
+use App\Services\CmsService\ImplementationBlocks\Configs\CardsCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\FaqCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\InfoCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\LinkPanelsCmsBlockConfig;
@@ -48,6 +49,7 @@ class ImplementationPageCmsBlockValidationTest extends ImplementationCmsTestCase
             CalloutCmsBlockConfig::KEY,
             FaqCmsBlockConfig::KEY,
             LinkPanelsCmsBlockConfig::KEY,
+            CardsCmsBlockConfig::KEY,
             ProvidersMapCmsBlockConfig::KEY,
             ProductCategoriesCmsBlockConfig::KEY,
             ProductShowcaseCmsBlockConfig::KEY,

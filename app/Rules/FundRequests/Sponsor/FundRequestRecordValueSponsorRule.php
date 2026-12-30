@@ -42,9 +42,11 @@ class FundRequestRecordValueSponsorRule extends BaseFundRequestRule
 
             $values = array_merge($recordsValues, $values);
 
-            $validator = static::validateRecordValue($this->record->fund_criterion, $value);
+            $referenceDate = $this->fund->effectiveReferenceDate();
+            $criterion = $this->record->fund_criterion;
+            $validator = static::validateRecordValue($criterion, $value, referenceDate: $referenceDate);
 
-            if (!$this->record->fund_criterion->isExcludedByRules($values) && !$validator->passes()) {
+            if (!$criterion->isExcludedByRules($values, referenceDate: $referenceDate) && !$validator->passes()) {
                 return $this->reject($validator->errors()->first('value'));
             }
 

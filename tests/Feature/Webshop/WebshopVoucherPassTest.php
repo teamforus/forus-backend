@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Webshop;
 
+use App\Models\Implementation;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 use Tests\Traits\MakesTestVoucherPasses;
@@ -136,12 +137,80 @@ class WebshopVoucherPassTest extends TestCase
             ->assertJsonPath('data.owner_birth_date', '1990-05-12')
             ->assertJsonPath('data.owner_municipality_code', '0363');
 
+        $this->apiGetWebshopPassRequest($passWithoutOwnerProfile, $headers)->assertForbidden();
+
+        $general = [...$headers, 'Client-Key' => Implementation::KEY_GENERAL];
+
         $this
-            ->apiGetWebshopPassRequest($passWithoutOwnerProfile, $headers)
+            ->apiGetWebshopPassRequest($passWithoutOwnerProfile, $general)
             ->assertOk()
             ->assertJsonPath('data.owner_name', null)
             ->assertJsonPath('data.owner_birth_date', null)
             ->assertJsonPath('data.owner_municipality_code', null);
+    }
+
+    /**
+     * Funds linked directly to a pass override those inherited from its type when determining webshop access.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testWebshopPassAccessFollowsExplicitFundsBeforeTypeFunds(): void
+    {
+        [
+            'sharedPass' => $pass,
+            'organization' => $organization,
+            'owner' => $owner,
+            'target' => $target,
+            'fund' => $fund,
+            'targetHeaders' => $headers,
+        ] = $this->makeSharedVoucherPassFixture();
+
+        $otherFund = $this->makeTestFund($organization, implementation: $this->makeTestImplementation($organization));
+        $pass->explicit_funds()->attach($otherFund);
+        $otherFund->update(['archived' => true]);
+        $emptyPass = $this->makeTestVoucherPass($organization, $owner, $target);
+
+        $ownerHeaders = $this->makeWebshopHeaders($owner, $fund);
+        $otherHeaders = $this->makeWebshopHeaders($owner, $otherFund);
+        $general = [...$headers, 'Client-Key' => Implementation::KEY_GENERAL];
+
+        foreach ([$headers, $ownerHeaders] as $viewer) {
+            $this->apiGetWebshopPassesRequest($viewer)->assertOk()->assertJsonPath('meta.total', 0);
+            $this->apiGetWebshopPassRequest($pass, $viewer)->assertForbidden();
+            $this->apiGetWebshopPassVouchersRequest($pass, $viewer)->assertForbidden();
+            $this->apiGetWebshopPassTransactionsRequest($pass, $viewer)->assertForbidden();
+            $this->apiGetWebshopPassReservationsRequest($pass, $viewer)->assertForbidden();
+        }
+
+        $this->apiGetWebshopPassRequest($emptyPass, $headers)->assertForbidden();
+        $this->apiGetWebshopPassRequest($emptyPass, $general)->assertOk()->assertJsonPath('data.fund_ids', []);
+        $this->apiGetWebshopPassesRequest($general)->assertOk()->assertJsonPath('meta.total', 2);
+
+        $this->apiUpdateWebshopPassDeactivation($pass, $ownerHeaders, true)->assertForbidden();
+        $this->assertFalse($pass->refresh()->deactivated_by_owner);
+
+        $this
+            ->apiUpdateWebshopPassDeactivation($pass, $otherHeaders, true)
+            ->assertOk()
+            ->assertJsonPath('data.can_reactivate', true);
+
+        $this
+            ->apiGetWebshopPassesRequest($ownerHeaders, ['state' => 'deactivated'])
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this
+            ->apiGetWebshopPassesRequest($otherHeaders, ['state' => 'deactivated'])
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $pass->id);
+
+        $this->apiUpdateWebshopPassDeactivation($pass, $ownerHeaders, false)->assertForbidden();
+
+        $this
+            ->apiUpdateWebshopPassDeactivation($pass, $otherHeaders, false)
+            ->assertOk()
+            ->assertJsonPath('data.state', 'active');
     }
 
     /**

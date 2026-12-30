@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Tests\Traits\MakesTestBankConnections;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class AnnouncementSearchTest extends SearchTestCase
 {
@@ -28,6 +29,7 @@ class AnnouncementSearchTest extends SearchTestCase
     protected Organization $otherOrganization;
 
     /**
+     * @throws Throwable
      * @return void
      */
     protected function setUp(): void

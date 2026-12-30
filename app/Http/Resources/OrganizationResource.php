@@ -38,6 +38,21 @@ class OrganizationResource extends BaseJsonResource
     ];
 
     /**
+     * @param string|null $append
+     * @return array
+     */
+    public static function load(?string $append = null): array
+    {
+        $loads = parent::load($append);
+
+        if ($append === null && BaseFormRequest::createFrom(request())->isProviderDashboard()) {
+            $loads[] = 'fund_providers_allowed_pass_checkout:id,organization_id';
+        }
+
+        return $loads;
+    }
+
+    /**
      * Transform the resource into an array.
      *
      * @param Request $request
@@ -139,6 +154,9 @@ class OrganizationResource extends BaseJsonResource
             ]),
             'show_identity_provider_profile_status' => $organization->showsIdentityProviderProfileStatus(),
             ...$request->isProviderDashboard() ? [
+                ...$organization->relationLoaded('fund_providers_allowed_pass_checkout') ? [
+                    'can_checkout_passes' => $organization->fund_providers_allowed_pass_checkout->isNotEmpty(),
+                ] : [],
                 'allow_extra_payments_by_sponsor' => $organization->canUseExtraPaymentsAsProvider(),
                 'can_receive_extra_payments' => $organization->canReceiveExtraPayments(),
                 'can_view_provider_extra_payments' => $organization->canViewExtraPaymentsAsProvider(),

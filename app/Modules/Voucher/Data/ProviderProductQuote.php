@@ -16,6 +16,7 @@ final readonly class ProviderProductQuote
     /**
      * @param FundProviderProduct|null $approval
      * @param ProductPaymentSource $paymentSource
+     * @param string $productPrice
      * @param string $requesterPrice
      * @param string $providerSettlement
      * @param string $voucherDebit
@@ -25,6 +26,7 @@ final readonly class ProviderProductQuote
     private function __construct(
         public ?FundProviderProduct $approval,
         public ProductPaymentSource $paymentSource,
+        public string $productPrice,
         public string $requesterPrice,
         public string $providerSettlement,
         public string $voucherDebit,
@@ -113,7 +115,15 @@ final readonly class ProviderProductQuote
         ) {
             $issuedAmount = currency_format($voucher->amount);
 
-            return new self($approval, $paymentSource, $issuedAmount, $issuedAmount, $issuedAmount, '0.00');
+            return new self(
+                $approval,
+                $paymentSource,
+                productPrice: $issuedAmount,
+                requesterPrice: $issuedAmount,
+                providerSettlement: $issuedAmount,
+                voucherDebit: $issuedAmount,
+                extraCash: '0.00',
+            );
         }
 
         return self::calculate(
@@ -143,6 +153,7 @@ final readonly class ProviderProductQuote
             return new self(
                 $approval,
                 $paymentSource,
+                $price,
                 $payment->amountExternal,
                 $payment->amountSponsor,
                 '0.00',
@@ -162,11 +173,30 @@ final readonly class ProviderProductQuote
         return new self(
             $approval,
             $paymentSource,
+            $price,
             $requesterPrice,
             bcsub($price, $extraCash, 2),
             bcsub($requesterPrice, $extraCash, 2),
             $extraCash,
         );
+    }
+
+    /**
+     * @param string|null $remaining
+     * @return bool
+     */
+    public function isWithinCheckoutLimits(?string $remaining): bool
+    {
+        return $this->hasValidPaymentSplit() && $this->fitsFundAmountLimit($remaining);
+    }
+
+    /**
+     * @param string|null $remaining
+     * @return bool
+     */
+    public function fitsFundAmountLimit(?string $remaining): bool
+    {
+        return $remaining === null || bccomp($this->voucherDebit, $remaining, 2) <= 0;
     }
 
     /**

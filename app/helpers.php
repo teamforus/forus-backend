@@ -6,11 +6,7 @@ use App\Services\Forus\Session\Services\Browser;
 use App\Services\Forus\Session\Services\Data\AgentData;
 use App\Services\TokenGeneratorService\TokenGenerator;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Database\Query\Builder as QBuilder;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 if (!function_exists('format_datetime_locale')) {
@@ -133,23 +129,6 @@ if (!function_exists('record_types_cached')) {
         return cache_optional('record_types', static function () {
             return (new RecordTypeSearch([], RecordType::query()))->query()->get()->toArray();
         }, $minutes, null, $reset);
-    }
-}
-
-if (!function_exists('record_types_static')) {
-    /**
-     * @return RecordType[]|Builder[]|Collection|null
-     */
-    function record_types_static(): Collection|array|null
-    {
-        static $cache = null;
-
-        if ($cache === null) {
-            $search = new RecordTypeSearch([], RecordType::query());
-            $cache = $search->query()->get();
-        }
-
-        return $cache->keyBy('key');
     }
 }
 
@@ -321,23 +300,6 @@ if (!function_exists('user_agent_data')) {
     function user_agent_data($user_agent = null): AgentData
     {
         return Browser::getAgentData($user_agent ?: request()->userAgent() ?: '');
-    }
-}
-
-if (!function_exists('query_to_sql')) {
-    /**
-     * Converts a query builder instance to its SQL representation with bindings.
-     *
-     * @param Builder|QBuilder|Relation $builder The query builder instance to convert.
-     * @return string The SQL representation of the query with bound values.
-     */
-    function query_to_sql(Builder|QBuilder|Relation $builder): string
-    {
-        $bindings = array_map(function ($binding) {
-            return '"' . htmlspecialchars($binding) . '"';
-        }, $builder->getBindings());
-
-        return str_replace_array('?', $bindings, $builder->toSql());
     }
 }
 

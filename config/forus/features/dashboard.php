@@ -12,8 +12,6 @@ return [
         'funds' => [
             // Enables criteria validation and syncing plus criteria update endpoints.
             'criteria' => env('FUND_CRITERIA_EDITABLE_BY_USER', false),
-            // Registers fund request routes and shows dashboard fund request sections.
-            'fund_requests' => env('ENABLE_FUND_REQUESTS_PANEL', true),
             // Enables formula product validation and syncing plus the editor.
             'formula_products' => env('FUND_FORMULA_PRODUCTS_EDITABLE_BY_USER', false),
         ],

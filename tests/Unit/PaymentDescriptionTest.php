@@ -26,6 +26,10 @@ class PaymentDescriptionTest extends TestCase
     use MakesTestOrganizationOffices;
     use MakesProductReservations;
 
+    /**
+     * @throws Throwable
+     * @return void
+     */
     public function testPaymentDescriptionForDirectPayments()
     {
         $transaction = $this->makeVoucherTransaction();
@@ -43,6 +47,7 @@ class PaymentDescriptionTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPaymentDescriptionForDirectPaymentsRespectsMaxLength(): void
@@ -57,6 +62,7 @@ class PaymentDescriptionTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPaymentDescriptionForSponsorPayouts(): void
@@ -75,6 +81,7 @@ class PaymentDescriptionTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPaymentDescriptionForRequesterPayoutsWithConfiguredNote(): void
@@ -97,6 +104,7 @@ class PaymentDescriptionTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPaymentDescriptionForRequesterPayoutsWithoutConfiguredNote(): void
@@ -120,6 +128,7 @@ class PaymentDescriptionTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPaymentDescriptionForRequesterPayoutsRespectsMaxLength(): void
@@ -159,6 +168,7 @@ class PaymentDescriptionTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testPaymentDescriptionWhenAllProviderFlagsDisabled(): void
@@ -301,6 +311,7 @@ class PaymentDescriptionTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return VoucherTransaction
      */
     private function makeVoucherTransaction(): VoucherTransaction

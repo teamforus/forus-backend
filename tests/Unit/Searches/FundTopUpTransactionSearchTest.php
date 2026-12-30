@@ -13,6 +13,7 @@ use Tests\Traits\MakesTestBankConnections;
 use Tests\Traits\MakesTestFundRequests;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class FundTopUpTransactionSearchTest extends SearchTestCase
 {
@@ -33,6 +34,7 @@ class FundTopUpTransactionSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -71,6 +73,7 @@ class FundTopUpTransactionSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByAmount(): void
@@ -93,6 +96,7 @@ class FundTopUpTransactionSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByCreatedAt(): void
@@ -132,6 +136,7 @@ class FundTopUpTransactionSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void
@@ -163,6 +168,7 @@ class FundTopUpTransactionSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByAmount(): void
@@ -191,6 +197,7 @@ class FundTopUpTransactionSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCodeAndIban(): void

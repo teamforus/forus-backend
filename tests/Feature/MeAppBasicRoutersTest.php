@@ -67,6 +67,7 @@ class MeAppBasicRoutersTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testProviderVoucherEndpoints(): void
@@ -105,6 +106,7 @@ class MeAppBasicRoutersTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testRequesterVoucherEndpoints(): void

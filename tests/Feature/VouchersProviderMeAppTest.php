@@ -240,6 +240,7 @@ class VouchersProviderMeAppTest extends TestCase
         );
 
         $this->assertSame($issuedVoucher->id, $transaction->voucher_id);
+        $this->assertSame('25.00', $transaction->product_price);
         $this->assertSame('voucher', $transaction->payment_source->value);
         $this->assertSame('25.00', currency_format($transaction->amount));
         $this->assertSame(1, $product->countSold());
@@ -460,6 +461,7 @@ class VouchersProviderMeAppTest extends TestCase
         $this->assertNull($transaction->amount_external_payment_method);
         $this->assertNull($transaction->price_before_discount);
         $this->assertNull($transaction->price_after_discount);
+        $this->assertNull($transaction->product_price);
         $this->assertSame($before, $this->paymentState($voucher));
     }
 
@@ -472,6 +474,32 @@ class VouchersProviderMeAppTest extends TestCase
             'provider' => [false],
             'fallback' => [true],
         ];
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testFreeProductPurchaseRecordsAZeroPrice(): void
+    {
+        [
+            'provider' => $provider,
+            'fundProvider' => $fundProvider,
+            'employee' => $employee,
+            'voucher' => $voucher,
+        ] = $this->makeVoucherCheckout();
+
+        $product = $this->makeTestProduct($provider, 0, attributes: ['price_type' => Product::PRICE_TYPE_FREE]);
+        $this->approveCheckoutOffer($fundProvider, $product);
+
+        $transaction = $this->makeProviderVoucherTransaction(
+            $voucher,
+            $provider,
+            ['product_id' => $product->id],
+            $employee->identity,
+        );
+
+        $this->assertSame('0.00', $transaction->product_price);
     }
 
     /**
@@ -524,6 +552,7 @@ class VouchersProviderMeAppTest extends TestCase
         $this->assertNull($transaction->amount_external_payment_method);
         $this->assertNull($transaction->price_before_discount);
         $this->assertNull($transaction->price_after_discount);
+        $this->assertNull($transaction->product_price);
         $this->assertSame([$balance, 1], $this->paymentState($voucher));
         $this->assertFalse($voucher->product_reservations()->exists());
         $this->assertFalse($voucher->product_vouchers()->exists());

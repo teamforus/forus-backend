@@ -2,21 +2,16 @@
 
 namespace App\Rules\ProductReservations;
 
-use App\Models\Enums\ProductPaymentSource;
 use App\Models\Product;
-use App\Models\ProductReservation;
-use App\Models\ReservationExtraPayment;
 use App\Models\Voucher;
+use App\Modules\ProductReservation\Services\ProductReservationEligibility;
 use App\Rules\BaseRule;
-use App\Scopes\Builders\ProductQuery;
 use App\Scopes\Builders\ProductSubQuery;
 use Exception;
-use Illuminate\Support\Facades\Config;
 
 class ProductIdToReservationRule extends BaseRule
 {
-    private int $throttleTotalPendingCount;
-    private int $throttleRecentlyCanceledCount;
+    private readonly ProductReservationEligibility $eligibility;
 
     /**
      * Create a new rule instance.
@@ -29,13 +24,17 @@ class ProductIdToReservationRule extends BaseRule
      */
     public function __construct(
         private readonly ?int $voucherId,
-        private readonly bool $throttle = false,
-        private readonly bool $allowExtraPayment = false,
-        private readonly bool $allowExternalPayment = false,
-        private readonly bool $forImmediateAcceptance = false,
+        bool $throttle = false,
+        bool $allowExtraPayment = false,
+        bool $allowExternalPayment = false,
+        bool $forImmediateAcceptance = false,
     ) {
-        $this->throttleTotalPendingCount = Config::get('forus.reservations.throttle_total_pending', 100);
-        $this->throttleRecentlyCanceledCount = Config::get('forus.reservations.throttle_recently_canceled', 10);
+        $this->eligibility = new ProductReservationEligibility(
+            $throttle,
+            $allowExtraPayment,
+            $allowExternalPayment,
+            $forImmediateAcceptance,
+        );
     }
 
     /**
@@ -54,7 +53,6 @@ class ProductIdToReservationRule extends BaseRule
             return $this->reject(__('validation.exists', ['attribute' => __('validation.attributes.voucher_id')]));
         }
 
-        /** @var Product|null $product */
         $product = ProductSubQuery::appendReservationStats([
             'voucher_id' => $voucher->id,
         ], Product::whereId($value))->first();
@@ -63,109 +61,8 @@ class ProductIdToReservationRule extends BaseRule
             return $this->reject(__('validation.product_reservation.product_not_found'));
         }
 
-        if ($product->isPayoutInformation()) {
-            return $this->reject(__('validation.product_reservation.product_is_informational'));
-        }
+        $error = $this->eligibility->checkEligibility($voucher, $product);
 
-        if (!$product->reservationsEnabled()) {
-            return $this->reject(__('validation.product_reservation.reservation_not_enabled'));
-        }
-
-        if ($product->sold_out) {
-            return $this->reject(__('validation.product_reservation.product_sold_out'));
-        }
-
-        if (!$voucher->fund->fund_config->allow_reservations) {
-            return $this->reject(__('validation.product_reservation.reservation_not_allowed_by_fund'));
-        }
-
-        $approval = $product->getFundProviderProduct($voucher->fund);
-
-        $error = $product->reservationPaymentError(
-            $voucher->fund,
-            $approval,
-            $this->allowExternalPayment,
-            $this->forImmediateAcceptance,
-        );
-
-        if ($error !== null) {
-            return $this->reject($error);
-        }
-
-        if ($product->paymentSourceFor($approval) === ProductPaymentSource::External) {
-            if (!$voucher->hasMinimumBalanceForExternalPayment()) {
-                return $this->reject(trans('validation.product_reservation.external_payment_min_balance'));
-            }
-        } elseif (
-            $voucher->needsOnlineExtraPayment($product, $approval) &&
-            !$this->isExtraPaymentEnabled($voucher, $product)
-        ) {
-            return $this->reject(__('validation.product_reservation.not_enough_voucher_funds'));
-        }
-
-        // validate total limit
-        if (!$this->hasStock($product['limit_total_available'] ?? null)) {
-            return $this->reject(__('validation.product_reservation.no_total_stock'));
-        }
-
-        // validate voucher limit
-        if (!$this->hasStock($product['limit_available'] ?? null)) {
-            return $this->reject(__('validation.product_reservation.no_identity_stock'));
-        }
-
-        // A waiting reservation already blocks a retry while Mollie is preparing the payment.
-        if ($this->allowExtraPayment && $product->product_reservations()
-            ->where('state', ProductReservation::STATE_WAITING)
-            ->where('voucher_id', $voucher->id)
-            ->whereDoesntHaveRelation('extra_payment', 'state', ReservationExtraPayment::STATE_PAID)
-            ->exists()) {
-            return $this->reject(__('validation.product_reservation.reservations_has_unpaid_extra'));
-        }
-
-        if ($this->throttle && $product->product_reservations()->whereIn(
-            'state',
-            [ProductReservation::STATE_PENDING]
-        )->where('voucher_id', $voucher->id)->count() >= $this->throttleTotalPendingCount) {
-            return $this->reject(__('validation.product_reservation.reservations_limit_reached', [
-                'count' => $this->throttleTotalPendingCount,
-            ]));
-        }
-
-        if ($this->throttle && $product->product_reservations()->where([
-            'voucher_id' => $voucher->id,
-            'state' => ProductReservation::STATE_CANCELED_BY_CLIENT,
-        ])->where('canceled_at', '>=', now()->subHour())->count() >= $this->throttleRecentlyCanceledCount) {
-            return $this->reject(__('validation.product_reservation.too_many_canceled_reservations_for_product', [
-                'count' => $this->throttleRecentlyCanceledCount,
-            ]));
-        }
-
-        // check validity
-        return ProductQuery::approvedForFundsAndActiveFilter(Product::query(), $voucher->fund_id)
-            ->where('id', $product->id)
-            ->exists() || $this->reject('Product not available.');
-    }
-
-    /**
-     * @param Voucher $voucher
-     * @param Product $product
-     * @return bool
-     */
-    protected function isExtraPaymentEnabled(Voucher $voucher, Product $product): bool
-    {
-        if (!$this->allowExtraPayment) {
-            return false;
-        }
-
-        return $product->reservationExtraPaymentsEnabled($voucher->fund, $voucher->amount_available);
-    }
-
-    /**
-     * @param ?int $limit
-     * @return bool
-     */
-    protected function hasStock(?int $limit): bool
-    {
-        return is_null($limit) || ($limit > 0);
+        return $error === null || $this->reject($error);
     }
 }

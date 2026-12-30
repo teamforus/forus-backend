@@ -12,6 +12,7 @@ use App\Models\Record;
 use App\Models\RecordType;
 use App\Models\RecordValidation;
 use App\Models\Voucher;
+use Throwable;
 
 trait MakesRequesterVoucherPayouts
 {
@@ -19,6 +20,7 @@ trait MakesRequesterVoucherPayouts
      * @param Organization $organization
      * @param Implementation|null $implementation
      * @param array $fundConfigsData
+     * @throws Throwable
      * @return Fund
      */
     protected function makePayoutEnabledFund(

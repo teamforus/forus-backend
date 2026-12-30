@@ -35,7 +35,9 @@ use App\Models\Prevalidation;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\Profile;
+use App\Models\RecordGroup;
 use App\Models\RecordType;
+use App\Models\RecordTypeOption;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
 use App\Modules\DCP\Models\DCPConnection;
@@ -43,8 +45,9 @@ use App\Modules\MobileReviewAccount\Models\MobileReviewAccount;
 use App\Modules\MobileReviewAccount\Services\MobileReviewAccountService;
 use App\Modules\RequesterImport\Models\RequesterImportRow;
 use App\Modules\RequesterImport\Services\RequesterImportProfileSyncService;
+use App\Modules\RequesterImport\Services\RequesterImportRowsService;
+use App\Modules\Voucher\Services\ProfileVoucherAwardService;
 use App\Modules\VoucherPass\Models\VoucherPass;
-use App\Modules\VoucherPass\Models\VoucherPassType;
 use App\Rules\BsnRule;
 use App\Scopes\Builders\FundQuery;
 use App\Scopes\Builders\ProductQuery;
@@ -54,11 +57,13 @@ use App\Services\Forus\TestData\FakeGenerators\MarkdownBlockGenerator;
 use App\Services\Forus\TestData\FakeGenerators\MarkdownPageGenerator;
 use App\Services\IdentityBsnService\IdentityBsnService;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Database\Seeders\ImplementationsNotificationBrandingSeeder;
 use Exception;
 use Faker\Factory;
 use Faker\Generator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection as SupportCollection;
@@ -80,7 +85,7 @@ class TestData
     private array|NestedsetCollection $productCategories;
 
     private Generator $faker;
-    private array $seededIdentityNames = [];
+    private array $seededIdentityDetails = [];
 
     public function __construct()
     {
@@ -111,10 +116,11 @@ class TestData
     /**
      * @param string|null $email
      * @param bool $print
+     * @param array{given_name: string, family_name: string, gender: string}|null $details
      * @throws Throwable
      * @return Identity|null
      */
-    public function makeIdentity(?string $email = null, bool $print = false): ?Identity
+    public function makeIdentity(?string $email = null, bool $print = false, ?array $details = null): ?Identity
     {
         $emailPattern = $this->config('fund_request_email_pattern');
         $emailSlug = Str::kebab(substr($this->faker->text(rand(15, 30)), 0, -1));
@@ -124,17 +130,17 @@ class TestData
             $emailSlug . '-' . $this->integerToRoman($this->emailNth++),
         ));
 
-        $names = [
+        $details ??= [
             'given_name' => $this->faker->firstName(),
             'family_name' => $this->faker->lastName(),
         ];
 
         $identity = Identity::build(email: $email, records: [
             'primary_email' => $email,
-            ...$names,
+            ...$details,
         ]);
 
-        $this->seededIdentityNames[$identity->id] = $names;
+        $this->seededIdentityDetails[$identity->id] = $details;
 
         $identity->primary_email->setVerified();
         $proxy = Identity::makeProxy('confirmation_code', $identity, 'active');
@@ -152,7 +158,11 @@ class TestData
      */
     public function makePrimaryIdentity(): ?Identity
     {
-        return $this->makeIdentity($this->config('primary_email'));
+        return $this->makeIdentity($this->config('primary_email'), details: [
+            'given_name' => 'Jan',
+            'family_name' => 'de Vries',
+            'gender' => 'mannelijk',
+        ]);
     }
 
     /**
@@ -394,15 +404,14 @@ class TestData
                 $voucher->buyProductVoucher($product);
             }
 
+            [$min, $max] = $this->voucherTransactionRange($prevalidation->fund);
+
             while ($voucher->amount_available > ($voucher->amount / 3)) {
                 $product = Product::find((random_int(0, 10) > 6 && $productIds->count()) ? $productIds->random() : null);
 
                 $transaction = $voucher->transactions()->forceCreate([
                     'voucher_id' => $voucher->id,
-                    'amount' => ($product && !$product->sold_out) ? $product->price : random_int(
-                        (int) $this->config('voucher_transaction_min'),
-                        (int) $this->config('voucher_transaction_max')
-                    ),
+                    'amount' => ($product && !$product->sold_out) ? $product->price : random_int($min, $max),
                     'product_id' => ($product && !$product->sold_out) ? $product->id : null,
                     'address' => $this->tokenGenerator->address(),
                     'organization_id' => $voucher->fund->provider_organizations_approved->pluck('id')->random(),
@@ -803,6 +812,7 @@ class TestData
         $fundConfig = $fund->fund_config()->forceCreate($data);
 
         $this->makeFundCriteria($fund);
+        $this->makeFundRecordGroups($fund);
         $fund->syncAmountPresets($this->config("funds.$fund->name.fund_amount_presets", []));
         $this->makeFundForm($fund);
 
@@ -920,8 +930,29 @@ class TestData
     public function makeFundFormulaProducts(): void
     {
         foreach (Fund::get() as $fund) {
-            foreach ($this->config("funds.$fund->name.fund_formula_products", []) as $formula) {
+            $config = $this->config("funds.$fund->name", []);
+
+            foreach ($config['fund_formula_products'] ?? [] as $formula) {
                 $product = Product::findOrFail($formula['product_id']);
+
+                if (
+                    ($config['ensure_formula_product_approval'] ?? false) &&
+                    ProductQuery::approvedForFundsFilter(Product::whereKey($product->id), $fund->id)->doesntExist()
+                ) {
+                    $provider = $fund->providers()->updateOrCreate([
+                        'organization_id' => $product->organization_id,
+                    ], [
+                        'state' => FundProvider::STATE_ACCEPTED,
+                        'allow_some_products' => true,
+                    ]);
+
+                    $provider->fund_provider_products()->create([
+                        'product_id' => $product->id,
+                        'price' => $product->price,
+                        'limit_total_unlimited' => true,
+                        'limit_per_identity_unlimited' => true,
+                    ]);
+                }
 
                 $model = $fund->fund_formula_products()->create([
                     ...Arr::except($formula, ['conditions']),
@@ -1040,6 +1071,8 @@ class TestData
     ): array {
         $out = [];
         $csvPrimaryKey = $fund->fund_config->csv_primary_key;
+        $criteria = $fund->criteria->keyBy('record_type_key');
+        $exampleDates = $this->exampleDatesForCompletedYears($criteria, $fund->effectiveReferenceDate());
 
         while ($count-- > 0) {
             do {
@@ -1057,10 +1090,11 @@ class TestData
                 'civil_status' => 'Ja',
                 'single_parent' => 'Ja',
                 $fund->fund_config->key . '_eligible' => 'Ja',
+                ...$exampleDates,
             ]);
 
             $out[] = array_merge([
-                ...Arr::only($prevalidation, $fund->criteria->pluck('record_type_key')->toArray()),
+                ...Arr::only($prevalidation, $criteria->keys()->all()),
                 $csvPrimaryKey => $primaryKeyValue,
             ]);
         }
@@ -1182,23 +1216,41 @@ class TestData
             ->get();
 
         foreach ($funds as $fund) {
+            /** @var Collection<int, FundCriterion> $criteria */
             $criteria = $fund->criteria->keyBy('id');
+            $referenceDate = $fund->effectiveReferenceDate();
+            $exampleDates = $this->exampleDatesForCompletedYears($criteria, $referenceDate);
+            $householdOptions = null;
 
-            foreach ($requesters as $requester) {
-                $records = $criteria->map(fn (FundCriterion $criterion) => [
-                    'value' => match($criterion->operator) {
+            if ($criteria->contains('record_type_key', 'household_children_count')) {
+                $criteria->loadMissing([
+                    'record_type.record_type_options.translations',
+                    'fund_criterion_rules.record_type.record_type_options.translations',
+                ]);
+
+                $householdOptions = $criteria->pluck('record_type.record_type_options', 'record_type_key');
+            }
+
+            foreach ($requesters as $index => $requester) {
+                $answers = $householdOptions !== null
+                    ? $this->makeHouseholdAnswers($requester, $index, $referenceDate, $householdOptions)
+                    : [];
+
+                $records = $criteria->map(function (FundCriterion $criterion) use ($answers, $exampleDates) {
+                    $key = $criterion->record_type_key;
+                    $value = $answers[$key] ?? $exampleDates[$criterion->id] ?? match ($criterion->operator) {
                         '=' => $criterion->value,
                         '>',
-                        '>=' => match ($criterion->record_type_key) {
+                        '>=' => match ($key) {
                             'birth_date' => $this->shiftFundCriteriaDate($criterion->value, 1),
                             default => (int) $criterion->value * 2,
                         },
                         '<',
-                        '<=' => match ($criterion->record_type_key) {
+                        '<=' => match ($key) {
                             'birth_date' => $this->shiftFundCriteriaDate($criterion->value, -1),
                             default => (int) ((int) $criterion->value / 2),
                         },
-                        '*' => match ($criterion->record_type_key) {
+                        '*' => match ($key) {
                             'given_name' => $this->faker->firstName(),
                             'family_name' => $this->faker->lastName(),
                             'birth_date' => now()->subYears(20)->format('d-m-Y'),
@@ -1207,27 +1259,36 @@ class TestData
                             default => '',
                         },
                         default => '',
-                    },
-                    'record_type_key' => $criterion->record_type_key,
-                    'fund_criterion_id' => $criterion->id,
-                ]);
+                    };
+
+                    return [
+                        'value' => $value,
+                        'record_type_key' => $key,
+                        'fund_criterion_id' => $criterion->id,
+                    ];
+                });
 
                 $recordValues = $records->pluck('value', 'record_type_key')->all();
+                $requestRecords = [];
 
-                $records = $records
-                    ->reject(fn (array $record) => $criteria[$record['fund_criterion_id']]
-                        ->isExcludedByRules($recordValues))
-                    ->map(fn (array $record) => [
-                        ...$record,
-                        'files' => array_map(
+                foreach ($records as $id => $record) {
+                    $criterion = $criteria[$id];
+
+                    if ($criterion->isExcludedByRules($recordValues, referenceDate: $referenceDate)) {
+                        continue;
+                    }
+
+                    if ($householdOptions === null || ($criterion->show_attachment && $fundRequestFilesCount > 0)) {
+                        $record['files'] = array_map(
                             fn () => $this->makeFundRequestFile()->uid,
                             range(1, $fundRequestFilesCount),
-                        ),
-                    ])
-                    ->values()
-                    ->all();
+                        );
+                    }
 
-                $fund->makeFundRequest($requester, $records);
+                    $requestRecords[] = $record;
+                }
+
+                $fund->makeFundRequest($requester, $requestRecords);
             }
         }
     }
@@ -1503,26 +1564,50 @@ class TestData
             return $this->config("organizations.$sponsor->name.allocate_voucher_passes", false) === true;
         });
 
-        $types = VoucherPassType::query()
-            ->whereIntegerInRaw('organization_id', Arr::pluck($sponsors, 'id'))
-            ->with('funds')
-            ->get();
-
-        if ($types->isEmpty()) {
+        if (!$sponsors) {
             return;
         }
 
-        $owners = [$baseIdentity, $this->makeIdentity()];
-        $issuers = collect($sponsors)->whereIn('id', $types->pluck('organization_id'))->all();
-        $this->makePassOwnerImportRows($owners, $issuers);
+        $household = $this->makePassHousehold($baseIdentity);
+        $rows = resolve(RequesterImportRowsService::class);
+        $sync = resolve(RequesterImportProfileSyncService::class);
+        $awards = resolve(ProfileVoucherAwardService::class);
 
-        $funds = $types->flatMap(fn (VoucherPassType $type) => $type->funds)->unique('id');
+        foreach ($sponsors as $sponsor) {
+            $employee = $sponsor->employees()->where('identity_address', $sponsor->identity_address)->firstOrFail();
+            $profileIds = [];
 
-        foreach ($owners as $owner) {
+            foreach ($household as $member) {
+                $row = RequesterImportRow::firstOrCreate(['organization_id' => $sponsor->id, 'bsn' => $member['bsn']]);
+                $rows->updateRow($row, $member, $employee);
+                $profileIds[] = $sync->syncRow($row, $employee)['profile_id'];
+            }
+
+            $types = $sponsor->voucher_pass_types()->with('funds.fund_config')->get();
+            $fundIds = $types->pluck('funds')->collapse()->pluck('id')->unique()->all();
+            $typesByMainFund = [];
+
+            // Only the first configured fund determines the pass. Extra funds can belong to both pass types.
             foreach ($types as $type) {
-                $type->voucher_passes()->create([
-                    'organization_id' => $type->organization_id,
-                    'owner_identity_id' => $owner->id,
+                $key = $this->config("organizations.$sponsor->name.voucher_pass_types.$type->name.fund_keys.0");
+                $mainFund = $type->funds->sole('fund_config.key', $key);
+                $typesByMainFund[$mainFund->id] = $type;
+            }
+
+            $results = $awards->makeVouchersFromProfiles($sponsor, $employee, $fundIds, $profileIds);
+
+            foreach ($results as $result) {
+                if ($result->status === 'failed') {
+                    $this->error("$result->fundName: $result->message");
+                }
+
+                if (!$result->voucherIds || !isset($typesByMainFund[$result->fundId])) {
+                    continue;
+                }
+
+                $typesByMainFund[$result->fundId]->voucher_passes()->create([
+                    'organization_id' => $sponsor->id,
+                    'owner_identity_id' => $result->identityId,
                     'target_identity_id' => $baseIdentity->id,
                     'code' => VoucherPass::generateCode(),
                     'state' => VoucherPass::STATE_ACTIVE,
@@ -1531,25 +1616,7 @@ class TestData
                 ]);
             }
 
-            foreach ($funds as $fund) {
-                $providers = $fund->provider_organizations_approved()->wherePivot('allow_budget', true)->get();
-
-                for ($i = 0; $i < 3; $i++) {
-                    $amount = $this->faker->randomElement(['200.00', '300.00', '400.00']);
-                    $voucher = $fund->makeVoucher(identity: $owner, amount: $amount);
-
-                    if ($providers->isNotEmpty()) {
-                        $provider = $providers->random();
-                        $voucher->makeProviderPayment($provider, $provider->findEmployee($baseIdentity->address), [
-                            'amount' => min((int) $amount, random_int(
-                                (int) $this->config('voucher_transaction_min'),
-                                (int) $this->config('voucher_transaction_max'),
-                            )),
-                            'state' => VoucherTransaction::STATE_SUCCESS,
-                        ], null);
-                    }
-                }
-            }
+            $this->makePassPayments(array_merge(...array_column($results, 'voucherIds')), $baseIdentity);
         }
     }
 
@@ -1559,28 +1626,31 @@ class TestData
      */
     public function makeSponsorProfileRecords(): void
     {
+        $faker = fake('nl_NL');
         $municipality = collect($this->config('record_types', []))->firstWhere('key', 'municipality_code');
         $municipalityCodes = array_column($municipality['options'] ?? [], 0);
 
-        $identityIds = array_keys($this->seededIdentityNames);
-
-        $passOwners = VoucherPass::query()
-            ->whereIntegerInRaw('owner_identity_id', $identityIds)
-            ->select('owner_identity_id as identity_id', 'organization_id');
-
         $holders = Voucher::query()
             ->join('funds', 'funds.id', '=', 'vouchers.fund_id')
-            ->whereIntegerInRaw('vouchers.identity_id', $identityIds)
+            ->whereIntegerInRaw('vouchers.identity_id', array_keys($this->seededIdentityDetails))
             ->select(['vouchers.identity_id', 'funds.organization_id'])
+            ->distinct()
             ->toBase()
-            ->union($passOwners->toBase())
             ->get()
             ->groupBy('identity_id');
 
         foreach ($holders as $identityId => $holdings) {
             $records = [
-                ...$this->seededIdentityNames[$identityId],
+                ...$this->seededIdentityDetails[$identityId],
                 'birth_date' => $this->faker->dateTimeBetween('-80 years', '-1 year')->format('Y-m-d'),
+                'street' => $faker->streetName(),
+                'house_number' => $faker->numberBetween(1, 200),
+                'postal_code' => $faker->postcode(),
+                'city' => $faker->city(),
+                'mailing_street' => $faker->streetName(),
+                'mailing_house_number' => $faker->numberBetween(1, 200),
+                'mailing_postal_code' => $faker->postcode(),
+                'mailing_city' => $faker->city(),
             ];
 
             if ($municipalityCodes) {
@@ -1717,14 +1787,44 @@ class TestData
     }
 
     /**
-     * @param Identity[] $owners
-     * @param Organization[] $issuers
+     * @param Identity $baseIdentity
      * @throws Throwable
-     * @return void
+     * @return array<int, array<string, string>>
      */
-    private function makePassOwnerImportRows(array $owners, array $issuers): void
+    private function makePassHousehold(Identity $baseIdentity): array
     {
-        foreach ($owners as $owner) {
+        $familyName = $this->seededIdentityDetails[$baseIdentity->id]['family_name'];
+
+        $partner = $this->makeIdentity(details: [
+            'given_name' => 'Sophie',
+            'family_name' => 'Jansen',
+            'gender' => 'vrouwelijk',
+        ]);
+
+        $emma = $this->makeIdentity(details: [
+            'given_name' => 'Emma',
+            'family_name' => $familyName,
+            'gender' => 'vrouwelijk',
+        ]);
+
+        $lucas = $this->makeIdentity(details: [
+            'given_name' => 'Lucas',
+            'family_name' => $familyName,
+            'gender' => 'mannelijk',
+        ]);
+
+        $members = [
+            [$baseIdentity, 'head', 35],
+            [$partner, 'partner', 33],
+            [$emma, 'child', 3],
+            [$lucas, 'child', 12],
+        ];
+
+        $home = ['street' => 'Parklaan', 'house_number' => '12', 'postal_code' => '6811 AB'];
+        $partnerHome = ['street' => 'Kerkstraat', 'house_number' => '27', 'postal_code' => '6814 CD'];
+        $household = [];
+
+        foreach ($members as [$owner, $role, $age]) {
             if (!$owner->bsn) {
                 do {
                     $bsn = self::randomFakeBsn();
@@ -1732,16 +1832,82 @@ class TestData
 
                 $owner->setBsnRecord($bsn);
             }
+
+            $details = $this->seededIdentityDetails[$owner->id];
+
+            $household[] = [
+                'bsn' => $owner->bsn,
+                'client_number' => "demo-$owner->id",
+                'reference_person_bsn' => $baseIdentity->bsn,
+                'household_role' => $role,
+                ...$details,
+                'initials' => mb_substr($details['given_name'], 0, 1),
+                'birth_date' => today()->subYearsNoOverflow($age)->toDateString(),
+                'companion_pass' => RecordType::TYPE_BOOL_OPTION_NO,
+                'has_pet' => $role === 'head' ? RecordType::TYPE_BOOL_OPTION_YES : RecordType::TYPE_BOOL_OPTION_NO,
+                'municipality_code' => '2020',
+                'city' => 'Arnhem',
+                ...($role === 'partner' ? $partnerHome : $home),
+            ];
         }
 
-        $syncService = resolve(RequesterImportProfileSyncService::class);
+        return $household;
+    }
 
-        foreach ($issuers as $sponsor) {
-            $employee = $sponsor->employees()->where('identity_address', $sponsor->identity_address)->firstOrFail();
+    /**
+     * @param Fund $fund
+     * @return array{int, int}
+     */
+    private function voucherTransactionRange(Fund $fund): array
+    {
+        $config = $this->getConfigData();
+        $fundConfig = $config['funds'][$fund->name] ?? [];
 
-            foreach ($owners as $owner) {
-                $row = RequesterImportRow::firstOrCreate(['organization_id' => $sponsor->id, 'bsn' => $owner->bsn]);
-                $syncService->syncRow($row, $employee);
+        return [
+            (int) ($fundConfig['voucher_transaction_min'] ?? $config['voucher_transaction_min']),
+            (int) ($fundConfig['voucher_transaction_max'] ?? $config['voucher_transaction_max']),
+        ];
+    }
+
+    /**
+     * @param int[] $voucherIds
+     * @param Identity $baseIdentity
+     * @throws Throwable
+     * @return void
+     */
+    private function makePassPayments(array $voucherIds, Identity $baseIdentity): void
+    {
+        $vouchers = Voucher::whereKey($voucherIds)->whereNull('product_id')->with('fund')->get();
+
+        foreach ($vouchers as $voucher) {
+            [$min, $max] = $this->voucherTransactionRange($voucher->fund);
+            $remaining = (int) ($voucher->amount / 2);
+
+            if ($remaining < $min || $max < $min) {
+                continue;
+            }
+
+            $provider = $voucher->fund->provider_organizations_approved()
+                ->wherePivot('allow_budget', true)
+                ->inRandomOrder()
+                ->first();
+
+            if (!$provider) {
+                continue;
+            }
+
+            $employee = $provider->findEmployee($baseIdentity->address);
+            $count = random_int(1, 10);
+
+            for ($i = 0; $i < $count && $remaining >= $min; $i++) {
+                $amount = random_int($min, min($max, $remaining));
+
+                $voucher->makeProviderPayment($provider, $employee, [
+                    'amount' => $amount,
+                    'state' => VoucherTransaction::STATE_SUCCESS,
+                ], null);
+
+                $remaining -= $amount;
             }
         }
     }
@@ -1758,8 +1924,123 @@ class TestData
                 'record_type_id' => RecordType::where('key', $condition['record_type_key'])->firstOrFail()->id,
                 'operator' => $condition['operator'],
                 'value' => $condition['value'],
+                'compare_as_completed_years' => $condition['compare_as_completed_years'] ?? false,
             ]);
         }
+    }
+
+    /**
+     * @param Identity $requester
+     * @param int $index
+     * @param CarbonImmutable $referenceDate
+     * @param SupportCollection<string, SupportCollection<int, RecordTypeOption>> $options
+     * @return array<string, string>
+     */
+    private function makeHouseholdAnswers(
+        Identity $requester,
+        int $index,
+        CarbonImmutable $referenceDate,
+        SupportCollection $options,
+    ): array {
+        $faker = fake('nl_NL');
+        $names = $this->seededIdentityDetails[$requester->id];
+
+        // the first eight applications cover zero to three children with and without a partner
+        $hasPartner = $index % 2 === 1;
+        $childCount = [0, 0, 1, 1, 2, 2, 3, 3, 0, 10][$index] ?? 0;
+        $answers = ['household_children_count' => (string) $childCount];
+        $ages = ['' => $faker->numberBetween(36, 55)];
+
+        if ($index % 3 === 0) {
+            $answers['has_different_mailing_address'] = RecordType::TYPE_BOOL_OPTION_YES;
+            $answers += $this->makeHouseholdAddress('mailing_', $faker->city());
+        }
+
+        if ($hasPartner) {
+            $answers['household_has_partner'] = RecordType::TYPE_BOOL_OPTION_YES;
+            $answers['household_partner_bsn'] = self::randomFakeBsn();
+            $ages['household_partner_'] = $faker->numberBetween(36, 55);
+        }
+
+        $childAges = $faker->randomElements(range(1, 17), $childCount);
+        rsort($childAges);
+
+        foreach ($childAges as $child => $age) {
+            $number = $child + 1;
+            $ages["household_child_{$number}_"] = $age;
+        }
+
+        foreach ($ages as $prefix => $age) {
+            $isPartner = $prefix === 'household_partner_';
+            $gender = $options[$prefix . 'gender']->random()->value;
+            $givenName = $prefix === '' ? $names['given_name'] : match ($gender) {
+                'mannelijk' => $faker->firstNameMale(),
+                'vrouwelijk' => $faker->firstNameFemale(),
+                default => $faker->firstName(),
+            };
+
+            $answers[$prefix . 'given_name'] = $givenName;
+            $answers[$prefix . 'initials'] = mb_substr($givenName, 0, 1);
+            $answers[$prefix . 'family_name'] = $isPartner ? $faker->lastName() : $names['family_name'];
+            $answers[$prefix . 'gender'] = $gender;
+            $answers[$prefix . 'birth_date'] = $referenceDate->subYearsNoOverflow($age)
+                ->subDays($faker->numberBetween(0, 364))
+                ->format('d-m-Y');
+
+            $separateAddress = $isPartner ? $index % 4 === 1 : ($prefix === 'household_child_1_' && $hasPartner);
+
+            if ($separateAddress) {
+                $answers[$prefix . 'has_different_address'] = RecordType::TYPE_BOOL_OPTION_YES;
+            } elseif ($prefix !== '') {
+                continue;
+            }
+
+            $municipality = $options[$prefix . 'municipality_code']->random();
+            $answers[$prefix . 'municipality_code'] = $municipality->value;
+            $answers += $this->makeHouseholdAddress($prefix, $municipality->name);
+        }
+
+        return $answers;
+    }
+
+    /**
+     * @param string $prefix
+     * @param string $city
+     * @return array<string, string>
+     */
+    private function makeHouseholdAddress(string $prefix, string $city): array
+    {
+        $faker = fake('nl_NL');
+
+        return [
+            $prefix . 'street' => $faker->streetName(),
+            $prefix . 'house_number' => (string) $faker->numberBetween(1, 200),
+            $prefix . 'postal_code' => $faker->postcode(),
+            $prefix . 'city' => $city,
+        ];
+    }
+
+    /**
+     * @template TKey of array-key
+     * @param SupportCollection<TKey, FundCriterion> $criteria
+     * @param CarbonImmutable $referenceDate
+     * @return array<TKey, string>
+     */
+    private function exampleDatesForCompletedYears(SupportCollection $criteria, CarbonImmutable $referenceDate): array
+    {
+        $dates = [];
+
+        foreach ($criteria->where('compare_as_completed_years', true) as $key => $criterion) {
+            $years = max((int) $criterion->min, match ($criterion->operator) {
+                '=', '>=' => (int) $criterion->value,
+                '>' => (int) $criterion->value + 1,
+                default => 0,
+            });
+
+            $dates[$key] = $referenceDate->subYearsNoOverflow($years)->format('d-m-Y');
+        }
+
+        return $dates;
     }
 
     /**
@@ -1773,6 +2054,28 @@ class TestData
             return Carbon::createFromFormat('d-m-Y', $date)->addDays($days)->format('d-m-Y');
         } catch (Exception) {
             return $date;
+        }
+    }
+
+    /**
+     * @param Fund $fund
+     * @return void
+     */
+    private function makeFundRecordGroups(Fund $fund): void
+    {
+        $order = 1;
+
+        foreach ($this->config("funds.$fund->name.record_groups", []) as $title => $keys) {
+            $group = RecordGroup::create([
+                'organization_id' => $fund->organization_id,
+                'fund_id' => $fund->id,
+                'title' => $title,
+                'order' => $order++,
+            ]);
+
+            foreach ($keys as $key) {
+                $group->record_group_record_types()->create(['record_type_key' => $key]);
+            }
         }
     }
 
@@ -1806,16 +2109,16 @@ class TestData
             if ($fund->fund_config->allow_prevalidations) {
                 $validator = $fund->organization->identity;
 
-                $records = (array) $fund->criteria->reduce(function (array $list, FundCriterion $criterion) {
-                    return array_merge($list, [
+                $records = $fund->criteria
+                    ->where('compare_as_completed_years', false)
+                    ->mapWithKeys(fn (FundCriterion $criterion) => [
                         $criterion->record_type_key => match($criterion->operator) {
                             '=' => intval($criterion->value),
                             '>' => intval($criterion->value) + 1,
                             '<' => intval($criterion->value) - 1,
                             default => '',
                         },
-                    ]);
-                }, []);
+                    ])->all();
 
                 $this->makePrevalidations($validator, $fund, $this->generatePrevalidationData($fund, 10, $records));
             }

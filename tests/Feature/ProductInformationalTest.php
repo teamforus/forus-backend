@@ -80,6 +80,7 @@ class ProductInformationalTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return FundProvider
      */
     protected function setupFundProvider(): FundProvider

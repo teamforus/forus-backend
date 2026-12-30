@@ -6,29 +6,37 @@ use App\Events\ProductReservations\ProductReservationCreated;
 use App\Events\Products\ProductReserved;
 use App\Events\Products\ProductSoldOut;
 use App\Events\ReservationExtraPayments\ReservationExtraPaymentCreated;
+use App\Models\Enums\WebshopWalletMode;
+use App\Models\FundProductLimit;
 use App\Models\FundProvider;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Models\ProductReservation;
 use App\Models\ReservationExtraPayment;
 use App\Models\ReservationExtraPaymentRefund;
+use App\Models\ReservationField;
 use App\Models\Voucher;
 use App\Scopes\Builders\ProductSubQuery;
 use App\Services\MollieService\Exceptions\MollieException;
 use App\Services\MollieService\Interfaces\MollieServiceInterface;
+use App\Services\MollieService\Objects\Payment;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 use Tests\Traits\MakesMollieConnection;
+use Tests\Traits\MakesProductReservations;
+use Tests\Traits\MakesTestFundProductLimits;
 use Tests\Traits\MakesTestFundProviders;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestProducts;
+use Tests\Traits\MakesTestVoucherPasses;
 use Tests\Traits\MakesTestVouchers;
 use Tests\Traits\TestsReservations;
 use Throwable;
@@ -44,6 +52,9 @@ class MollieExtraPaymentsTest extends TestCase
     use MakesMollieConnection;
     use MakesTestOrganizations;
     use MakesTestFundProviders;
+    use MakesTestVoucherPasses;
+    use MakesProductReservations;
+    use MakesTestFundProductLimits;
 
     /**
      * @throws Throwable
@@ -163,8 +174,135 @@ class MollieExtraPaymentsTest extends TestCase
      */
     public function testExtraPaymentReservationEmptyVoucherSuccess(): void
     {
-        $reservation = $this->makeReservation(true);
+        $reservation = $this->makeReservation(emptyVoucher: true, amountLimit: 5);
+        $this->assertSame('0.00', currency_format($reservation->product_voucher->amount));
+        $this->assertSame('10.00', $reservation->amount_extra);
         $this->payExtraPayment($reservation);
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testSharedReservationCheckoutRequiresCurrentAccess(): void
+    {
+        $fundProvider = $this->prepareFundProvider();
+        $fund = $fundProvider->fund;
+        $provider = $fundProvider->organization;
+        $this->setupMollieConnection($provider);
+
+        $fund
+            ->getImplementation()
+            ->forceFill(['webshop_reservation_mode' => WebshopWalletMode::BothPassesPrimary])
+            ->save();
+
+        $fundProvider->update(['allow_extra_payments_full' => false]);
+
+        $owner = $this->makeIdentity();
+        $recipient = $this->makeIdentity();
+        $headers = $this->makeWebshopHeaders($recipient, $fund);
+        $pass = $this->makeTestVoucherPass($fund->organization, $owner, $recipient);
+        $pass->explicit_funds()->attach($fund);
+
+        $voucher = $this->makeTestVoucher($fund, $owner, amount: 5);
+        $product = $this->makeTestProductForReservation($provider, 10);
+
+        $fields = [
+            'product_id' => $product->id,
+            'voucher_id' => $voucher->id,
+            'pass_id' => $pass->id,
+            'first_name' => 'Ada',
+            'last_name' => 'Dijk',
+        ];
+
+        $payment = new Payment([
+            'id' => 'payment_shared',
+            'status' => ReservationExtraPayment::STATE_OPEN,
+            'method' => MollieServiceInterface::PAYMENT_METHOD_IDEAL,
+            'expires_at' => now()->addMinutes(15),
+            'checkout_url' => 'https://example.test/checkout/shared',
+        ]);
+
+        $mollie = Mockery::mock(MollieServiceInterface::class);
+
+        $mollie
+            ->shouldReceive('createPayment')
+            ->once()
+            ->with(Mockery::any(), Mockery::subset(['amount' => 9.90, 'currency' => 'EUR']))
+            ->andReturn($payment);
+
+        $mollie->shouldReceive('getPayment')->once()->with($payment->id)->andReturn($payment);
+        $this->app->bind('mollie_service', fn () => $mollie);
+
+        $options = fn () => $this->apiGetReservationOptionsRequest($product->id, $headers)->assertOk();
+
+        $quote = $options()
+            ->assertJsonPath('data.passes.0.voucher_ids', [$voucher->id])
+            ->assertJsonPath('data.vouchers.0.quote.amount_voucher', '5.00')
+            ->assertJsonPath('data.vouchers.0.quote.amount_extra', '5.00')
+            ->json('data.vouchers.0.quote');
+
+        $this->apiValidateReservationFieldsRequest($fields, $headers)->assertSuccessful();
+
+        $voucher->update(['amount' => '0.09']);
+        $options()->assertJsonPath('data.vouchers', [])->assertJsonPath('data.passes', []);
+
+        $voucher->update(['amount' => '0.10']);
+        $this->assertBookingRejectedOnUnusedVoucher($voucher, [...$fields, 'quote' => $quote], $headers, 'quote');
+        $mollie->shouldNotHaveReceived('createPayment');
+
+        $current = $options()
+            ->assertJsonPath('data.passes.0.id', $pass->id)
+            ->assertJsonPath('data.passes.0.voucher_ids', [$voucher->id])
+            ->assertJsonPath('data.vouchers.0.quote.price_user', '10.00')
+            ->assertJsonPath('data.vouchers.0.quote.amount_voucher', '0.10')
+            ->assertJsonPath('data.vouchers.0.quote.amount_extra', '9.90')
+            ->json('data.vouchers.0.quote');
+
+        $response = $this
+            ->apiStoreProductReservationRequest([...$fields, 'quote' => $current], $headers)
+            ->assertSuccessful()
+            ->assertJsonPath('checkout_url', $payment->checkout_url);
+
+        $reservation = $voucher->product_reservations()->withTrashed()->sole();
+
+        $this->assertSame($reservation->id, $response->json('id'));
+        $this->assertTrue($reservation->isWaiting());
+        $this->assertSame($recipient->id, $reservation->created_by_identity_id);
+        $this->assertSame($pass->id, $reservation->voucher_pass_id);
+        $this->assertSame($owner->id, $reservation->product_voucher->identity_id);
+        $this->assertSame('0.10', currency_format($reservation->amount));
+        $this->assertNull($reservation->amount_voucher);
+        $this->assertSame('9.90', $reservation->amount_extra);
+        $this->assertSame('9.90', $reservation->extra_payment->amount);
+        $this->assertSame('0.00', $voucher->fresh()->amount_available);
+
+        $this
+            ->apiResumeWebshopReservationPayment($reservation, $headers)
+            ->assertOk()
+            ->assertJsonPath('url', $payment->checkout_url);
+
+        $mollie
+            ->shouldReceive('getPayment')
+            ->once()
+            ->with($payment->id)
+            ->andReturnUsing(function () use ($pass, $owner, $payment) {
+                $pass->update(['target_identity_id' => $owner->id]);
+
+                return $payment;
+            });
+
+        $this
+            ->apiResumeWebshopReservationPayment($reservation, $headers)
+            ->assertForbidden()
+            ->assertJsonMissingPath('url');
+
+        $this->assertSame($owner->id, $pass->refresh()->target_identity_id);
+
+        $this->apiResumeWebshopReservationPayment($reservation, $headers)->assertForbidden();
+
+        $this->assertSame($reservation->id, $voucher->product_reservations()->withTrashed()->sole()->id);
+        $this->assertSame($payment->id, $reservation->extra_payment()->withTrashed()->sole()->payment_id);
     }
 
     /**
@@ -214,6 +352,13 @@ class MollieExtraPaymentsTest extends TestCase
             $events[] = [$event::class, $event->getReservationExtraPayment()->id];
         });
 
+        $headers = $this->makeWebshopHeaders($voucher->identity, $fund);
+
+        $this
+            ->apiGetReservationOptionsRequest($product->id, $headers)
+            ->assertOk()
+            ->assertJsonPath('data.direct_voucher_ids', [$voucher->id]);
+
         $reservation = $voucher->reserveProduct($product, hasExtraPayment: true);
         $child = $reservation->product_voucher;
 
@@ -231,6 +376,12 @@ class MollieExtraPaymentsTest extends TestCase
         $this->assertTrue($product->reservationExtraPaymentsEnabled($fund, '0.00'));
         $this->assertFalse($child->transactions()->exists());
         $this->assertFalse($voucher->transactions()->exists());
+
+        $this
+            ->apiGetReservationOptionsRequest($product->id, $headers)
+            ->assertOk()
+            ->assertJsonPath('data.direct_voucher_ids', [])
+            ->assertJsonPath('data.vouchers', []);
 
         $this
             ->makeReservationGetRequest($reservation)
@@ -340,6 +491,9 @@ class MollieExtraPaymentsTest extends TestCase
      */
     public function testFailedPaymentSetupReleasesTheReservationHold(): void
     {
+        Storage::fake('local');
+        Storage::fake('public');
+
         $fundProvider = $this->prepareFundProvider();
         $provider = $fundProvider->organization;
         $fund = $fundProvider->fund;
@@ -350,9 +504,23 @@ class MollieExtraPaymentsTest extends TestCase
 
         $product = $this->makeTestProduct($provider, attributes: [
             'total_amount' => 1,
+            'reservation_fields_enabled' => true,
+            'reservation_fields_config' => Product::CUSTOM_RESERVATION_FIELDS_GLOBAL,
             'reservation_policy' => Product::RESERVATION_POLICY_REVIEW,
             'reservation_extra_payments' => Product::RESERVATION_EXTRA_PAYMENT_YES,
         ]);
+
+        $proof = $this->makeReservationFileField($provider, 'Proof', ReservationField::FILLABLE_BY_REQUESTER, true);
+        $upload = $this->apiUploadProductReservationCustomFieldFile($voucher->identity);
+        $headers = $this->makeWebshopHeaders($voucher->identity, $fund);
+
+        $fields = [
+            'product_id' => $product->id,
+            'voucher_id' => $voucher->id,
+            'first_name' => 'Ada',
+            'last_name' => 'Dijk',
+            'custom_fields' => [$proof->id => [$upload->uid]],
+        ];
 
         $fundProvider->fund_provider_products()->create([
             'product_id' => $product->id,
@@ -380,6 +548,7 @@ class MollieExtraPaymentsTest extends TestCase
                 $hold = [
                     'id' => $reservation->id,
                     'state' => $reservation->state,
+                    'proof' => $reservation->custom_fields->sole()->files->sole()->uid,
                     'child_amount' => currency_format($reservation->product_voucher->amount),
                     'balance' => $voucher->fresh()->amount_available,
                     'stock' => $product->fresh()->stock_amount,
@@ -390,13 +559,14 @@ class MollieExtraPaymentsTest extends TestCase
 
         $this->app->bind('mollie_service', fn () => $mollie);
 
-        $this->makeReservationStoreRequest($voucher, $product)->assertStatus(503);
+        $this->apiStoreProductReservationRequest($fields, $headers)->assertStatus(503);
 
         $failed = $voucher->product_reservations()->withTrashed()->sole();
 
         $this->assertSame([
             'id' => $failed->id,
             'state' => ProductReservation::STATE_WAITING,
+            'proof' => $upload->uid,
             'child_amount' => '5.00',
             'balance' => '0.00',
             'stock' => 0,
@@ -424,6 +594,13 @@ class MollieExtraPaymentsTest extends TestCase
         $this->assertSame(1, $stats['stock_amount']);
         $this->assertSame(1, $stats['limit_total_available']);
         $this->assertSame(1, $stats['limit_identity_available']);
+
+        $this->assertFalse($upload->refresh()->trashed());
+        $this->assertNull($upload->fileable_id);
+        $this->assertNull($upload->fileable_type);
+        Storage::disk(Config::get('file.filesystem_driver', 'local'))->assertExists($upload->path);
+
+        $this->apiValidateReservationFieldsRequest($fields, $headers)->assertSuccessful();
     }
 
     /**
@@ -618,6 +795,7 @@ class MollieExtraPaymentsTest extends TestCase
             ->assertJsonPath('data.extra_payment.is_refundable', true);
 
         $transaction = $reservation->refresh()->voucher_transaction;
+        $this->assertSame('10.00', $transaction->product_price);
         $transaction->setPaid(null, Carbon::now());
 
         $this
@@ -717,16 +895,16 @@ class MollieExtraPaymentsTest extends TestCase
         $headers = $this->makeWebshopHeaders($voucher->identity, $fund);
 
         $vouchers = $this
-            ->apiGetWebshopVouchersRequest($headers, ['product_id' => $product->id, 'type' => 'regular'])
+            ->apiGetReservationOptionsRequest($product->id, $headers)
             ->assertOk()
-            ->collect('data')
+            ->collect('data.vouchers')
             ->keyBy('id');
 
-        $this->assertSame('110.00', $vouchers[$voucher->id]['query_product']['price_user']);
-        $this->assertSame('10.00', $vouchers[$voucher->id]['query_product']['amount_extra']);
+        $this->assertSame('110.00', $vouchers[$voucher->id]['quote']['price_user']);
+        $this->assertSame('10.00', $vouchers[$voucher->id]['quote']['amount_extra']);
 
-        $this->assertSame('110.00', $vouchers[$covered->id]['query_product']['price_user']);
-        $this->assertSame('0.00', $vouchers[$covered->id]['query_product']['amount_extra']);
+        $this->assertSame('110.00', $vouchers[$covered->id]['quote']['price_user']);
+        $this->assertSame('0.00', $vouchers[$covered->id]['quote']['amount_extra']);
 
         $response = $this->makeReservationStoreRequest($voucher, $product);
 
@@ -890,10 +1068,11 @@ class MollieExtraPaymentsTest extends TestCase
 
     /**
      * @param bool $emptyVoucher
+     * @param int|null $amountLimit
      * @throws Throwable
      * @return ProductReservation
      */
-    private function makeReservation(bool $emptyVoucher = false): ProductReservation
+    private function makeReservation(bool $emptyVoucher = false, ?int $amountLimit = null): ProductReservation
     {
         $fundProvider = $this->prepareFundProvider();
         $this->setupMollieConnection($fundProvider->organization);
@@ -904,14 +1083,30 @@ class MollieExtraPaymentsTest extends TestCase
 
         $product->update(['price' => 10]);
 
+        if ($amountLimit !== null) {
+            $this->makeFundProductLimit(
+                $voucher->fund,
+                limit: $amountLimit,
+                limitBy: FundProductLimit::LIMIT_BY_AMOUNT,
+            );
+        }
+
         if ($emptyVoucher) {
             $response = $this->makeReservationStoreRequest($voucher, $product);
-            $response->assertUnprocessable();
+            $response->assertUnprocessable()->assertJsonValidationErrorFor('product_id');
 
             $fundProvider->update([
                 'allow_extra_payments' => true,
                 'allow_extra_payments_full' => true,
             ]);
+
+            $headers = $this->makeWebshopHeaders($voucher->identity, $voucher->fund);
+
+            $this
+                ->apiGetReservationOptionsRequest($product->id, $headers)
+                ->assertOk()
+                ->assertJsonPath('data.vouchers.0.quote.amount_voucher', '0.00')
+                ->assertJsonPath('data.vouchers.0.quote.amount_extra', '10.00');
         }
 
         $response = $this->makeReservationStoreRequest($voucher, $product);

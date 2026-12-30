@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestPhysicalCardTypes;
+use Throwable;
 
 class PhysicalCardTypeSearchTest extends SearchTestCase
 {
@@ -61,6 +62,7 @@ class PhysicalCardTypeSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void

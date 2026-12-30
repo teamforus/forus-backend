@@ -3,23 +3,16 @@
 namespace App\Http\Resources;
 
 use App\Http\Requests\BaseFormRequest;
-use App\Models\Enums\ProductPaymentSource;
-use App\Models\Enums\ProductPriceType;
-use App\Models\Fund;
-use App\Models\Product;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
-use App\Scopes\Builders\FundQuery;
-use App\Scopes\Builders\ProductSubQuery;
 use App\Services\EventLogService\Models\EventLog;
-use Exception;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Collection as SupportCollection;
 
 /**
- * @property Voucher $resource
+ * @property-read Voucher $resource
  */
 class VoucherResource extends BaseJsonResource
 {
@@ -61,7 +54,6 @@ class VoucherResource extends BaseJsonResource
      * Transform the resource into an array.
      *
      * @param Request $request
-     * @throws Exception
      * @return array
      */
     public function toArray(Request $request): array
@@ -92,77 +84,10 @@ class VoucherResource extends BaseJsonResource
             'fund' => $this->getFundResource($voucher),
             'physical_card' => new PhysicalCardResource($physicalCard),
             'product_vouchers' => $this->getProductVouchers($voucher->product_vouchers),
-            'query_product' => $this->queryProduct($voucher, $request->get('product_id')),
             'voucher_payout_partial_amounts' => $voucher->getPayoutPartialAmounts(),
             'voucher_payout_partial_amounts_label_type' => $voucher->getPayoutPartialAmountsLabelType(),
             'voucher_payout_has_valid_records' => $voucher->identityHasValidRecordsForPayout(),
             ...$this->getRecords($voucher),
-        ];
-    }
-
-    /**
-     * @param Voucher $voucher
-     * @param int|null $product_id
-     * @throws Exception
-     * @return array|null
-     */
-    public function queryProduct(Voucher $voucher, ?int $product_id = null): ?array
-    {
-        /** @var Product|null $product */
-        $product = $product_id ? ProductSubQuery::appendReservationStats([
-            'voucher_id' => $voucher->id,
-        ], Product::whereId($product_id))->first() : null;
-
-        if (!$product) {
-            return null;
-        }
-
-        $expire_at = $voucher->calcExpireDateForProduct($product);
-        $reservable_expire_at = $expire_at?->format('Y-m-d');
-        $allow_reservations = $voucher->fund->fund_config->allow_reservations;
-
-        $reservable_enabled = $allow_reservations &&
-            !$product->isPayoutInformation() &&
-            $product->reservationsEnabled();
-
-        $approval = $product->getFundProviderProduct($voucher->fund);
-
-        $priceUser = ProductPriceType::forProduct($product)->requiresCheckoutPrice()
-            ? null
-            : $product->requesterPriceForApproval($approval);
-
-        $amountExtra = '0.00';
-
-        if ($product->paymentSourceFor($approval) === ProductPaymentSource::External) {
-            $has_amount = BaseFormRequest::createFrom(request())->isWebshop() &&
-                $voucher->fund->allowsExternalPayments($product) &&
-                $voucher->hasMinimumBalanceForExternalPayment();
-        } elseif ($priceUser === null) {
-            $has_amount = true;
-        } else {
-            $balance = $voucher->amount_available;
-            $has_amount = $balance >= $priceUser;
-
-            if (!$has_amount && $product->reservationExtraPaymentsEnabled($voucher->fund, $balance)) {
-                $amountExtra = bcsub($priceUser, $balance, 2);
-            }
-        }
-
-        $limitAvailable = $product['limit_available'];
-        $limitTotalAvailable = $product['limit_total_available'];
-
-        $reservable = $reservable_enabled && ($has_amount || $amountExtra > 0) &&
-            !$product->sold_out && !$product->expired &&
-            ($limitAvailable === null || $limitAvailable > 0) &&
-            ($limitTotalAvailable === null || $limitTotalAvailable > 0) &&
-            FundQuery::whereProductsAreApprovedAndActiveFilter(Fund::whereKey($voucher->fund_id), $product)->exists();
-
-        return [
-            'reservable' => $reservable,
-            'price_user' => $reservable ? $priceUser : null,
-            'amount_extra' => $reservable ? $amountExtra : '0.00',
-            'reservable_expire_at' => $reservable_expire_at,
-            'reservable_expire_at_locale' => format_date_locale($reservable_expire_at ?? null),
         ];
     }
 

@@ -64,6 +64,9 @@ class IdentityResource extends BaseJsonResource
                         $identity,
                     )->exists(),
                 ] : []),
+                ...($request->isWebshop() ? [
+                    'has_fund_requests' => $identity->fund_requests()->exists(),
+                ] : []),
                 'profile' => $request->implementation()?->organization?->allow_profiles,
             ];
         }

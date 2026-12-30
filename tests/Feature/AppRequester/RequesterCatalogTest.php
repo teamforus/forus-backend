@@ -18,6 +18,7 @@ class RequesterCatalogTest extends TestCase
     use MakesTestVouchers;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFundsPickerDefaultsToActiveFundsWithApprovedProviders(): void
@@ -58,6 +59,7 @@ class RequesterCatalogTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testWalletFilterReturnsNoFundsForGuestsOrAnEmptyWallet(): void
@@ -202,6 +204,7 @@ class RequesterCatalogTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testProviderPickerRequiresAVisibleEligibleProduct(): void
@@ -223,6 +226,7 @@ class RequesterCatalogTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testUsedCategoryPickerReturnsTheRootOfAnEligibleProduct(): void

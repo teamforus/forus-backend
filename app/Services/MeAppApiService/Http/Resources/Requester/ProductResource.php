@@ -14,7 +14,6 @@ use App\Models\Implementation;
 use App\Models\Product;
 use App\Services\MeAppApiService\Http\Resources\MobileBaseJsonResource;
 use App\Services\MeAppApiService\Http\Resources\Shared\ProductCategoryResource;
-use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -44,7 +43,6 @@ class ProductResource extends MobileBaseJsonResource
 
     /**
      * @param Request $request
-     * @throws Exception
      * @return array
      */
     public function toArray(Request $request): array
@@ -61,7 +59,7 @@ class ProductResource extends MobileBaseJsonResource
     {
         $baseRequest = BaseFormRequest::createFrom($request);
         $minimumPriceFields = $this->minimumPriceFields($product, $this->fundsQuery());
-        $funds = $this->getProductFunds($baseRequest, $product);
+        $funds = $this->getProductFunds($product);
 
         return [
             ...$this->baseFields($product),

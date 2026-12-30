@@ -11,6 +11,7 @@ use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestHousehold;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Unit\Searches\SearchTestCase;
+use Throwable;
 
 class HouseholdSearchTest extends SearchTestCase
 {
@@ -109,6 +110,7 @@ class HouseholdSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundIdAndOrganizationId(): void
