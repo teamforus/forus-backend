@@ -968,19 +968,19 @@
     },
     "not-eligible-assets-contact-municipality": {
       "type": "result",
-      "label": "Niet in aanmerking: te veel vermogen. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: te veel vermogen. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden",
       "eligible": false,
       "button": false
     },
     "not-eligible-income-contact-municipality": {
       "type": "result",
-      "label": "Niet in aanmerking: inkomen te hoog. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: inkomen te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden",
       "eligible": false,
       "button": false
     },
     "not-eligible-income-together-contact-municipality": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie inkomen is te hoog. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: jullie inkomen is te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden",
       "eligible": false,
       "button": false
     },
@@ -992,19 +992,19 @@
     },
     "not-eligible-assets-together-contact-municipality": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie vermogen is te hoog. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: jullie vermogen is te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden",
       "eligible": false,
       "button": false
     },
     "not-eligible-assets-together-after-income-contact-municipality": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie vermogen is te hoog. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: jullie vermogen is te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden",
       "eligible": false,
       "button": false
     },
     "not-eligible-income-together-contact-municipality-alt": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie inkomen is te hoog. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: jullie inkomen is te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden.",
       "eligible": false,
       "button": false
     },
@@ -1022,7 +1022,7 @@
     },
     "eligible-welfare-benefits-pass-automatic": {
       "type": "result",
-      "label": "Bij bijstand wordt de pas automatisch thuisgestuurd. Zelf aanvragen hoeft niet. Geen pas ontvangen: contact met de gemeente Rheden.",
+      "label": "Bij bijstand wordt de pas automatisch thuisgestuurd. Zelf aanvragen hoeft niet. Geen pas ontvangen: neem contact op met de gemeente Rheden.",
       "eligible": true,
       "button": false
     },
