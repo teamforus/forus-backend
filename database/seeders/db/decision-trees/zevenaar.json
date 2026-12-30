@@ -3,11 +3,11 @@
   "name": "Zevenaar",
   "is_common": false,
   "start": "welfare-benefits",
-  "application_url": "https://gelrepas.passcloud.nl/link/pasaanvraaggemeente?orgcode=GEPASS&gemeente=Zevenaar",
+  "application_url": "https://gelrepas.nl",
   "nodes": {
     "welfare-benefits": {
       "type": "decision",
-      "label": "Bijstand?",
+      "label": "Bijstands uitkering?",
       "description": "Zie de bijstandsnorm op rijksoverheid.nl.",
       "options": [
         {
@@ -40,7 +40,7 @@
     },
     "student-duo": {
       "type": "decision",
-      "label": "Student met recht op DUO?",
+      "label": "Student met recht op studiefinanciering?",
       "options": [
         {
           "label": "Ja",
@@ -80,7 +80,7 @@
           "next": "income-institution-single"
         },
         {
-          "label": "Getrouwd/samenwonend",
+          "label": "Samenwonend",
           "value": "together",
           "next": "income-institution-together"
         },
@@ -90,7 +90,7 @@
           "next": "income-institution-single-parent"
         },
         {
-          "label": "Getrouwd/samenwonend met kinderen",
+          "label": "Samenwonend met kinderen",
           "value": "together_kids",
           "next": "income-institution-together-kids"
         }
@@ -98,7 +98,7 @@
     },
     "income-institution-single": {
       "type": "decision",
-      "label": "Inkomen tot € 565,94?",
+      "label": "Inkomen t/m € 579,66?",
       "options": [
         {
           "label": "Ja",
@@ -114,7 +114,7 @@
     },
     "income-institution-single-parent": {
       "type": "decision",
-      "label": "Inkomen tot € 565,94?",
+      "label": "Inkomen t/m € 579,66 ?",
       "options": [
         {
           "label": "Ja",
@@ -130,7 +130,7 @@
     },
     "income-institution-together": {
       "type": "decision",
-      "label": "Inkomen tot € 917,82?",
+      "label": "Inkomen t/m € 939,54?",
       "options": [
         {
           "label": "Ja",
@@ -146,7 +146,7 @@
     },
     "income-institution-together-kids": {
       "type": "decision",
-      "label": "Inkomen tot € 917,82?",
+      "label": "Inkomen t/m € 939,54?",
       "options": [
         {
           "label": "Ja",
@@ -170,7 +170,7 @@
           "next": "retirement-age-single"
         },
         {
-          "label": "Getrouwd/samenwonend",
+          "label": "Samenwonend",
           "value": "together",
           "next": "retirement-age-together"
         },
@@ -180,7 +180,7 @@
           "next": "retirement-age-single-parent"
         },
         {
-          "label": "Getrouwd/samenwonend met kinderen",
+          "label": "Samenwonend met kinderen",
           "value": "together_kids",
           "next": "retirement-age-together-kids"
         }
@@ -188,7 +188,7 @@
     },
     "retirement-age-single": {
       "type": "decision",
-      "label": "Pensioen 67+?",
+      "label": "Pensioengerechtigde leeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -204,7 +204,7 @@
     },
     "income-single-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 1.897,86?",
+      "label": "Inkomen t/m € 1.935,08?",
       "options": [
         {
           "label": "Ja",
@@ -220,7 +220,7 @@
     },
     "income-single": {
       "type": "decision",
-      "label": "Inkomen tot € 1.618,18?",
+      "label": "Inkomen t/m € 1.650,78?",
       "options": [
         {
           "label": "Ja",
@@ -236,7 +236,7 @@
     },
     "retirement-age-together": {
       "type": "decision",
-      "label": "Pensioen 67+ van een van jullie?",
+      "label": "Heeft een van jullie de pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -252,7 +252,7 @@
     },
     "income-together-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.601,91?",
+      "label": "Inkomen t/m € 2.651,90?",
       "options": [
         {
           "label": "Ja",
@@ -268,7 +268,7 @@
     },
     "income-together": {
       "type": "decision",
-      "label": "Inkomen tot € 2.311,68?",
+      "label": "Inkomen t/m € 2.358,24?",
       "options": [
         {
           "label": "Ja",
@@ -284,7 +284,7 @@
     },
     "retirement-age-single-parent": {
       "type": "decision",
-      "label": "Pensioen 67+?",
+      "label": "Pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -300,7 +300,7 @@
     },
     "income-single-parent-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 1.897,86?",
+      "label": "Inkomen t/m € 1.935,08?",
       "options": [
         {
           "label": "Ja",
@@ -316,7 +316,7 @@
     },
     "income-single-parent": {
       "type": "decision",
-      "label": "Inkomen tot € 1.618,18?",
+      "label": "Inkomen t/m € 1.650,78?",
       "options": [
         {
           "label": "Ja",
@@ -332,7 +332,7 @@
     },
     "retirement-age-together-kids": {
       "type": "decision",
-      "label": "Pensioen 67+ van een van jullie?",
+      "label": "Heeft een van jullie de pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -348,7 +348,7 @@
     },
     "income-together-kids-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.601,91?",
+      "label": "Inkomen t/m € 2.651,90?",
       "options": [
         {
           "label": "Ja",
@@ -364,7 +364,7 @@
     },
     "income-together-kids": {
       "type": "decision",
-      "label": "Inkomen tot € 2.311,68?",
+      "label": "Inkomen t/m € 2.358,24?",
       "options": [
         {
           "label": "Ja",
@@ -386,13 +386,13 @@
     },
     "not-eligible-income": {
       "type": "result",
-      "label": "Niet in aanmerking: inkomen te hoog.",
+      "label": "Niet in aanmerking: inkomen te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag.",
       "eligible": false,
       "button": false
     },
     "not-eligible-income-together": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie inkomen is te hoog.",
+      "label": "Niet in aanmerking: jullie inkomen is te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag.",
       "eligible": false,
       "button": false
     },
@@ -404,7 +404,7 @@
     },
     "not-eligible-assets-together-after-income": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie vermogen is te hoog.",
+      "label": "Niet in aanmerking: jullie vermogen is te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag.",
       "eligible": false,
       "button": false
     },
