@@ -165,7 +165,7 @@
     },
     "retirement-age-together": {
       "type": "decision",
-      "label": "Een van jullie op pensioenleeftijd?",
+      "label": "Heeft een van jullie de pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -396,7 +396,7 @@
     },
     "minor-child-together-kids": {
       "type": "decision",
-      "label": "Kind onder 18?",
+      "label": "Kind onder de 18 jaar?",
       "options": [
         {
           "label": "Ja",
@@ -428,7 +428,7 @@
     },
     "retirement-age-together-kids-minor-child": {
       "type": "decision",
-      "label": "Pensioenleeftijd van een van jullie?",
+      "label": "Heeft een van jullie de pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -510,7 +510,7 @@
     },
     "retirement-age-together-kids-no-minor-child": {
       "type": "decision",
-      "label": "Pensioenleeftijd van een van jullie?",
+      "label": "Heeft een van jullie de pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -560,7 +560,7 @@
     },
     "assets-together-kids-no-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 16.530?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -582,19 +582,19 @@
     },
     "not-eligible-assets": {
       "type": "result",
-      "label": "Niet in aanmerking: te veel vermogen.",
+      "label": "Niet in aanmerking: te veel vermogen. Twijfel je over je antwoorden? Dan kun je alsnog een aanvraag doen.",
       "eligible": false,
       "button": false
     },
     "not-eligible-income": {
       "type": "result",
-      "label": "Niet in aanmerking: inkomen te hoog.",
+      "label": "Niet in aanmerking: inkomen te hoog. Twijfel je over je antwoorden? Dan kun je alsnog een aanvraag doen.",
       "eligible": false,
       "button": false
     },
     "not-eligible-income-together": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie inkomen is te hoog.",
+      "label": "Niet in aanmerking: jullie inkomen is te hoog. Twijfel je over je antwoorden? Dan kun je alsnog een aanvraag doen.",
       "eligible": false,
       "button": false
     },
@@ -606,13 +606,13 @@
     },
     "not-eligible-assets-together": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie vermogen is te hoog.",
+      "label": "Niet in aanmerking: jullie vermogen is te hoog. Twijfel je over je antwoorden? Dan kun je alsnog een aanvraag doen.",
       "eligible": false,
       "button": false
     },
     "not-eligible-assets-together-after-income": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie vermogen is te hoog.",
+      "label": "Niet in aanmerking: jullie vermogen is te hoog. Twijfel je over je antwoorden? Dan kun je alsnog een aanvraag doen.",
       "eligible": false,
       "button": false
     },
