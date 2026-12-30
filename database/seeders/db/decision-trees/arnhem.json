@@ -298,7 +298,7 @@
     },
     "assets-single-parent-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 16.530?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -478,7 +478,7 @@
     },
     "assets-together-kids-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 16.530?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
