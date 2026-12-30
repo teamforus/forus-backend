@@ -185,6 +185,7 @@ trait ExportTrait
      * @param Fund $fund
      * @param int $count
      * @param int $childrenCount
+     * @throws Throwable
      * @return Collection
      */
     protected function makeProductVouchers(Fund $fund, int $count, int $childrenCount): Collection

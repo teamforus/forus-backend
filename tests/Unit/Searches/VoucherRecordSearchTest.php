@@ -9,6 +9,7 @@ use App\Searches\VoucherRecordSearch;
 use App\Traits\DoesTesting;
 use Illuminate\Support\Carbon;;
 use Tests\Traits\MakesTestFunds;
+use Throwable;
 
 class VoucherRecordSearchTest extends SearchTestCase
 {
@@ -26,6 +27,7 @@ class VoucherRecordSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -64,6 +66,7 @@ class VoucherRecordSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void
@@ -95,6 +98,7 @@ class VoucherRecordSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersById(): void
@@ -124,6 +128,7 @@ class VoucherRecordSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByRecordTypeName(): void
@@ -155,6 +160,7 @@ class VoucherRecordSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByValue(): void
@@ -183,6 +189,7 @@ class VoucherRecordSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByNote(): void

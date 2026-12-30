@@ -7,6 +7,7 @@ use App\Models\FundProvider;
 use App\Models\Organization;
 use App\Models\Product;
 use App\Traits\DoesTesting;
+use Throwable;
 
 trait MakesTestFundProviders
 {
@@ -51,6 +52,7 @@ trait MakesTestFundProviders
      * @param Fund $fund
      * @param Product[] $products
      * @param string|null $recordTypeKeyMultiplier
+     * @throws Throwable
      * @return void
      */
     protected function setFundFormulaProductsForFund(

@@ -99,41 +99,46 @@ class FundsController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('store', [Fund::class, $organization]);
 
-        $auto_requests_validation =
-            $request->input('default_validator_employee_id') &&
-            $request->input('auto_requests_validation');
+        $fund = DB::transaction(function () use ($request, $organization): Fund {
+            $auto_requests_validation =
+                $request->input('default_validator_employee_id') &&
+                $request->input('auto_requests_validation');
 
-        $fund = $organization->funds()->create(array_merge($request->only([
-            'name', 'description', 'description_short', 'description_position', 'how_it_works', 'start_date', 'end_date',
-            'external', 'notification_amount', 'default_validator_employee_id',
-            'faq_title', 'request_btn_text', 'external_link_text', 'external_link_url',
-            'external_page', 'external_page_url',
-        ]), [
-            'state' => $organization->initialFundState(!!$request->post('external')),
-            'auto_requests_validation' => $auto_requests_validation,
-        ]));
+            $fund = $organization->funds()->create(array_merge($request->only([
+                'name', 'description', 'description_short', 'description_position', 'how_it_works',
+                'start_date', 'end_date', 'external', 'notification_amount', 'default_validator_employee_id',
+                'faq_title', 'request_btn_text', 'external_link_text', 'external_link_url',
+                'external_page', 'external_page_url',
+            ]), [
+                'state' => $organization->initialFundState(!!$request->post('external')),
+                'auto_requests_validation' => $auto_requests_validation,
+            ]));
 
-        $fund->makeFundConfig($request->only([
-            'allow_fund_requests', 'allow_prevalidations', 'allow_direct_requests',
-            'email_required', 'contact_info_enabled', 'contact_info_required',
-            'contact_info_message_custom', 'contact_info_message_text', 'hide_meta',
-            'voucher_amount_visible', 'outcome_type', 'provider_products_required',
-            'criteria_label_requirement_show', 'allow_provider_sign_up',
-        ]));
+            $fund->makeFundConfig($request->only([
+                'allow_fund_requests', 'allow_prevalidations', 'allow_direct_requests',
+                'email_required', 'contact_info_enabled', 'contact_info_required',
+                'contact_info_message_custom', 'contact_info_message_text', 'hide_meta',
+                'voucher_amount_visible', 'outcome_type', 'provider_products_required',
+                'criteria_label_requirement_show', 'allow_provider_sign_up',
+            ]));
+
+            $fund->syncTagsOptional($request->input('tag_ids'));
+
+            if (Config::get('forus.features.dashboard.organizations.funds.criteria')) {
+                $fund->syncCriteria($request->input('criteria', []));
+            }
+
+            if (Config::get('forus.features.dashboard.organizations.funds.formula_products') &&
+                $request->has('formula_products')) {
+                $fund->updateFormulaProducts($request->input('formula_products', []));
+            }
+
+            return $fund;
+        });
 
         $fund->attachMediaByUid($request->input('media_uid'));
         $fund->syncMarkdownMedia('cms_media');
-        $fund->syncTagsOptional($request->input('tag_ids'));
         $fund->syncFaqOptional($request->input('faq'));
-
-        if (Config::get('forus.features.dashboard.organizations.funds.criteria')) {
-            $fund->syncCriteria($request->input('criteria', []));
-        }
-
-        if (Config::get('forus.features.dashboard.organizations.funds.formula_products') &&
-            $request->has('formula_products')) {
-            $fund->updateFormulaProducts($request->input('formula_products', []));
-        }
 
         FundCreatedEvent::dispatch($fund);
 
@@ -195,76 +200,84 @@ class FundsController extends Controller
         $manageFund = Gate::allows('update', [$fund, $organization]);
         $manageFundTexts = Gate::allows('updateTexts', [$fund, $organization]);
 
-        if ($manageFundTexts && !$manageFund) {
-            $fund->update($request->only([
-                'name', 'description', 'description_short', 'description_position', 'how_it_works', 'request_btn_text',
-                'external_link_text', 'external_link_url', 'faq_title', 'external_page', 'external_page_url',
-            ]));
-        }
-
-        if ($manageFund) {
-            $fund->update([
-                ...$request->only([
-                    'name', 'description', 'description_short', 'description_position', 'how_it_works', 'request_btn_text',
-                    'external_link_text', 'external_link_url', 'faq_title', 'external_page', 'external_page_url',
-                    'notification_amount', 'default_validator_employee_id',
-                    'auto_requests_validation', 'request_btn_text',
-                ]),
-                ...($fund->isWaiting() ? $request->only([
-                    'start_date', 'end_date',
-                ]) : []),
-            ]);
-
-            if (!$fund->default_validator_employee_id) {
-                $fund->update(['auto_requests_validation' => false]);
+        DB::transaction(function () use ($request, $organization, $fund, $manageFund, $manageFundTexts): void {
+            if ($manageFundTexts && !$manageFund) {
+                $fund->update($request->only([
+                    'name', 'description', 'description_short', 'description_position', 'how_it_works',
+                    'request_btn_text', 'external_link_text', 'external_link_url', 'faq_title',
+                    'external_page', 'external_page_url',
+                ]));
             }
 
-            $fund->updateFundsConfig([
-                ...$request->only([
-                    'email_required', 'contact_info_enabled', 'contact_info_required',
-                    'contact_info_message_custom', 'contact_info_message_text',
-                    'hide_meta', 'voucher_amount_visible', 'provider_products_required',
-                    'help_enabled', 'help_title', 'help_block_text', 'help_button_text',
-                    'help_email', 'help_phone', 'help_website', 'help_chat', 'help_description',
-                    'help_show_email', 'help_show_phone', 'help_show_website', 'help_show_chat',
-                    'criteria_label_requirement_show', 'allow_provider_sign_up',
-                ]),
-                ...($organization->allow_physical_cards ? $request->only([
-                    'allow_physical_cards', 'fund_request_physical_card_enable', 'fund_request_physical_card_type_id',
-                ]) : []),
-                ...($organization->allow_2fa_restrictions ? $request->only([
-                    'auth_2fa_policy', 'auth_2fa_remember_ip', 'auth_2fa_restrict_emails',
-                    'auth_2fa_restrict_auth_sessions', 'auth_2fa_restrict_reimbursements',
-                ]) : []),
-                ...($fund->organization->allow_payouts ? $request->only([
-                    'custom_amount_min', 'custom_amount_max',
-                    'allow_preset_amounts', 'allow_preset_amounts_validator',
-                    'allow_custom_amounts', 'allow_custom_amounts_validator',
-                ]) : []),
-                ...($fund->isWaiting() ? $request->only([
-                    'allow_fund_requests', 'allow_prevalidations', 'allow_direct_requests',
-                ]) : []),
-            ]);
+            if ($manageFund) {
+                $fund->update([
+                    ...$request->only([
+                        'name', 'description', 'description_short', 'description_position', 'how_it_works',
+                        'request_btn_text', 'external_link_text', 'external_link_url', 'faq_title',
+                        'external_page', 'external_page_url',
+                        'notification_amount', 'default_validator_employee_id',
+                        'auto_requests_validation', 'request_btn_text',
+                    ]),
+                    ...($fund->isWaiting() ? $request->only([
+                        'start_date', 'end_date',
+                    ]) : []),
+                ]);
 
-            if ($fund->organization->allow_payouts && is_array($request->input('amount_presets'))) {
-                $fund->syncAmountPresets($request->input('amount_presets'));
+                if (!$fund->default_validator_employee_id) {
+                    $fund->update(['auto_requests_validation' => false]);
+                }
+
+                $fund->updateFundsConfig([
+                    ...$request->only([
+                        'email_required', 'contact_info_enabled', 'contact_info_required',
+                        'contact_info_message_custom', 'contact_info_message_text',
+                        'hide_meta', 'voucher_amount_visible', 'provider_products_required',
+                        'help_enabled', 'help_title', 'help_block_text', 'help_button_text',
+                        'help_email', 'help_phone', 'help_website', 'help_chat', 'help_description',
+                        'help_show_email', 'help_show_phone', 'help_show_website', 'help_show_chat',
+                        'criteria_label_requirement_show', 'allow_provider_sign_up',
+                    ]),
+                    ...($organization->allow_physical_cards ? $request->only([
+                        'allow_physical_cards', 'fund_request_physical_card_enable',
+                        'fund_request_physical_card_type_id',
+                    ]) : []),
+                    ...($organization->allow_2fa_restrictions ? $request->only([
+                        'auth_2fa_policy', 'auth_2fa_remember_ip', 'auth_2fa_restrict_emails',
+                        'auth_2fa_restrict_auth_sessions', 'auth_2fa_restrict_reimbursements',
+                    ]) : []),
+                    ...($fund->organization->allow_payouts ? $request->only([
+                        'custom_amount_min', 'custom_amount_max',
+                        'allow_preset_amounts', 'allow_preset_amounts_validator',
+                        'allow_custom_amounts', 'allow_custom_amounts_validator',
+                    ]) : []),
+                    ...($fund->isWaiting() ? $request->only([
+                        'allow_fund_requests', 'allow_prevalidations', 'allow_direct_requests',
+                    ]) : []),
+                ]);
+
+                if ($fund->organization->allow_payouts && is_array($request->input('amount_presets'))) {
+                    $fund->syncAmountPresets($request->input('amount_presets'));
+                }
             }
-        }
+
+            if ($manageFund || $manageFundTexts) {
+                $fund->syncTagsOptional($request->input('tag_ids'));
+            }
+
+            if (Config::get('forus.features.dashboard.organizations.funds.criteria') && $request->has('criteria')) {
+                $fund->syncCriteria($request->input('criteria'), !$manageFund);
+            }
+
+            if ($manageFund && Config::get('forus.features.dashboard.organizations.funds.formula_products') &&
+                $request->has('formula_products')) {
+                $fund->updateFormulaProducts($request->input('formula_products', []));
+            }
+        });
 
         if ($manageFund || $manageFundTexts) {
             $fund->attachMediaByUid($request->input('media_uid'));
             $fund->syncMarkdownMedia('cms_media');
-            $fund->syncTagsOptional($request->input('tag_ids'));
             $fund->syncFaqOptional($request->input('faq'));
-        }
-
-        if (Config::get('forus.features.dashboard.organizations.funds.criteria') && $request->has('criteria')) {
-            $fund->syncCriteria($request->input('criteria'), !$manageFund);
-        }
-
-        if ($manageFund && Config::get('forus.features.dashboard.organizations.funds.formula_products') &&
-            $request->has('formula_products')) {
-            $fund->updateFormulaProducts($request->input('formula_products', []));
         }
 
         Event::dispatch(new FundUpdatedEvent($fund));
@@ -278,7 +291,7 @@ class FundsController extends Controller
      * @param UpdateFundCriteriaRequest $request
      * @param Organization $organization
      * @param Fund $fund
-     * @throws \Illuminate\Auth\Access\AuthorizationException
+     * @throws \Illuminate\Auth\Access\AuthorizationException|Throwable
      * @return FundResource
      * @noinspection PhpUnused
      */
@@ -291,7 +304,7 @@ class FundsController extends Controller
         $this->authorize('update', [$fund, $organization]);
 
         if (config('forus.features.dashboard.organizations.funds.criteria')) {
-            $fund->syncCriteria($request->input('criteria'));
+            DB::transaction(fn () => $fund->syncCriteria($request->input('criteria')));
         }
 
         return FundResource::create($fund);

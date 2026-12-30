@@ -10,12 +10,8 @@ use App\Http\Requests\Api\Platform\Funds\Requests\StoreFundRequestValidationRequ
 use App\Http\Resources\FundRequestResource;
 use App\Models\Fund;
 use App\Models\FundRequest;
-use App\Services\IConnectApiService\Exceptions\PersonBsnApiException;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Throwable;
 
 class FundRequestsController extends Controller
@@ -46,23 +42,23 @@ class FundRequestsController extends Controller
      * @param Fund $fund
      * @throws Throwable
      * @throws \Illuminate\Auth\Access\AuthorizationException
-     * @return FundRequestResource|JsonResponse
+     * @return FundRequestResource
      */
     public function store(
         StoreFundRequestRequest $request,
         Fund $fund,
-    ): FundRequestResource|JsonResponse {
+    ): FundRequestResource {
         $this->authorize('check', $fund);
         $this->authorize('createAsRequester', [FundRequest::class, $fund]);
 
-        DB::beginTransaction();
+        $prefills = $request->getIConnectPrefills($fund);
 
-        try {
+        $fundRequest = DB::transaction(function () use ($request, $fund, $prefills): FundRequest {
             $fundRequest = $fund->makeFundRequest(
                 $request->identity(),
                 $request->input('records'),
                 $request->input('contact_information'),
-                $request->getIConnectPrefills($fund)
+                $prefills,
             );
 
             if ($type = $fund->fund_config->getApplicationPhysicalCardRequestType()) {
@@ -75,20 +71,11 @@ class FundRequestsController extends Controller
                     'physical_card_type_id' => $type->id,
                 ]);
             }
-        } catch (PersonBsnApiException $e) {
-            DB::rollBack();
 
-            return new JsonResponse([
-                'message' => $e->getMessage(),
-            ], 400);
-        }
+            return $fundRequest;
+        });
 
-        DB::commit();
-
-        Event::dispatch(new FundRequestCreated(
-            $fundRequest,
-            Arr::get($request->getIConnectPrefills($fund) ?? [], 'response')
-        ));
+        FundRequestCreated::dispatch($fundRequest, $prefills['response'] ?? null);
 
         return FundRequestResource::create($fundRequest);
     }

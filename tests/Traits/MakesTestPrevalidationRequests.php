@@ -27,6 +27,7 @@ trait MakesTestPrevalidationRequests
 
     /**
      * @param Organization $organization
+     * @throws Throwable
      * @return Fund
      */
     protected function makePrevalidationRequestCsvFund(Organization $organization): Fund
@@ -43,6 +44,7 @@ trait MakesTestPrevalidationRequests
     /**
      * @param array $personBsnOverrides
      * @param bool $includeRequiredIncomeGroup
+     * @throws Throwable
      * @return array{organization: Organization, fund: Fund, prefillKey: string, manualKey: string}
      */
     protected function makePrevalidationRequestCsvFixture(

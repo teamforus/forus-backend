@@ -79,6 +79,7 @@ class PayoutsWebshopSearchFilterTest extends BaseWebshopSearchFilter
     /**
      * @param Fund $fund
      * @param Identity $identity
+     * @throws Throwable
      * @return VoucherTransaction
      */
     protected function makePayout(Fund $fund, Identity $identity): VoucherTransaction

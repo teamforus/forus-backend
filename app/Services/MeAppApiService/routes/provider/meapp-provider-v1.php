@@ -4,13 +4,7 @@ use App\Http\Controllers\Api\IdentityController;
 use App\Services\MeAppApiService\Enums\RateLimiterName;
 use App\Services\MeAppApiService\Http\Controllers\Provider\DemoTransactionController;
 use App\Services\MeAppApiService\Http\Controllers\Provider\OrganizationsController;
-use App\Services\MeAppApiService\Http\Controllers\Provider\PaymentMethodsController;
 use App\Services\MeAppApiService\Http\Controllers\Provider\TransactionsController;
-use App\Services\MeAppApiService\Http\Controllers\Provider\VoucherPasses\PassBudgetVouchersController;
-use App\Services\MeAppApiService\Http\Controllers\Provider\VoucherPasses\PassProductsController;
-use App\Services\MeAppApiService\Http\Controllers\Provider\VoucherPasses\PassReservationsController;
-use App\Services\MeAppApiService\Http\Controllers\Provider\VoucherPasses\PassTransactionsController;
-use App\Services\MeAppApiService\Http\Controllers\Provider\VoucherPassesController;
 use App\Services\MeAppApiService\Http\Controllers\Provider\Vouchers\VoucherProductsController;
 use App\Services\MeAppApiService\Http\Controllers\Provider\Vouchers\VoucherReservationsController;
 use App\Services\MeAppApiService\Http\Controllers\Provider\Vouchers\VoucherTransactionsController;
@@ -28,8 +22,7 @@ Route::middleware('api.auth')->group(static function (): void {
     // list organizations available to the provider
     Route::get('organizations', [OrganizationsController::class, 'index'])->name('organizations.index');
 
-    // list payment methods for amounts collected by the provider
-    Route::get('payment-methods', [PaymentMethodsController::class, 'index'])->name('payment-methods.index');
+    require __DIR__ . '/pass-checkout.php';
 
     // approve a scanned login QR
     Route::post('identity/proxy/authorize/token', [IdentityController::class, 'proxyAuthorizeToken'])
@@ -54,21 +47,6 @@ Route::middleware('api.auth')->group(static function (): void {
 
         // create a payment using the scanned voucher
         Route::post('transactions', [VoucherTransactionsController::class, 'store'])->name('transactions.store');
-    });
-
-    Route::prefix('voucher-passes/{pass_code}')->name('voucher-passes.')->group(static function (): void {
-        Route::get('/', [VoucherPassesController::class, 'show'])->name('show');
-
-        Route::get('budget-vouchers', [PassBudgetVouchersController::class, 'index'])->name('budget-vouchers.index');
-        Route::get('reservations', [PassReservationsController::class, 'index'])->name('reservations.index');
-        Route::get('reservations/{reservation_id}/quote', [PassReservationsController::class, 'quote'])
-            ->whereNumber('reservation_id')->name('reservations.quote');
-
-        Route::get('products', [PassProductsController::class, 'index'])->name('products.index');
-        Route::get('products/{product_id}/vouchers', [PassProductsController::class, 'vouchers'])
-            ->whereNumber('product_id')->name('products.vouchers.index');
-
-        Route::post('transactions', [PassTransactionsController::class, 'store'])->name('transactions.store');
     });
 
     // list transactions made by the current employee

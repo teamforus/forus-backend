@@ -77,6 +77,7 @@ class FundPreCheckWebshopSearchFilterTest extends BaseWebshopSearchFilter
 
     /**
      * @param Implementation $implementation
+     * @throws Throwable
      * @return Fund
      */
     protected function makeFundAndCriteria(Implementation $implementation): Fund

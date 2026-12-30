@@ -9,6 +9,7 @@ use App\Traits\DoesTesting;
 use Illuminate\Support\Carbon;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Throwable;
 
 class FundProductLimitSearchTest extends SearchTestCase
 {
@@ -27,6 +28,7 @@ class FundProductLimitSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -87,6 +89,7 @@ class FundProductLimitSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByFundId(): void
@@ -114,6 +117,7 @@ class FundProductLimitSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByState(): void
@@ -140,6 +144,7 @@ class FundProductLimitSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFilterByCreatedAt(): void
@@ -185,6 +190,7 @@ class FundProductLimitSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testOrdersByCreatedAt(): void

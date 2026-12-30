@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Webshop;
 
+use App\Models\Implementation;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 use Tests\Traits\MakesTestVoucherPasses;
@@ -15,6 +16,75 @@ class WebshopVoucherPassVouchersTest extends TestCase
     use MakesTestVoucherPasses;
     use MakesTestVouchers;
     use MakesVoucherPassContentFixtures;
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testMixedPassShowsOnlyTheCurrentWebshopsFundsAndHistory(): void
+    {
+        [
+            'sharedPass' => $pass,
+            'organization' => $organization,
+            'owner' => $owner,
+            'target' => $target,
+            'fund' => $fund,
+            'targetHeaders' => $headers,
+        ] = $this->makeSharedVoucherPassFixture();
+
+        $otherFund = $this->makeTestFund($organization, implementation: $this->makeTestImplementation($organization));
+        $pass->type->funds()->attach($otherFund);
+        $otherHeaders = $this->makeWebshopHeaders($target, $otherFund);
+        $general = [...$headers, 'Client-Key' => Implementation::KEY_GENERAL];
+
+        $voucher = $this->makeTestVoucher($fund, $owner);
+        $transaction = $voucher->makeTransaction(['amount' => 1]);
+        $history = $this->makePassReservationHistoryFixture($pass, $otherFund, $owner);
+        $reservation = $history['parentVoucher']->product_reservations()->sole();
+
+        $this->apiGetWebshopPassesRequest($headers)->assertOk()->assertJsonPath('data.0.fund_ids', [$fund->id]);
+        $this->apiGetWebshopPassRequest($pass, $headers)->assertOk()->assertJsonPath('data.fund_ids', [$fund->id]);
+
+        $this
+            ->apiGetWebshopPassRequest($pass, $otherHeaders)
+            ->assertOk()
+            ->assertJsonPath('data.fund_ids', [$otherFund->id]);
+
+        $filters = ['fund_ids' => [$fund->id, $otherFund->id], 'per_page' => 1];
+
+        $this
+            ->apiGetWebshopPassVouchersRequest($pass, $headers, $filters)
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $voucher->id);
+
+        $this
+            ->apiGetWebshopPassTransactionsRequest($pass, $headers, $filters)
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $transaction->id);
+
+        $this->apiGetWebshopPassReservationsRequest($pass, $headers)->assertOk()->assertJsonCount(0, 'data');
+        $this->apiGetWebshopReservationRequest($reservation, $headers)->assertForbidden();
+        $this->apiGetWebshopReservationRequest($reservation, $this->makeWebshopHeaders($owner, $fund))->assertOk();
+
+        foreach ([$otherHeaders, $general] as $viewer) {
+            $this
+                ->apiGetWebshopPassReservationsRequest($pass, $viewer)
+                ->assertOk()
+                ->assertJsonPath('data.0.id', $reservation->id);
+
+            $this->apiGetWebshopReservationRequest($reservation, $viewer)->assertOk();
+        }
+
+        $this
+            ->apiGetWebshopPassRequest($pass, $general)
+            ->assertOk()
+            ->assertJsonPath('data.fund_ids', [$fund->id, $otherFund->id]);
+
+        $this->apiGetWebshopPassVouchersRequest($pass, $general)->assertOk()->assertJsonPath('meta.total', 3);
+        $this->apiGetWebshopPassTransactionsRequest($pass, $general)->assertOk()->assertJsonPath('meta.total', 4);
+    }
 
     /**
      * @throws Throwable
@@ -77,10 +147,13 @@ class WebshopVoucherPassVouchersTest extends TestCase
             ->assertJsonPath('data.0.id', $coveredVoucher->id);
 
         $pass->explicit_funds()->attach($otherOrganizationFund);
-        $this->apiGetWebshopPassVouchersRequest($pass, $headers)->assertOk()->assertJsonCount(0, 'data');
+        $this->apiGetWebshopPassVouchersRequest($pass, $headers)->assertForbidden();
+
+        $general = [...$headers, 'Client-Key' => Implementation::KEY_GENERAL];
+        $this->apiGetWebshopPassVouchersRequest($pass, $general)->assertOk()->assertJsonCount(0, 'data');
 
         $this
-            ->apiGetWebshopPassVouchersRequest($pass, $headers, ['fund_ids' => [$otherOrganizationFund->id, $fund->id]])
+            ->apiGetWebshopPassVouchersRequest($pass, $general, ['fund_ids' => [$otherOrganizationFund->id, $fund->id]])
             ->assertOk()
             ->assertJsonCount(0, 'data');
     }

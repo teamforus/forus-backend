@@ -18,6 +18,7 @@ class FundIdentitiesSearchTest extends SearchTestCase
     use MakesTestOrganizations;
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testQueryBuilds(): void
@@ -32,6 +33,7 @@ class FundIdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByQuery(): void
@@ -53,6 +55,7 @@ class FundIdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByBalance(): void
@@ -101,6 +104,7 @@ class FundIdentitiesSearchTest extends SearchTestCase
     }
 
     /**
+     * @throws Throwable
      * @return void
      */
     public function testFiltersByHasEmail(): void

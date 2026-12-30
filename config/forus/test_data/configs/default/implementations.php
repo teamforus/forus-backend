@@ -10,8 +10,11 @@ return [
     ],
     'Nijmegen' => [
         'implementation' => [
-            'digid_enabled' => false,
-            'digid_required' => false,
+            'webshop_wallet_mode' => 'both_vouchers_primary',
+            'webshop_reservation_mode' => 'both_vouchers_primary',
+            'pass_reservation_profile_mode' => 'locked',
+            'digid_enabled' => true,
+            'digid_required' => true,
             'digid_connection_type' => 'saml',
             'digid_sign_up_allowed' => true,
             'informal_communication' => true,

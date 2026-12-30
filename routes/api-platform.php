@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Implementation;
 use App\Modules\DCP\Http\Controllers\DCPOrderBulksController;
 use App\Modules\DCP\Http\Controllers\DCPOrdersController;
 use App\Modules\RequesterImport\Http\Controllers\RequesterImportRowsController;
@@ -371,6 +372,10 @@ $router->group(['middleware' => 'api.auth'], static function () use ($router) {
     $router->post('product-reservations/validate-address', "Api\Platform\ProductReservationsController@validateAddress");
 
     $router->group(['prefix' => '/provider'], static function () use ($router) {
+        $router->middleware('client_key:' . Implementation::FRONTEND_PROVIDER_DASHBOARD)
+            ->name('platform.provider.')
+            ->group(app_path('Services/MeAppApiService/routes/provider/pass-checkout.php'));
+
         $router->resource('vouchers', "Api\Platform\Provider\VouchersController")
             ->parameter('vouchers', 'voucher_address_or_physical_code')
             ->only('show');

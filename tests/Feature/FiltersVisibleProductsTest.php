@@ -9,6 +9,7 @@ use Tests\TestCase;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
 use Tests\Traits\MakesTestVouchers;
+use Throwable;
 
 class FiltersVisibleProductsTest extends TestCase
 {
@@ -20,6 +21,7 @@ class FiltersVisibleProductsTest extends TestCase
     /**
      * Authenticated identity with a voucher on filtered fund should only see resources linked to that fund.
      *
+     * @throws Throwable
      * @return void
      */
     public function testIdentityWithFilteredFundSeesOnlyFilteredResults(): void
@@ -156,6 +158,7 @@ class FiltersVisibleProductsTest extends TestCase
     /**
      * Authenticated identity without vouchers on filtered funds should still see all resources.
      *
+     * @throws Throwable
      * @return void
      */
     public function testIdentityWithoutFilteredFundKeepsAllResults(): void
@@ -238,6 +241,7 @@ class FiltersVisibleProductsTest extends TestCase
     }
 
     /**
+     * @throws Throwable
      * @return array
      */
     protected function makeVisibilityFixture(): array

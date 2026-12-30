@@ -18,6 +18,7 @@ use App\Models\Voucher;
 use App\Modules\Voucher\Data\ProfileVoucherAwardResult;
 use App\Modules\Voucher\Data\ProfileVoucherPreviewResult;
 use App\Rules\Vouchers\VoucherBatchRules;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection as SupportCollection;
@@ -338,8 +339,10 @@ class ProfileVoucherAwardService
     {
         abort_unless($employee->organization_id === $fund->organization_id, 403);
 
+        $referenceDate = $fund->effectiveReferenceDate();
+
         $eligibility = Gate::forUser($profile->identity)->inspect('applyFromProfile', [
-            $fund, $profile, 'profile_award@' . $profile->id,
+            $fund, $profile, $referenceDate, 'profile_award@' . $profile->id,
         ]);
 
         if ($eligibility->denied()) {
@@ -350,7 +353,7 @@ class ProfileVoucherAwardService
             ];
         }
 
-        $award = $this->calculateProfileAward($fund, $profile);
+        $award = $this->calculateProfileAward($fund, $profile, $referenceDate);
 
         if ($award['status'] !== 'skipped') {
             $this->validateProfileAward($fund, $award)->validate();
@@ -362,6 +365,7 @@ class ProfileVoucherAwardService
     /**
      * @param Fund $fund
      * @param Profile $profile
+     * @param CarbonImmutable $referenceDate
      * @return array{
      *     status: string, amount?: float|null, limit_multiplier?: int,
      *     multiple_vouchers?: array<int, array{amount: float, quantity: int}>,
@@ -369,22 +373,27 @@ class ProfileVoucherAwardService
      *     errors?: array<int, array{record_type_key: string|null, code: string}>,
      * }
      */
-    private function calculateProfileAward(Fund $fund, Profile $profile): array
+    private function calculateProfileAward(Fund $fund, Profile $profile, CarbonImmutable $referenceDate): array
     {
         $fund->loadMissing('fund_formulas', 'fund_formula_products.product', 'fund_limit_multipliers');
 
         $values = $profile->getCurrentRecordsForVoucherAward()
             ->map(fn (ProfileRecord $record) => $record->value)->all();
 
-        $formulas = $fund->matchingBudgetFormulas($values);
+        $formulas = $fund->matchingBudgetFormulas($values, $referenceDate);
 
         $multipleVouchers = $formulas->where('type', FundFormula::TYPE_MULTIPLY_VOUCHERS)
             ->map(fn (FundFormula $formula) => [
                 'amount' => (float) $formula->amount,
-                'quantity' => $fund->getFormulaMultipleVouchersCount($formula, $profile->identity, $values),
+                'quantity' => $fund->getFormulaMultipleVouchersCount(
+                    $formula,
+                    $profile->identity,
+                    $values,
+                    $referenceDate,
+                ),
             ])->filter(fn (array $voucher) => $voucher['quantity'] > 0)->values();
 
-        $amount = $formulas->isNotEmpty() ? $fund->amountForRecordValues($values) : null;
+        $amount = $formulas->isNotEmpty() ? $fund->amountForRecordValues($values, $referenceDate) : null;
 
         $multipleVouchersAmount = $multipleVouchers->sum(fn (array $voucher) =>
             $voucher['amount'] * $voucher['quantity']);
@@ -393,7 +402,9 @@ class ProfileVoucherAwardService
             $amount = null;
         }
 
-        if ($errors = $this->validateProfileAwardInputs($fund, $values, hasBudgetVoucher: $amount !== null)) {
+        $errors = $this->validateProfileAwardInputs($fund, $values, $referenceDate, hasBudgetVoucher: $amount !== null);
+
+        if ($errors) {
             return [
                 'status' => 'skipped',
                 'errors' => $errors,
@@ -410,7 +421,7 @@ class ProfileVoucherAwardService
             });
         }
 
-        $products = $fund->matchingProductFormulas($values)->map(fn (FundFormulaProduct $formula) => [
+        $products = $fund->matchingProductFormulas($values, $referenceDate)->map(fn (FundFormulaProduct $formula) => [
             'formula_id' => $formula->id,
             'product_id' => $formula->product_id,
             'amount' => (float) ($formula->price ?: $formula->product?->price),
@@ -496,19 +507,25 @@ class ProfileVoucherAwardService
     /**
      * @param Fund $fund
      * @param array<string, mixed> $values
+     * @param CarbonImmutable $referenceDate
      * @param bool $hasBudgetVoucher
      * @return array<int, array{record_type_key: string|null, code: string}>
      */
-    private function validateProfileAwardInputs(Fund $fund, array $values, bool $hasBudgetVoucher): array
-    {
-        $fundFormulaRecordKeys = $fund->matchingBudgetFormulas($values)
+    private function validateProfileAwardInputs(
+        Fund $fund,
+        array $values,
+        CarbonImmutable $referenceDate,
+        bool $hasBudgetVoucher,
+    ): array {
+        $fundFormulaRecordKeys = $fund->matchingBudgetFormulas($values, $referenceDate)
             ->whereIn('type', [FundFormula::TYPE_MULTIPLY, FundFormula::TYPE_MULTIPLY_VOUCHERS])
             ->pluck('record_type_key');
 
         $fundLimitMultiplierRecordKeys = $hasBudgetVoucher ? $fund->fund_limit_multipliers->pluck('record_type_key')
             ->filter(fn (?string $key) => $key === null || isset($values[$key])) : [];
 
-        $fundFormulaProductRecordKeys = $fund->matchingProductFormulas($values)->pluck('record_type_key_multiplier')
+        $fundFormulaProductRecordKeys = $fund->matchingProductFormulas($values, $referenceDate)
+            ->pluck('record_type_key_multiplier')
             ->filter(fn (?string $key) => $key !== null);
 
         $requiredKeys = $fundFormulaRecordKeys

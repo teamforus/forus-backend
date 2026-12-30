@@ -165,6 +165,7 @@ class ProductsWebshopSearchFilterTest extends BaseWebshopSearchFilter
 
     /**
      * @param Fund $fund
+     * @throws Throwable
      * @return Product[]
      */
     protected function makeProducts(Fund $fund): array
@@ -317,14 +318,10 @@ class ProductsWebshopSearchFilterTest extends BaseWebshopSearchFilter
         $this->assertListVisibility($browser, $product->id, true);
         $this->assertWebshopRowsCount($browser, 3, '@listProductsContent');
 
-        $browser->waitFor('@inputPriceFrom');
-
         // search by min price (product price + 1) and assert product not visible
         $this->clearField($browser, '@listProductsSearch');
         $this->fillListSearchForEmptyResults($browser);
-
-        $browser->clear('@inputPriceFrom');
-        $this->typeSearchInput($browser, '@inputPriceFrom', $product->price + 1);
+        $this->replaceFieldValue($browser, '@inputPriceFrom', $product->price + 1);
 
         $this->assertListVisibility($browser, $product->id, false);
         $this->assertWebshopRowsCount($browser, 1, '@listProductsContent');
@@ -332,9 +329,7 @@ class ProductsWebshopSearchFilterTest extends BaseWebshopSearchFilter
         // search by min price (product price - 1) and assert product is visible
         $this->clearField($browser, '@listProductsSearch');
         $this->fillListSearchForEmptyResults($browser);
-
-        $browser->clear('@inputPriceFrom');
-        $this->typeSearchInput($browser, '@inputPriceFrom', $product->price - 1);
+        $this->replaceFieldValue($browser, '@inputPriceFrom', $product->price - 1);
 
         $this->assertListVisibility($browser, $product->id, true);
         $this->assertWebshopRowsCount($browser, 2, '@listProductsContent');
@@ -342,9 +337,7 @@ class ProductsWebshopSearchFilterTest extends BaseWebshopSearchFilter
         // search by max price (product price - 1) and assert product not visible
         $this->clearField($browser, '@listProductsSearch');
         $this->fillListSearchForEmptyResults($browser);
-
-        $browser->clear('@inputPriceTo');
-        $this->typeSearchInput($browser, '@inputPriceTo', $product->price - 1);
+        $this->replaceFieldValue($browser, '@inputPriceTo', $product->price - 1);
 
         $this->assertListVisibility($browser, $product->id, false);
         $this->assertWebshopRowsCount($browser, 0, '@listProductsContent');
@@ -352,9 +345,7 @@ class ProductsWebshopSearchFilterTest extends BaseWebshopSearchFilter
         // search by max price (product price + 1) and assert product is visible
         $this->clearField($browser, '@listProductsSearch');
         $this->fillListSearchForEmptyResults($browser);
-
-        $browser->clear('@inputPriceTo');
-        $this->typeSearchInput($browser, '@inputPriceTo', $product->price + 1);
+        $this->replaceFieldValue($browser, '@inputPriceTo', $product->price + 1);
 
         $this->assertListVisibility($browser, $product->id, true);
         $this->assertWebshopRowsCount($browser, 1, '@listProductsContent');
