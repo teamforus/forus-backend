@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations\Sponsor;
 
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\IdentityProfilesExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\Identities\BankAccounts\StoreProfileBankAccountRequest;
@@ -248,6 +249,14 @@ class IdentitiesController extends Controller
 
         $fileData = new IdentityProfilesExport($search->query(), $fields, $organization);
         $fileName = date('Y-m-d H:i:s') . '.' . $request->input('data_format', 'xls');
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_IDENTITIES_EXPORTED,
+            $fields,
+            $request->input('data_format', 'xls'),
+            $fileData->collection()->count(),
+        );
 
         return resolve('excel')->download($fileData, $fileName);
     }

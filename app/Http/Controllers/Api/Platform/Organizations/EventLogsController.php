@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations;
 
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\EventLogsExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\EventLog\IndexEventLogRequest;
@@ -81,6 +82,14 @@ class EventLogsController extends Controller
         ]), EventLog::query());
 
         $exportData = new EventLogsExport($search->query(), $fields, $request->employee($organization));
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_EVENT_LOGS_EXPORTED,
+            $fields,
+            $exportType,
+            $exportData->collection()->count(),
+        );
 
         return resolve('excel')->download($exportData, $fileName);
     }

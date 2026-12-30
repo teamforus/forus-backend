@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations\Provider;
 
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\VoucherTransactionsProviderExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Provider\Transactions\IndexTransactionsRequest;
@@ -102,10 +103,17 @@ class TransactionsController extends Controller
             $request->get('order_dir')
         );
 
-        return resolve('excel')->download(
-            new VoucherTransactionsProviderExport($builder, $fields),
-            date('Y-m-d H:i:s') . '.' . $type
+        $fileData = new VoucherTransactionsProviderExport($builder, $fields);
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_PROVIDER_TRANSACTIONS_EXPORTED,
+            $fields,
+            $type,
+            $fileData->collection()->count(),
         );
+
+        return resolve('excel')->download($fileData, date('Y-m-d H:i:s') . '.' . $type);
     }
 
     /**

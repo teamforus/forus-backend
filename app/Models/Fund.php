@@ -254,8 +254,23 @@ class Fund extends Model
     public const string EVENT_ARCHIVED = 'archived';
     public const string EVENT_UNARCHIVED = 'unarchived';
     public const string EVENT_VOUCHERS_EXPORTED = 'vouchers_exported';
+    public const string EVENT_FUND_IDENTITIES_EXPORTED = 'fund_identities_exported';
     public const string EVENT_SPONSOR_NOTIFICATION_CREATED = 'sponsor_notification_created';
     public const string EVENT_PERIOD_EXTENDED = 'period_extended';
+    public const string EVENT_BACKOFFICE_ENABLED = 'backoffice_enabled';
+    public const string EVENT_BACKOFFICE_DISABLED = 'backoffice_disabled';
+    public const string EVENT_BACKOFFICE_API_ADDRESS_ADDED = 'backoffice_api_address_added';
+    public const string EVENT_BACKOFFICE_API_ADDRESS_CHANGED = 'backoffice_api_address_changed';
+    public const string EVENT_BACKOFFICE_API_ADDRESS_REMOVED = 'backoffice_api_address_removed';
+    public const string EVENT_BACKOFFICE_CERTIFICATE_ADDED = 'backoffice_certificate_added';
+    public const string EVENT_BACKOFFICE_CERTIFICATE_CHANGED = 'backoffice_certificate_changed';
+    public const string EVENT_BACKOFFICE_CERTIFICATE_REMOVED = 'backoffice_certificate_removed';
+
+    public const array EVENTS_BACKOFFICE_API_ADDRESS = [
+        self::EVENT_BACKOFFICE_API_ADDRESS_ADDED,
+        self::EVENT_BACKOFFICE_API_ADDRESS_CHANGED,
+        self::EVENT_BACKOFFICE_API_ADDRESS_REMOVED,
+    ];
 
     public const string STATE_ACTIVE = 'active';
     public const string STATE_CLOSED = 'closed';

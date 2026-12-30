@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations\Sponsor;
 
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\FundProvidersExport;
 use App\Exports\ProviderFinancesExport;
 use App\Http\Controllers\Controller;
@@ -127,6 +128,14 @@ class ProvidersController extends Controller
 
         $exportData = new FundProvidersExport($search->query(), $fields);
 
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_PROVIDERS_EXPORTED,
+            $fields,
+            $type,
+            $exportData->collection()->count(),
+        );
+
         return resolve('excel')->download($exportData, $fileName);
     }
 
@@ -210,6 +219,14 @@ class ProvidersController extends Controller
         $fileName = date('Y-m-d H:i:s') . '.' . $type;
         $fields = $request->input('fields', ProviderFinancesExport::getExportFieldsRaw());
         $fileData = new ProviderFinancesExport($builder, $fields);
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_PROVIDER_FINANCES_EXPORTED,
+            $fields,
+            $type,
+            $fileData->collection()->count(),
+        );
 
         return resolve('excel')->download($fileData, $fileName);
     }

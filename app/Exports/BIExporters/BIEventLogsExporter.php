@@ -20,7 +20,10 @@ class BIEventLogsExporter extends BaseBIExporter
         $employee = $this->organization->findEmployee($this->organization->identity_address);
 
         $search = new EmployeeEventLogSearch($employee, [
-            'loggable' => ['fund', 'bank_connection', 'employees'],
+            'loggable' => [
+                'fund', 'bank_connection', 'employees', 'organization', 'bi_connection', 'implementation',
+                'mollie_connection', 'voucher_transaction_bulk',
+            ],
         ], EventLog::query());
 
         $export = new EventLogsExport($search->query(), EventLogsExport::getExportFieldsRaw(), $employee);

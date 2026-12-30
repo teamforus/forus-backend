@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations;
 
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\PrevalidationsExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Prevalidations\SearchPrevalidationsRequest;
@@ -176,6 +177,14 @@ class PrevalidationController extends Controller
         $fields = $request->input('fields', PrevalidationsExport::getExportFieldsRaw());
 
         $fileData = new PrevalidationsExport($search->query(), $fields);
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_PREVALIDATIONS_EXPORTED,
+            $fields,
+            $type,
+            $fileData->collection()->count(),
+        );
 
         return resolve('excel')->download($fileData, $fileName);
     }

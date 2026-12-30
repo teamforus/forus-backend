@@ -113,6 +113,7 @@ class BIConnection extends Model
 
         $connection->log(self::EVENT_CREATED, [
             'bi_connection' => $connection,
+            'organization' => $organization,
         ], [
             'access_token' => $connection->access_token,
             'access_token_previous' => null,
@@ -137,6 +138,7 @@ class BIConnection extends Model
 
         $this->log(self::EVENT_UPDATED, [
             'bi_connection' => $this,
+            'organization' => $this->organization,
         ]);
 
         return $this;
@@ -156,6 +158,7 @@ class BIConnection extends Model
 
         $this->log(self::EVENT_UPDATED, [
             'bi_connection' => $this,
+            'organization' => $this->organization,
         ], [
             'access_token' => $this->access_token,
             'access_token_previous' => $connectionToken,

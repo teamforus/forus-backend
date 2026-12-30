@@ -8,6 +8,7 @@ use App\Listeners\EventLogSubscriber;
 use App\Listeners\FundProviderSubscriber;
 use App\Listeners\FundRequestSubscriber;
 use App\Listeners\FundSubscriber;
+use App\Listeners\ImplementationSubscriber;
 use App\Listeners\MollieConnectionSubscriber;
 use App\Listeners\OrganizationSubscriber;
 use App\Listeners\PrevalidationRequestSubscriber;
@@ -38,6 +39,7 @@ class EventServiceProvider extends ServiceProvider
         FundProviderSubscriber::class,
         ReimbursementSubscriber::class,
         VoucherRecordSubscriber::class,
+        ImplementationSubscriber::class,
         BankConnectionSubscriber::class,
         MollieConnectionSubscriber::class,
         ProductReservationSubscriber::class,

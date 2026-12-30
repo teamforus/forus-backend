@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations;
 
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\ProductReservationsExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\ProductReservations\AcceptProductReservationRequest;
@@ -271,6 +272,14 @@ class ProductReservationsController extends Controller
         $fileName = date('Y-m-d H:i:s') . '.' . $exportType;
         $fields = $request->input('fields', ProductReservationsExport::getExportFieldsRaw($organization));
         $exportData = new ProductReservationsExport($search->query(), $fields, $organization);
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_RESERVATIONS_EXPORTED,
+            $fields,
+            $exportType,
+            $exportData->collection()->count(),
+        );
 
         return resolve('excel')->download($exportData, $fileName);
     }

@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations;
 
+use App\Events\Funds\FundBackofficeUpdatedEvent;
 use App\Events\Funds\FundCreatedEvent;
 use App\Events\Funds\FundUpdatedEvent;
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\FundsExport;
 use App\Exports\FundsExportDetailed;
 use App\Http\Controllers\Controller;
@@ -333,11 +335,17 @@ class FundsController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('updateBackoffice', [$fund, $organization]);
 
+        $previousEnabled = (bool) $fund->fund_config->backoffice_enabled;
+        $previousUrl = $fund->fund_config->backoffice_url;
+        $previousCertificate = $fund->fund_config->backoffice_certificate;
+
         $fund->fund_config->update($request->only([
             'backoffice_enabled', 'backoffice_url', 'backoffice_key',
             'backoffice_certificate', 'backoffice_fallback',
             'backoffice_ineligible_policy', 'backoffice_ineligible_redirect_url',
         ]));
+
+        FundBackofficeUpdatedEvent::dispatch($fund, $previousEnabled, $previousUrl, $previousCertificate);
 
         return FundResource::create($fund);
     }
@@ -444,6 +452,13 @@ class FundsController extends Controller
             $builder = $organization->funds()->where('state', '!=', Fund::STATE_WAITING);
             $exportData = new FundsExport($builder, $fields, $from, $to);
         }
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_FUND_FINANCES_EXPORTED,
+            $fields,
+            $exportType,
+        );
 
         return resolve('excel')->download($exportData, $fileName);
     }

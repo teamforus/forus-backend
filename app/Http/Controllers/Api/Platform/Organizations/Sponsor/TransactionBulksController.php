@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations\Sponsor;
 
+use App\Events\Organizations\OrganizationDataExported;
 use App\Exports\VoucherTransactionBulksExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Sponsor\TransactionBulks\IndexTransactionBulksRequest;
@@ -208,6 +209,14 @@ class TransactionBulksController extends Controller
 
         $fileData = new VoucherTransactionBulksExport(VoucherTransactionBulkQuery::order($search->query()), $fields);
         $fileName = date('Y-m-d H:i:s') . '.' . $request->input('data_format', 'xls');
+
+        OrganizationDataExported::dispatch(
+            $organization,
+            Organization::EVENT_TRANSACTION_BULKS_EXPORTED,
+            $fields,
+            $request->input('data_format', 'xls'),
+            $fileData->collection()->count(),
+        );
 
         return resolve('excel')->download($fileData, $fileName);
     }

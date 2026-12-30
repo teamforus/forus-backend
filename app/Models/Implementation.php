@@ -16,6 +16,7 @@ use App\Scopes\Builders\VoucherQuery;
 use App\Searches\AnnouncementSearch;
 use App\Services\DigIdService\Models\DigIdSession;
 use App\Services\DigIdService\TvsService;
+use App\Services\EventLogService\Traits\HasLogs;
 use App\Services\FileService\FileUploadConfigService;
 use App\Services\Forus\Notification\EmailFrom;
 use App\Services\IdentityProviderService\Services\IdentityProviderAccessService;
@@ -265,12 +266,21 @@ use Throwable;
  */
 class Implementation extends Model
 {
+    use HasLogs;
     use HasMedia;
     use HasMarkdownFields;
     use ValidatesValues;
     use HasOnDemandTranslations;
 
     public const string KEY_GENERAL = 'general';
+
+    public const string EVENT_DIGID_ENABLED = 'digid_enabled';
+    public const string EVENT_DIGID_DISABLED = 'digid_disabled';
+    public const string EVENT_DIGID_DETAILS_CHANGED = 'digid_details_changed';
+
+    public const array DIGID_LOGGABLE_FIELDS = [
+        'digid_enabled', 'digid_app_id', 'digid_shared_secret', 'digid_a_select_server',
+    ];
 
     public const string FRONTEND_WEBSHOP = 'webshop';
     public const string FRONTEND_SPONSOR_DASHBOARD = 'sponsor';

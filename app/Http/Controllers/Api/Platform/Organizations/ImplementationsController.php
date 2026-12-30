@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Platform\Organizations;
 
+use App\Events\Implementations\ImplementationDigidUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Organizations\Implementations\IndexImplementationRequest;
 use App\Http\Requests\Api\Platform\Organizations\Implementations\UpdateImplementationAuthPageRequest;
@@ -131,9 +132,13 @@ class ImplementationsController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('updateDigiD', [$implementation, $organization]);
 
+        $previousValues = $implementation->only(Implementation::DIGID_LOGGABLE_FIELDS);
+
         $implementation->update($request->only([
             'digid_enabled', 'digid_app_id', 'digid_shared_secret', 'digid_a_select_server',
         ]));
+
+        ImplementationDigidUpdated::dispatch($implementation, $previousValues);
 
         return ImplementationPrivateResource::create($implementation);
     }

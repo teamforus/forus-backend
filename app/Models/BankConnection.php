@@ -7,6 +7,7 @@ use App\Events\BankConnections\BankConnectionCreated;
 use App\Events\BankConnections\BankConnectionDisabled;
 use App\Events\BankConnections\BankConnectionDisabledInvalid;
 use App\Events\BankConnections\BankConnectionMonetaryAccountChanged;
+use App\Events\BankConnections\BankConnectionRejected;
 use App\Events\BankConnections\BankConnectionReplaced;
 use App\Models\Traits\HasAnnouncements;
 use App\Models\Traits\HasDbTokens;
@@ -382,7 +383,7 @@ class BankConnection extends Model
      */
     public function setRejected(): self
     {
-        BankConnectionReplaced::dispatch(tap($this)->update([
+        BankConnectionRejected::dispatch(tap($this)->update([
             'state' => static::STATE_REJECTED,
         ]));
 
