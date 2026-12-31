@@ -60,6 +60,7 @@ abstract class BaseStartDigIdRequest extends BaseFormRequest
      * @param string $connectionType
      * @param string|null $dvEntityId
      * @param string|null $serviceUuid
+     * @param int|null $applicationFundId
      * @return DigIdSessionData
      */
     protected function makeSessionData(
@@ -67,6 +68,7 @@ abstract class BaseStartDigIdRequest extends BaseFormRequest
         string $connectionType,
         ?string $dvEntityId = null,
         ?string $serviceUuid = null,
+        ?int $applicationFundId = null,
     ): DigIdSessionData {
         return new DigIdSessionData(
             implementationId: $this->implementation()->id,
@@ -79,7 +81,7 @@ abstract class BaseStartDigIdRequest extends BaseFormRequest
             browserChallenge: $this->input('browser_challenge'),
             fundId: $this->input('request') === DigIdSession::SESSION_REQUEST_FUND_REQUEST
                 ? (int) $this->input('fund_id')
-                : null,
+                : $applicationFundId,
             dvEntityId: $dvEntityId,
             serviceUuid: $serviceUuid,
         );

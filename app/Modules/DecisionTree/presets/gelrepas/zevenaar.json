@@ -3,7 +3,7 @@
   "name": "Zevenaar",
   "is_common": false,
   "start": "welfare-benefits",
-  "application_url": "https://gelrepas.nl",
+  "application_fund_key": "gelrepas_zevenaar",
   "nodes": {
     "welfare-benefits": {
       "type": "decision",

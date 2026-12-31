@@ -10,18 +10,16 @@ use App\Services\DigIdService\Objects\DigIdSessionData;
 use Illuminate\Foundation\Testing\WithFaker;
 use Laravel\Dusk\Browser;
 use Tests\Browser\Traits\HasFrontendActions;
-use Tests\Browser\Traits\RollbackModelsTrait;
+use Tests\Browser\Traits\HasTvsWebshop;
 use Tests\DuskTestCase;
 use Tests\Traits\MakesTestDigIdSessions;
-use Tests\Traits\MakesTestFunds;
 use Throwable;
 
 class DigIdCompletionTest extends DuskTestCase
 {
     use HasFrontendActions;
-    use RollbackModelsTrait;
+    use HasTvsWebshop;
     use MakesTestDigIdSessions;
-    use MakesTestFunds;
     use WithFaker;
 
     /**
@@ -156,6 +154,54 @@ class DigIdCompletionTest extends DuskTestCase
     }
 
     /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testTvsLoginOpensSelectedFundApplicationOnlyOnce(): void
+    {
+        $this->browseWithTvsApplicationFund(function (Browser $browser, Implementation $implementation, Fund $fund) {
+            $identity = $this->makeIdentity($this->makeUniqueEmail(), $this->makeUniqueBsn());
+            $verifier = bin2hex(random_bytes(32));
+            $completionCode = bin2hex(random_bytes(32));
+
+            $config = $fund->organization->getTvsDigidConfig();
+            $session = null;
+
+            try {
+                $session = $this->makeAuthorizedDigIdSession(new DigIdSessionData(
+                    implementationId: $implementation->id,
+                    organizationId: $fund->organization_id,
+                    connectionType: DigIdSession::CONNECTION_TYPE_TVS,
+                    clientType: Implementation::FRONTEND_WEBSHOP,
+                    identityAddress: null,
+                    sessionRequest: DigIdSession::SESSION_REQUEST_AUTH,
+                    sessionFinalUrl: $implementation->urlWebshop(),
+                    browserChallenge: hash('sha256', $verifier),
+                    fundId: $fund->id,
+                    dvEntityId: $config['entity_id'],
+                    serviceUuid: $config['service_uuid'],
+                ), $identity->bsn, $completionCode);
+
+                $this->prepareInitiatingBrowser($browser, $implementation, $session, $verifier);
+                $browser->visit($this->completionUrl($session, $completionCode));
+
+                $this->assertFundApplicationOpened($browser, $fund);
+                $this->assertIdentityAuthenticatedOnWebshop($browser, $identity);
+                $this->assertCompletionConsumed($browser, $session);
+
+                $browser->back()->waitFor('@digidOption')->assertMissing('@codeOption');
+                $browser->assertScript("window.location.href.includes('/fondsen/$fund->id/activeer')");
+
+                $this->logout($browser);
+            } finally {
+                $session?->forceDelete();
+                $identity->sessions()->withTrashedParents()->withTrashed()->get()->each->forceDelete();
+                $identity->delete();
+            }
+        });
+    }
+
+    /**
      * @param Implementation $implementation
      * @param Identity $identity
      * @param string $bsn
@@ -286,7 +332,7 @@ class DigIdCompletionTest extends DuskTestCase
         $implementation->forceFill(['digid_forus_api_url' => $apiOrigin])->save();
 
         $browser->driver->executeScript('sessionStorage.setItem(arguments[0], arguments[1]);', [
-            "digid_browser:digid:$session->session_uid", $verifier,
+            "digid_browser:{$session->getTransport()}:$session->session_uid", $verifier,
         ]);
 
         return $browser->driver->getCurrentURL();
@@ -300,7 +346,7 @@ class DigIdCompletionTest extends DuskTestCase
     protected function completionUrl(DigIdSession $session, string $completionCode): string
     {
         return $session->implementation->urlWebshop('/digid-complete', [
-            'transport' => 'digid',
+            'transport' => $session->getTransport(),
             'session_uid' => $session->session_uid,
             'completion_code' => $completionCode,
         ]);
@@ -349,7 +395,7 @@ class DigIdCompletionTest extends DuskTestCase
      */
     protected function assertCompletionConsumed(Browser $browser, DigIdSession $session): void
     {
-        $browser->assertScript("sessionStorage.getItem('digid_browser:digid:$session->session_uid') === null");
+        $browser->assertScript("sessionStorage.getItem('digid_browser:{$session->getTransport()}:$session->session_uid') === null");
         $this->assertTrue($session->refresh()->meta['completion_consumed']);
     }
 }

@@ -333,6 +333,7 @@ return [
         ],
     ],
     'Gelrepas' => [
+        'decision_tree_preset' => 'gelrepas',
         'dcp_connection' => [
             'environment' => 'sandbox',
             'enabled' => false,
@@ -344,6 +345,9 @@ return [
         ],
         'implementation' => [
             'key' => 'gelrepas',
+            'start_with_decision_tree' => true,
+            'digid_connection_type' => 'tvs',
+            'auth_page_login_digid' => true,
             'webshop_wallet_mode' => 'both_passes_primary',
             'webshop_reservation_mode' => 'passes_only',
             'pass_reservation_profile_mode' => 'locked',

@@ -27,6 +27,31 @@ trait MakesTestOrganizations
     }
 
     /**
+     * @return Organization
+     */
+    protected function makeTestTvsOrganization(): Organization
+    {
+        return $this->makeTestOrganization($this->makeIdentity(), [
+            'bsn_enabled' => true,
+            'tvs_digid_config' => $this->makeTestTvsConfig(),
+        ]);
+    }
+
+    /**
+     * @return array
+     */
+    protected function makeTestTvsConfig(): array
+    {
+        return [
+            'entity_id' => 'https://dv.example.test',
+            'service_uuid' => fake()->uuid(),
+            'authn_context' => 'test-context',
+            'certificate' => 'test-certificate',
+            'private_key' => 'test-private-key',
+        ];
+    }
+
+    /**
      * @param Identity $identity
      * @param array $organizationData
      * @param bool $withEmployee

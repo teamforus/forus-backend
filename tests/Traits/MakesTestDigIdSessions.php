@@ -9,6 +9,33 @@ use Throwable;
 trait MakesTestDigIdSessions
 {
     /**
+     * @return array
+     */
+    protected function makeTestTvsSamlConfig(): array
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $csr = openssl_csr_new(['commonName' => 'webshop.example.test'], $key);
+        $certificate = openssl_csr_sign($csr, null, $key, 1);
+
+        $this->assertTrue(openssl_pkey_export($key, $privateKey));
+        $this->assertTrue(openssl_x509_export($certificate, $publicCert));
+
+        return [
+            'sp' => [
+                'entityId' => 'https://webshop.example.test',
+                'assertionConsumerService' => ['url' => 'https://webshop.example.test/tvs/resolve'],
+                'privateKey' => $privateKey,
+                'x509cert' => $publicCert,
+            ],
+            'idp' => [
+                'entityId' => 'https://tvs.example.test',
+                'singleSignOnService' => ['url' => 'https://tvs.example.test/login'],
+                'x509cert' => $publicCert,
+            ],
+        ];
+    }
+
+    /**
      * @param DigIdSessionData $data
      * @param string $bsn
      * @param string $completionCode

@@ -5,6 +5,7 @@ namespace App\Services\DigIdService;
 use App\Models\Fund;
 use App\Models\Implementation;
 use App\Models\Organization;
+use App\Scopes\Builders\FundQuery;
 use App\Services\DigIdService\Models\DigIdSession;
 use App\Services\DigIdService\Traits\BuildsSamlConfig;
 use App\Services\SAML2Service\Exceptions\InvalidConfigsException;
@@ -30,10 +31,22 @@ class TvsService
      */
     public function eligibleOrganizationsQuery(Builder $fundsQuery): Builder
     {
-        return Organization::query()
-            ->where('bsn_enabled', true)
-            ->whereNotNull('tvs_digid_config')
-            ->whereIn('id', (clone $fundsQuery)->select('organization_id'));
+        return $this->configuredOrganizationsQuery()->whereIn('id', (clone $fundsQuery)->select('organization_id'));
+    }
+
+    /**
+     * @param Implementation $implementation
+     * @return Builder<Fund>
+     */
+    public function applicationFundsQuery(Implementation $implementation): Builder
+    {
+        $usesTvs = $implementation->digid_connection_type === DigIdSession::CONNECTION_TYPE_TVS;
+        $enabled = $usesTvs && $implementation->digidEnabled() && $implementation->auth_page_login_digid;
+
+        return FundQuery::whereAcceptsDirectRequests(Fund::query(), $implementation)->whereIn(
+            'organization_id',
+            $enabled ? $this->configuredOrganizationsQuery()->select('id') : [],
+        );
     }
 
     /**
@@ -187,5 +200,15 @@ class TvsService
             ->where('created_at', '>=', now()->subSeconds(DigIdSession::SESSION_CORRELATION_TIME))
             ->lockForUpdate()
             ->first();
+    }
+
+    /**
+     * @return Builder<Organization>
+     */
+    private function configuredOrganizationsQuery(): Builder
+    {
+        return Organization::query()
+            ->where('bsn_enabled', true)
+            ->whereNotNull('tvs_digid_config');
     }
 }

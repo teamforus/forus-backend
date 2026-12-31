@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Models;
+namespace App\Modules\DecisionTree\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,8 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $sort_order
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
- * @property-read \App\Models\DecisionTree|null $activated_tree
- * @property-read \App\Models\DecisionNode $node
+ * @property-read \App\Modules\DecisionTree\Models\DecisionTree|null $activated_tree
+ * @property-read \App\Modules\DecisionTree\Models\DecisionNode $node
  * @method static \Illuminate\Database\Eloquent\Builder<static>|DecisionOption newModelQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|DecisionOption newQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|DecisionOption query()

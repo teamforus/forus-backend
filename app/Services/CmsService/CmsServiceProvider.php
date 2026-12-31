@@ -5,7 +5,6 @@ namespace App\Services\CmsService;
 use App\Services\CmsService\ImplementationBlocks\Commands\CleanupStaleBlockValuesCommand;
 use App\Services\CmsService\ImplementationBlocks\Configs\BannerCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\CalloutCmsBlockConfig;
-use App\Services\CmsService\ImplementationBlocks\Configs\DecisionTreeCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\CardsCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\FaqCmsBlockConfig;
 use App\Services\CmsService\ImplementationBlocks\Configs\InfoCmsBlockConfig;
@@ -57,7 +56,6 @@ class CmsServiceProvider extends ServiceProvider
             new ProductCategoriesCmsBlockConfig(),
             new ProductShowcaseCmsBlockConfig(),
             new ProviderSignUpCmsBlockConfig(),
-            new DecisionTreeCmsBlockConfig(),
         ]);
 
         $this->app->singleton(ImplementationCmsBlockService::class);

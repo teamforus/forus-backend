@@ -10,6 +10,7 @@ use App\Services\DigIdService\DigIdException;
 use App\Services\DigIdService\DigIdServiceLogger;
 use App\Services\DigIdService\Models\DigIdSession;
 use App\Services\DigIdService\Objects\DigidAuthRequestData;
+use App\Services\DigIdService\TvsService;
 use App\Services\IdentityBsnService\Exceptions\IdentityBsnException;
 use App\Services\IdentityBsnService\IdentityBsnService;
 use App\Services\SAML2Service\Responses\SamlArtifactResponse;
@@ -302,11 +303,26 @@ abstract class BaseDigIdController extends Controller
         $session->setIdentity($identity);
         $this->handleBsnAssign($session);
 
-        $redirectHome = $session->isConnectionTypeTvs() && $session->client_type === Implementation::FRONTEND_WEBSHOP;
+        $target = null;
+
+        if ($session->isConnectionTypeTvs() && $session->client_type === Implementation::FRONTEND_WEBSHOP) {
+            $target = 'home';
+            $fundId = $session->meta['fund_id'] ?? null;
+
+            if ($fundId !== null) {
+                $fund = resolve(TvsService::class)->applicationFundsQuery($session->implementation)
+                    ->where('organization_id', $session->organization_id)
+                    ->find($fundId);
+
+                if ($fund && !$fund->identityHasActiveVoucher($identity)) {
+                    $target = "fundActivate-$fund->id";
+                }
+            }
+        }
 
         return $this->makeRedirectResponse($session, [
             'token' => $proxy->exchange_token,
-            ...($redirectHome ? ['target' => 'home'] : []),
+            ...($target !== null ? ['target' => $target] : []),
         ], sprintf('%s/auth-link', rtrim($session->session_final_url, '/')));
     }
 

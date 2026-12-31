@@ -68,11 +68,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Kalnoy\Nestedset\Collection as NestedsetCollection;
+use RuntimeException;
 use Throwable;
 
 class TestData
@@ -190,6 +192,35 @@ class TestData
         }
 
         return $organizations;
+    }
+
+    /**
+     * @return void
+     */
+    public function makeDecisionTrees(): void
+    {
+        foreach ($this->config('implementations', []) as $name => $configuration) {
+            $preset = $configuration['decision_tree_preset'] ?? null;
+
+            if ($preset === null) {
+                continue;
+            }
+
+            $implementation = Implementation::where('name', $name)->first();
+
+            if ($implementation === null) {
+                continue;
+            }
+
+            $exitCode = Artisan::call('decision-tree:sync', [
+                'implementation_id' => $implementation->id,
+                'preset' => $preset,
+            ]);
+
+            if ($exitCode !== 0) {
+                throw new RuntimeException("Decision tree sync failed for $name. " . trim(Artisan::output()));
+            }
+        }
     }
 
     /**

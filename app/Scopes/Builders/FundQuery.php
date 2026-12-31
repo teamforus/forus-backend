@@ -5,6 +5,7 @@ namespace App\Scopes\Builders;
 use App\Models\Fund;
 use App\Models\FundConfig;
 use App\Models\FundProvider;
+use App\Models\Implementation;
 use App\Models\Product;
 use App\Models\Voucher;
 use App\Modules\VoucherPass\Queries\VoucherPassQuery;
@@ -241,6 +242,23 @@ class FundQuery
         Builder|Relation|Fund $query,
     ): Builder|Relation|Fund {
         return self::whereActiveFilter(self::whereIsInternalAndConfigured($query));
+    }
+
+    /**
+     * @param Builder<Fund> $query
+     * @param Implementation $implementation
+     * @return Builder<Fund>
+     */
+    public static function whereAcceptsDirectRequests(Builder $query, Implementation $implementation): Builder
+    {
+        return self::whereActiveFilter(self::whereIsInternal($query))
+            ->where('archived', false)
+            ->whereRelation('fund_config', [
+                'implementation_id' => $implementation->id,
+                'is_configured' => true,
+                'allow_direct_requests' => true,
+                'allow_fund_requests' => true,
+            ]);
     }
 
     /**

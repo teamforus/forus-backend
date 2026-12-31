@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Models;
+namespace App\Modules\DecisionTree\Models;
 
-use App\Enums\NodeType;
+use App\Modules\DecisionTree\Enums\NodeType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -19,9 +19,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $sort_order
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
- * @property-read \Illuminate\Database\Eloquent\Collection|\App\Models\DecisionOption[] $options
+ * @property-read \Illuminate\Database\Eloquent\Collection|\App\Modules\DecisionTree\Models\DecisionOption[] $options
  * @property-read int|null $options_count
- * @property-read \App\Models\DecisionTree $tree
+ * @property-read \App\Modules\DecisionTree\Models\DecisionTree $tree
  * @method static \Illuminate\Database\Eloquent\Builder<static>|DecisionNode newModelQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|DecisionNode newQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|DecisionNode query()
@@ -45,7 +45,7 @@ class DecisionNode extends Model
      */
     protected $fillable = [
         'decision_tree_id', 'key', 'type', 'label', 'description',
-        'eligible', 'show_button', 'button_url', 'sort_order',
+        'eligible', 'show_button', 'sort_order',
     ];
 
     protected $casts = [
@@ -53,7 +53,6 @@ class DecisionNode extends Model
         'eligible' => 'boolean',
         'show_button' => 'boolean',
     ];
-
 
     /**
      * @return BelongsTo

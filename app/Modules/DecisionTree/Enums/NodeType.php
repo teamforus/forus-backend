@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Enums;
+namespace App\Modules\DecisionTree\Enums;
 
 enum NodeType: string
 {

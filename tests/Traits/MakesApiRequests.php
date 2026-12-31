@@ -2677,6 +2677,30 @@ trait MakesApiRequests
     }
 
     /**
+     * @param Implementation $implementation
+     * @return TestResponse
+     */
+    protected function apiGetWebshopConfigRequest(Implementation $implementation): TestResponse
+    {
+        Implementation::clearMemo();
+
+        return $this->getJson('/api/v1/platform/config/webshop', [
+            'Client-Type' => Implementation::FRONTEND_WEBSHOP,
+            'Client-Key' => $implementation->key,
+        ]);
+    }
+
+    /**
+     * @param array $data
+     * @param array $headers
+     * @return TestResponse
+     */
+    protected function apiStartTvsRequest(array $data, array $headers): TestResponse
+    {
+        return $this->postJson('/api/v1/platform/tvs', $data, $headers);
+    }
+
+    /**
      * @param string $transport
      * @param array $data
      * @param array $headers

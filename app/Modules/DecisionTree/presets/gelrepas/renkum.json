@@ -3,7 +3,7 @@
   "name": "Renkum",
   "is_common": false,
   "start": "welfare-benefits",
-  "application_url": "https://gelrepas.nl",
+  "application_fund_key": "gelrepas_renkum",
   "nodes": {
     "welfare-benefits": {
       "type": "decision",

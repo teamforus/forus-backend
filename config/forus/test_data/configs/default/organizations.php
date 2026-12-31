@@ -36,6 +36,14 @@ $passTypeGelrepasBegeleider = [
     'how_it_works' => $gelrepasHowItWorks,
 ];
 
+$dummyGelrepasTvs = static fn (string $municipality): array => [
+    'entity_id' => "https://$municipality.gelrepas.test/tvs",
+    'service_uuid' => "dummy-gelrepas-$municipality",
+    'authn_context' => 'dummy-authn-context',
+    'certificate' => 'dummy-certificate',
+    'private_key' => 'dummy-private-key',
+];
+
 return [
     'Zuidhorn' => [
         'offices_count' => 0,
@@ -518,6 +526,7 @@ return [
         ],
     ],
     'Arnhem' => [
+        'tvs_digid_config' => $dummyGelrepasTvs('arnhem'),
         'offices_count' => 0,
         'voucher_pass_types' => [
             'Gelrepas' => [
@@ -606,6 +615,7 @@ return [
         ],
     ],
     'Duiven' => [
+        'tvs_digid_config' => $dummyGelrepasTvs('duiven'),
         'offices_count' => 0,
         'voucher_pass_types' => [
             'Gelrepas' => [
@@ -651,11 +661,12 @@ return [
         ],
     ],
     'Renkum' => [
+        'tvs_digid_config' => $dummyGelrepasTvs('renkum'),
         'offices_count' => 0,
         'voucher_pass_types' => [
             'Gelrepas' => [
                 ...$passTypeGelrepas,
-                'fund_keys' => ['gelrepas-renkum-adult-2027'],
+                'fund_keys' => ['gelrepas_renkum'],
             ],
             'Gelrepas Kind' => [
                 ...$passTypeGelrepasKind,
@@ -694,6 +705,7 @@ return [
         ],
     ],
     'Rheden' => [
+        'tvs_digid_config' => $dummyGelrepasTvs('rheden'),
         'offices_count' => 0,
         'voucher_pass_types' => [
             'Gelrepas' => [
@@ -739,6 +751,7 @@ return [
         ],
     ],
     'Rozendaal' => [
+        'tvs_digid_config' => $dummyGelrepasTvs('rozendaal'),
         'offices_count' => 0,
         'voucher_pass_types' => [
             'Gelrepas' => [
@@ -784,6 +797,7 @@ return [
         ],
     ],
     'Westervoort' => [
+        'tvs_digid_config' => $dummyGelrepasTvs('westervoort'),
         'offices_count' => 0,
         'voucher_pass_types' => [
             'Gelrepas' => [
@@ -830,11 +844,12 @@ return [
         ],
     ],
     'Zevenaar' => [
+        'tvs_digid_config' => $dummyGelrepasTvs('zevenaar'),
         'offices_count' => 0,
         'voucher_pass_types' => [
             'Gelrepas' => [
                 ...$passTypeGelrepas,
-                'fund_keys' => ['gelrepas-zevenaar-adult-2027'],
+                'fund_keys' => ['gelrepas_zevenaar'],
             ],
             'Gelrepas Kind' => [
                 ...$passTypeGelrepasKind,
