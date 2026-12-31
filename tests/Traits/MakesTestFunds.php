@@ -18,6 +18,7 @@ use App\Models\RecordType;
 use App\Models\Tag;
 use App\Models\Voucher;
 use App\Models\VoucherTransaction;
+use App\Services\DigIdService\Models\DigIdSession;
 use App\Traits\DoesTesting;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -149,6 +150,22 @@ trait MakesTestFunds
         ]);
 
         $this->assertEquals($budget, $fund->refresh()->budget_left);
+    }
+
+    /**
+     * @param Organization|null $organization
+     * @return Implementation
+     */
+    protected function makeTestTvsImplementation(?Organization $organization = null): Implementation
+    {
+        $implementation = $this->makeTestImplementation($organization ?? $this->makeTestTvsOrganization(), [
+            'digid_enabled' => true,
+            'auth_page_login_digid' => true,
+        ]);
+
+        $implementation->forceFill(['digid_connection_type' => DigIdSession::CONNECTION_TYPE_TVS])->save();
+
+        return $implementation;
     }
 
     /**

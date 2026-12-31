@@ -517,7 +517,7 @@ class DigIdSession extends Model
     private static function makeSessionMeta(DigIdSessionData $data): array
     {
         return [
-            ...($data->sessionRequest === self::SESSION_REQUEST_FUND_REQUEST ? ['fund_id' => $data->fundId] : []),
+            ...($data->fundId !== null ? ['fund_id' => $data->fundId] : []),
             'browser_challenge' => $data->browserChallenge,
         ];
     }

@@ -1,0 +1,15 @@
+{
+  "slug": "westervoort",
+  "name": "Westervoort",
+  "is_common": false,
+  "start": "check-organization-website",
+  "application_url": "https://westervoort.nl/gelrepas",
+  "nodes": {
+    "check-organization-website": {
+      "type": "result",
+      "label": "Ga naar de website van de gemeente en vraag daar aan.",
+      "eligible": true,
+      "button": true
+    }
+  }
+}

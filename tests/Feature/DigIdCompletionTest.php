@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Fund;
 use App\Models\Identity;
 use App\Models\IdentityProxy;
 use App\Models\Implementation;
@@ -23,6 +24,7 @@ use Tests\TestCase;
 use Tests\Traits\MakesTestDigIdSessions;
 use Tests\Traits\MakesTestFunds;
 use Tests\Traits\MakesTestOrganizations;
+use Tests\Traits\MakesTestVouchers;
 use Throwable;
 
 class DigIdCompletionTest extends TestCase
@@ -31,6 +33,7 @@ class DigIdCompletionTest extends TestCase
     use MakesTestDigIdSessions;
     use MakesTestFunds;
     use MakesTestOrganizations;
+    use MakesTestVouchers;
 
     /**
      * @return array<string, array{string}>
@@ -249,9 +252,55 @@ class DigIdCompletionTest extends TestCase
     }
 
     /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testTvsLoginTargetsTheApplicationFundDespiteAnUnrelatedVoucher(): void
+    {
+        $implementation = $this->makeTestTvsImplementation();
+        $otherFund = $this->makeTestFund($implementation->organization, implementation: $implementation);
+        $fund = $this->makeTestFund($implementation->organization, implementation: $implementation);
+
+        ['identity' => $identity, 'proof' => $proof, 'headers' => $headers] =
+            $this->makeLoginCompletionFixture(DigIdSession::CONNECTION_TYPE_TVS, applicationFund: $fund);
+
+        $this->makeTestVoucher($otherFund, $identity);
+
+        $response = $this->apiCompleteDigIdRequest('tvs', $proof, $headers);
+        $this->assertLoginCompleted($response, $identity, true, "fundActivate-$fund->id");
+    }
+
+    /**
+     * @throws Throwable
+     * @return void
+     */
+    public function testTvsLoginReturnsHomeWhenTheFundIsAlreadyAwardedOrNoLongerAvailable(): void
+    {
+        $implementation = $this->makeTestTvsImplementation();
+        $fund = $this->makeTestFund($implementation->organization, implementation: $implementation);
+
+        ['identity' => $identity, 'proof' => $proof, 'headers' => $headers] =
+            $this->makeLoginCompletionFixture(DigIdSession::CONNECTION_TYPE_TVS, applicationFund: $fund);
+
+        $this->makeTestVoucher($fund, $identity);
+
+        $response = $this->apiCompleteDigIdRequest('tvs', $proof, $headers);
+        $this->assertLoginCompleted($response, $identity, true);
+
+        ['identity' => $identity, 'proof' => $proof, 'headers' => $headers] =
+            $this->makeLoginCompletionFixture(DigIdSession::CONNECTION_TYPE_TVS, applicationFund: $fund);
+
+        $fund->fund_config->forceFill(['allow_direct_requests' => false])->save();
+
+        $response = $this->apiCompleteDigIdRequest('tvs', $proof, $headers);
+        $this->assertLoginCompleted($response, $identity, true);
+    }
+
+    /**
      * @param string $connectionType
      * @param string|null $bsn
      * @param bool $createIdentity
+     * @param Fund|null $applicationFund
      * @throws Throwable
      * @return array{
      *     identity: Identity|null, session: DigIdSession, transport: string,
@@ -262,12 +311,16 @@ class DigIdCompletionTest extends TestCase
         string $connectionType,
         ?string $bsn = null,
         bool $createIdentity = true,
+        ?Fund $applicationFund = null,
     ): array {
         $bsn ??= $this->makeUniqueBsn();
         $identity = $createIdentity ? $this->makeIdentity($this->makeUniqueEmail(), $bsn) : null;
-        $organization = $this->makeTestOrganization($this->makeIdentity(), ['bsn_enabled' => true]);
 
-        $implementation = $this->makeTestImplementation($organization, [
+        $organization = $applicationFund?->organization ?? $this->makeTestOrganization($this->makeIdentity(), [
+            'bsn_enabled' => true,
+        ]);
+
+        $implementation = $applicationFund?->getImplementation() ?? $this->makeTestImplementation($organization, [
             'digid_forus_api_url' => url('/'),
         ]);
 
@@ -283,6 +336,7 @@ class DigIdCompletionTest extends TestCase
             sessionRequest: DigIdSession::SESSION_REQUEST_AUTH,
             sessionFinalUrl: 'https://webshop.example.test',
             browserChallenge: hash('sha256', $verifier),
+            fundId: $applicationFund?->id,
             dvEntityId: $connectionType === DigIdSession::CONNECTION_TYPE_TVS ? 'https://dv.example.test' : null,
             serviceUuid: $connectionType === DigIdSession::CONNECTION_TYPE_TVS ? fake()->uuid() : null,
         ), $bsn, $completionCode);
@@ -474,17 +528,22 @@ class DigIdCompletionTest extends TestCase
      * @param TestResponse $response
      * @param Identity $identity
      * @param bool $isTvs
+     * @param string $tvsTarget
      * @return void
      */
-    protected function assertLoginCompleted(TestResponse $response, Identity $identity, bool $isTvs): void
-    {
+    protected function assertLoginCompleted(
+        TestResponse $response,
+        Identity $identity,
+        bool $isTvs,
+        string $tvsTarget = 'home',
+    ): void {
         $response->assertOk();
         $proxy = $identity->proxies()->where('type', 'short_token')->sole();
 
         $response->assertExactJson([
             'redirect_url' => 'https://webshop.example.test/auth-link?' . http_build_query([
                 'token' => $proxy->exchange_token,
-                ...($isTvs ? ['target' => 'home'] : []),
+                ...($isTvs ? ['target' => $tvsTarget] : []),
             ]),
         ]);
 

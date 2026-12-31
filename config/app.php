@@ -231,6 +231,7 @@ return [
         App\Modules\RequesterImport\RequesterImportServiceProvider::class,
         App\Modules\VoucherPass\VoucherPassServiceProvider::class,
         App\Modules\DCP\DCPServiceProvider::class,
+        App\Modules\DecisionTree\DecisionTreeServiceProvider::class,
 
         App\Services\IConnectApiService\IConnectServiceProvider::class,
 

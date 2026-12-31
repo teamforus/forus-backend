@@ -20,7 +20,9 @@ class StartTvsRequest extends BaseStartDigIdRequest
      */
     public function rules(): array
     {
+        $tvs = resolve(TvsService::class);
         $fundsQuery = Implementation::activeFundsQuery();
+        $authRequest = $this->input('request') === DigIdSession::SESSION_REQUEST_AUTH;
 
         if ($this->input('request') === DigIdSession::SESSION_REQUEST_FUND_REQUEST) {
             $fundsQuery->where('funds.id', $this->input('fund_id'));
@@ -30,10 +32,22 @@ class StartTvsRequest extends BaseStartDigIdRequest
             ...parent::rules(),
             'organization_id' => [
                 'required',
+                'integer',
                 Rule::exists('organizations', 'id')->where(fn (Builder $query) => $query->whereIn(
                     'id',
-                    resolve(TvsService::class)
-                        ->eligibleOrganizationsQuery($fundsQuery)
+                    $tvs->eligibleOrganizationsQuery($fundsQuery)->select('id'),
+                )),
+            ],
+            'application_fund_id' => [
+                'bail',
+                'sometimes',
+                'required',
+                'integer',
+                Rule::prohibitedIf(!$authRequest || !$this->isWebshop()),
+                Rule::exists('funds', 'id')->where(fn (Builder $query) => $query->whereIn(
+                    'id',
+                    $tvs->applicationFundsQuery($this->implementation())
+                        ->where('organization_id', $this->integer('organization_id'))
                         ->select('id'),
                 )),
             ],
@@ -53,6 +67,7 @@ class StartTvsRequest extends BaseStartDigIdRequest
             DigIdSession::CONNECTION_TYPE_TVS,
             $configuration['entity_id'],
             $configuration['service_uuid'],
+            $this->validated('application_fund_id'),
         );
     }
 
