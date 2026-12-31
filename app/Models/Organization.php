@@ -713,6 +713,15 @@ class Organization extends Model
     }
 
     /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     * @noinspection PhpUnused
+     */
+    public function demo_transactions(): HasMany
+    {
+        return $this->hasMany(DemoTransaction::class);
+    }
+
+    /**
      * Get organization logo.
      * @return MorphOne
      * @noinspection PhpUnused

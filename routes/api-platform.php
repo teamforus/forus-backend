@@ -902,6 +902,11 @@ $router->group(['middleware' => 'api.auth'], static function () use ($router) {
     );
 
     $router->get(
+        'organizations/{organization}/provider/checklist',
+        "Api\Platform\Organizations\Provider\ChecklistController@show"
+    );
+
+    $router->get(
         'organizations/{organization}/provider/funds-available',
         'Api\Platform\Organizations\Provider\FundProviderController@availableFunds'
     );
