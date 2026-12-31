@@ -3,11 +3,11 @@
   "name": "Rozendaal",
   "is_common": false,
   "start": "welfare-benefits",
-  "application_url": "https://gelrepas.passcloud.nl/link/pasaanvraaggemeente?orgcode=GEPASS&gemeente=Rozendaal",
+  "application_url": "https://gelrepas.nl",
   "nodes": {
     "welfare-benefits": {
       "type": "decision",
-      "label": "Bijstand?",
+      "label": "Bijstandsuitkering?",
       "description": "Zie de bijstandsnorm op rijksoverheid.nl.",
       "options": [
         {
@@ -24,7 +24,7 @@
     },
     "debt-restructuring": {
       "type": "decision",
-      "label": "Schuldsanering of minnelijke regeling?",
+      "label": "Neem je deel aan een minnelijk (msnp) of wettelijk schuldentraject (wsnp)?",
       "options": [
         {
           "label": "Ja",
@@ -40,8 +40,8 @@
     },
     "minor-child": {
       "type": "decision",
-      "label": "Kind t/m 17 jaar?",
-      "description": "Kinderen ouder dan 18 vragen zelf aan.",
+      "label": "Kind 4 t/m 17 jaar?",
+      "description": "Kinderen van 18 jaar en ouder vragen zelf een pas aan.",
       "options": [
         {
           "label": "Ja",
@@ -65,7 +65,7 @@
           "next": "retirement-age-single-parent-minor-child"
         },
         {
-          "label": "Getrouwd/samenwonend met kinderen",
+          "label": "Samenwonend met kinderen",
           "value": "together_kids",
           "next": "retirement-age-together-kids-minor-child"
         }
@@ -73,7 +73,7 @@
     },
     "retirement-age-single-parent-minor-child": {
       "type": "decision",
-      "label": "Pensioen 67+?",
+      "label": "Pensioengerechtigde leeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -89,7 +89,7 @@
     },
     "income-single-parent-minor-child-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.232,68?",
+      "label": "Inkomen t/m € 1.964,14?",
       "options": [
         {
           "label": "Ja",
@@ -105,7 +105,7 @@
     },
     "income-single-parent-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 2.080,51?",
+      "label": "Inkomen t/m € 1.737,66?",
       "options": [
         {
           "label": "Ja",
@@ -121,7 +121,7 @@
     },
     "retirement-age-together-kids-minor-child": {
       "type": "decision",
-      "label": "Pensioen 67+ van een van jullie?",
+      "label": "Pensioenleeftijd voor een van jullie?",
       "options": [
         {
           "label": "Ja",
@@ -137,7 +137,7 @@
     },
     "income-together-kids-minor-child-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.480,75?",
+      "label": "Inkomen t/m € 2.668,56?",
       "options": [
         {
           "label": "Ja",
@@ -153,7 +153,7 @@
     },
     "income-together-kids-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 2.311,68?",
+      "label": "Inkomen t/m € 1.738,20?",
       "options": [
         {
           "label": "Ja",
@@ -177,7 +177,7 @@
           "next": "retirement-age-single"
         },
         {
-          "label": "Getrouwd/samenwonend",
+          "label": "Samenwonend",
           "value": "together",
           "next": "retirement-age-together"
         }
@@ -185,7 +185,7 @@
     },
     "retirement-age-together": {
       "type": "decision",
-      "label": "Pensioen 67+ van een van jullie?",
+      "label": "Heeft een van jullie de pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -201,7 +201,7 @@
     },
     "income-together-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.480,75?",
+      "label": "Inkomen t/m € 2668,56?",
       "options": [
         {
           "label": "Ja",
@@ -217,7 +217,7 @@
     },
     "income-together": {
       "type": "decision",
-      "label": "Inkomen tot € 2.311,68?",
+      "label": "Inkomen t/m € 2482,36?",
       "options": [
         {
           "label": "Ja",
@@ -233,7 +233,7 @@
     },
     "retirement-age-single": {
       "type": "decision",
-      "label": "Pensioen 67+?",
+      "label": "Pensioengerechtigde leeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -249,7 +249,7 @@
     },
     "income-single-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 1.809,57?",
+      "label": "Inkomen t/m € 1946,14?",
       "options": [
         {
           "label": "Ja",
@@ -265,7 +265,7 @@
     },
     "income-single": {
       "type": "decision",
-      "label": "Inkomen tot € 1.618,18?",
+      "label": "Inkomen t/m € 1737,66?",
       "options": [
         {
           "label": "Ja",
@@ -321,7 +321,7 @@
           "next": "full-retirement-age-single"
         },
         {
-          "label": "Getrouwd/samenwonend",
+          "label": "Samenwonend",
           "value": "together",
           "next": "full-retirement-age-together"
         },
@@ -331,7 +331,7 @@
           "next": "full-retirement-age-single-parent"
         },
         {
-          "label": "Getrouwd/samenwonend met kinderen",
+          "label": "Samenwonend met kinderen",
           "value": "together_kids",
           "next": "full-retirement-age-together-kids"
         }
@@ -339,7 +339,7 @@
     },
     "full-retirement-age-single": {
       "type": "decision",
-      "label": "Pensioen 67+?",
+      "label": "Pensioengerechtigde leeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -355,7 +355,7 @@
     },
     "full-income-single-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 1.809,57?",
+      "label": "Inkomen t/m € 1946,14?",
       "options": [
         {
           "label": "Ja",
@@ -371,7 +371,7 @@
     },
     "full-assets-single-retired": {
       "type": "decision",
-      "label": "Vermogen tot € 7.700?",
+      "label": "Vermogen t/m € 8.265?",
       "description": "Bank, spaar, creditcard, contant, auto, caravan, polissen.",
       "options": [
         {
@@ -404,7 +404,7 @@
     },
     "full-income-single-young-adult": {
       "type": "decision",
-      "label": "Inkomen tot € 378,67?",
+      "label": "Inkomen t/m € 378,67?",
       "options": [
         {
           "label": "Ja",
@@ -420,7 +420,7 @@
     },
     "full-assets-single-young-adult": {
       "type": "decision",
-      "label": "Vermogen tot € 7.700?",
+      "label": "Vermogen t/m € 8.265?",
       "options": [
         {
           "label": "Ja",
@@ -436,7 +436,7 @@
     },
     "full-income-single": {
       "type": "decision",
-      "label": "Inkomen tot € 1.618,18?",
+      "label": "Inkomen t/m € 1.650,78?",
       "options": [
         {
           "label": "Ja",
@@ -452,7 +452,7 @@
     },
     "full-assets-single": {
       "type": "decision",
-      "label": "Vermogen tot € 7.700?",
+      "label": "Vermogen t/m € 8.265?",
       "options": [
         {
           "label": "Ja",
@@ -468,7 +468,7 @@
     },
     "full-retirement-age-together": {
       "type": "decision",
-      "label": "Pensioen 67+ van een van jullie?",
+      "label": "Heeft een van jullie de pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -484,7 +484,7 @@
     },
     "full-income-together-retired": {
       "type": "decision",
-      "label": "Inkomen tot € 2.480,75?",
+      "label": "Inkomen t/m € 2.535,13?",
       "options": [
         {
           "label": "Ja",
@@ -500,7 +500,7 @@
     },
     "full-assets-together-retired": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -516,7 +516,7 @@
     },
     "full-income-together": {
       "type": "decision",
-      "label": "Inkomen tot € 2.311,68?",
+      "label": "Inkomen t/m € € 2.358,24?",
       "options": [
         {
           "label": "Ja",
@@ -532,7 +532,7 @@
     },
     "full-assets-together": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -548,7 +548,7 @@
     },
     "full-retirement-age-single-parent": {
       "type": "decision",
-      "label": "Pensioen 67+?",
+      "label": "Pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -564,7 +564,7 @@
     },
     "full-minor-child-single-parent-retired": {
       "type": "decision",
-      "label": "Kind t/m 17?",
+      "label": "Kind t/m 17 jaar?",
       "options": [
         {
           "label": "Ja",
@@ -583,17 +583,17 @@
       "label": "Inkomen",
       "options": [
         {
-          "label": "Tot € 2.232,68",
+          "label": "t/m € 1.650,78?",
           "value": "low",
-          "next": "not-eligible-income-contact-municipality"
+          "next": "full-assets-single-parent-retired-minor-child"
         },
         {
-          "label": "Tussen € 2.232,68 en € 2.790,85",
+          "label": "Tussen € 1.848,33 en  € 2.311,04?",
           "value": "mid",
           "next": "full-assets-single-parent-retired-minor-child"
         },
         {
-          "label": "Meer dan € 2.790,85",
+          "label": "Meer dan € 2.311,04",
           "value": "high",
           "next": "not-eligible-income-contact-municipality"
         }
@@ -601,7 +601,7 @@
     },
     "full-assets-single-parent-retired-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -617,7 +617,7 @@
     },
     "full-income-single-parent-retired-no-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 1.809,57?",
+      "label": "Inkomen t/m € 1.848,83?",
       "options": [
         {
           "label": "Ja",
@@ -633,7 +633,7 @@
     },
     "full-assets-single-parent-retired-no-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 7.770?",
+      "label": "Vermogen t/m € 8.265?",
       "options": [
         {
           "label": "Ja",
@@ -649,7 +649,7 @@
     },
     "full-minor-child-single-parent": {
       "type": "decision",
-      "label": "Kind t/m 17?",
+      "label": "Kind t/m 17 jaar?",
       "options": [
         {
           "label": "Ja",
@@ -668,17 +668,17 @@
       "label": "Inkomen",
       "options": [
         {
-          "label": "Tot € 2.080,51",
+          "label": "T/m € 1.848,83",
           "value": "low",
           "next": "full-assets-single-parent-minor-child-low-income"
         },
         {
-          "label": "Tussen € 2.080,51 en € 2.600,64",
+          "label": "Tussen € 1.848,83 en € 2.311,04",
           "value": "mid",
           "next": "full-assets-single-parent-minor-child-mid-income"
         },
         {
-          "label": "Meer dan € 2.600,64",
+          "label": "Meer dan € 2.311,04",
           "value": "high",
           "next": "not-eligible-income-contact-municipality"
         }
@@ -686,7 +686,7 @@
     },
     "full-assets-single-parent-minor-child-low-income": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -702,7 +702,7 @@
     },
     "full-assets-single-parent-minor-child-mid-income": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -718,7 +718,7 @@
     },
     "full-income-single-parent-no-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 1.618,18?",
+      "label": "Inkomen t/m € 1.650,78?",
       "options": [
         {
           "label": "Ja",
@@ -734,7 +734,7 @@
     },
     "full-assets-single-parent-no-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 7.770?",
+      "label": "Vermogen t/m € 8.265?",
       "options": [
         {
           "label": "Ja",
@@ -750,7 +750,7 @@
     },
     "full-retirement-age-together-kids": {
       "type": "decision",
-      "label": "Pensioen 67+ van een van jullie?",
+      "label": "Heeft een van jullie de pensioenleeftijd?",
       "options": [
         {
           "label": "Ja",
@@ -766,7 +766,7 @@
     },
     "full-minor-child-together-kids-retired": {
       "type": "decision",
-      "label": "Kind t/m 17?",
+      "label": "Kind t/m 17 jaar?",
       "options": [
         {
           "label": "Ja",
@@ -785,17 +785,17 @@
       "label": "Inkomen",
       "options": [
         {
-          "label": "Tot € 2.480,75",
+          "label": "T/m € 2.358,24",
           "value": "low",
           "next": "full-assets-together-kids-retired-minor-child-low-income"
         },
         {
-          "label": "Tussen € 2.480,75 en € 3.100,94",
+          "label": "Tussen € 2.358,24 en € 2.947,80",
           "value": "mid",
           "next": "full-assets-together-kids-retired-minor-child-mid-income"
         },
         {
-          "label": "Meer dan € 3.100,94",
+          "label": "Meer dan € 2.947,80",
           "value": "high",
           "next": "not-eligible-income-together-contact-municipality-alt"
         }
@@ -803,7 +803,7 @@
     },
     "full-assets-together-kids-retired-minor-child-low-income": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -819,7 +819,7 @@
     },
     "full-assets-together-kids-retired-minor-child-mid-income": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -835,7 +835,7 @@
     },
     "full-income-together-kids-retired-no-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 2.480,75?",
+      "label": "Inkomen t/m € 2.535,13?",
       "options": [
         {
           "label": "Ja",
@@ -851,7 +851,7 @@
     },
     "full-assets-together-kids-retired-no-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -867,7 +867,7 @@
     },
     "full-minor-child-together-kids": {
       "type": "decision",
-      "label": "Kind t/m 17?",
+      "label": "Kind t/m 17 jaar?",
       "options": [
         {
           "label": "Ja",
@@ -886,17 +886,17 @@
       "label": "Inkomen",
       "options": [
         {
-          "label": "Tot € 2.311,68",
+          "label": "T/m € 2.358,24",
           "value": "low",
           "next": "full-assets-together-kids-minor-child-low-income"
         },
         {
-          "label": "Tussen € 2.311,68 en € 2.889,60",
+          "label": "Tussen € 2.358,24 en € 2.947,80",
           "value": "mid",
           "next": "full-assets-together-kids-minor-child-mid-income"
         },
         {
-          "label": "Meer dan € 2.889,60",
+          "label": "Meer dan € 2.947,80",
           "value": "high",
           "next": "not-eligible-income-together-contact-municipality"
         }
@@ -904,7 +904,7 @@
     },
     "full-assets-together-kids-minor-child-low-income": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -920,7 +920,7 @@
     },
     "full-assets-together-kids-minor-child-mid-income": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -936,7 +936,7 @@
     },
     "full-income-together-kids-no-minor-child": {
       "type": "decision",
-      "label": "Inkomen tot € 2.311,68?",
+      "label": "Inkomen t/m € 2.358,24?",
       "options": [
         {
           "label": "Ja",
@@ -952,7 +952,7 @@
     },
     "full-assets-together-kids-no-minor-child": {
       "type": "decision",
-      "label": "Vermogen tot € 15.540?",
+      "label": "Vermogen t/m € 16.530?",
       "options": [
         {
           "label": "Ja",
@@ -968,19 +968,19 @@
     },
     "not-eligible-assets-contact-municipality": {
       "type": "result",
-      "label": "Niet in aanmerking: te veel vermogen. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: te veel vermogen. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden",
       "eligible": false,
       "button": false
     },
     "not-eligible-income-contact-municipality": {
       "type": "result",
-      "label": "Niet in aanmerking: inkomen te hoog. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: inkomen te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden",
       "eligible": false,
       "button": false
     },
     "not-eligible-income-together-contact-municipality": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie inkomen is te hoog. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: jullie inkomen is te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden",
       "eligible": false,
       "button": false
     },
@@ -992,19 +992,19 @@
     },
     "not-eligible-assets-together-contact-municipality": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie vermogen is te hoog. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: jullie vermogen is te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden",
       "eligible": false,
       "button": false
     },
     "not-eligible-assets-together-after-income-contact-municipality": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie vermogen is te hoog. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: jullie vermogen is te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden",
       "eligible": false,
       "button": false
     },
     "not-eligible-income-together-contact-municipality-alt": {
       "type": "result",
-      "label": "Niet in aanmerking: jullie inkomen is te hoog. Neem contact op met de gemeente Rheden.",
+      "label": "Niet in aanmerking: jullie inkomen is te hoog. Twijfel je over je antwoorden? Doe dan toch een aanvraag of neem contact op met de gemeente Rheden.",
       "eligible": false,
       "button": false
     },
@@ -1022,7 +1022,7 @@
     },
     "eligible-welfare-benefits-pass-automatic": {
       "type": "result",
-      "label": "Bij bijstand wordt de pas automatisch thuisgestuurd. Zelf aanvragen hoeft niet. Geen pas ontvangen: contact met de gemeente Rheden.",
+      "label": "Bij bijstand wordt de pas automatisch thuisgestuurd. Zelf aanvragen hoeft niet. Geen pas ontvangen: neem contact op met de gemeente Rheden.",
       "eligible": true,
       "button": false
     },

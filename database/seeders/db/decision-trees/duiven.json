@@ -3,7 +3,7 @@
   "name": "Duiven",
   "is_common": false,
   "start": "check-organization-website",
-  "application_url": "https://duiven.nl/minimaregelingen",
+  "application_url": "https://duiven.nl/gelrepas",
   "nodes": {
     "check-organization-website": {
       "type": "result",

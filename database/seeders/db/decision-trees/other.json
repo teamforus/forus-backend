@@ -7,7 +7,7 @@
   "nodes": {
     "not-eligible-outside-region": {
       "type": "result",
-      "label": "Alleen inwoners van de zeven Gelrepas-gemeenten.",
+      "label": "Je kunt de Gelrepas alleen aanvragen als je in een van de Gelrepas-gemeenten woont.",
       "eligible": false,
       "button": false
     }
