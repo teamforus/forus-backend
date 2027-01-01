@@ -267,19 +267,24 @@ class FundQuery
     /**
      * @param Builder|Relation|Fund $query
      * @param int|int[] $organizationId
+     * @param bool $onlyWithoutProducts
      * @return Relation|Builder|Fund
      */
     public static function whereProviderProductsRequired(
         Builder|Relation|Fund $query,
         int | array $organizationId,
+        bool $onlyWithoutProducts = true,
     ): Relation|Builder|Fund {
         return $query
             ->where('archived', false)
             ->whereRelation('fund_config', 'provider_products_required', true)
-            ->whereHas('fund_providers', function (Builder $builder) use ($organizationId) {
+            ->whereHas('fund_providers', function (Builder $builder) use ($organizationId, $onlyWithoutProducts) {
                 $builder->where('state', '!=', FundProvider::STATE_REJECTED);
                 $builder->whereIn('organization_id', (array) $organizationId);
-                $builder->doesntHave('organization.products');
+
+                if ($onlyWithoutProducts) {
+                    $builder->doesntHave('organization.products');
+                }
             });
     }
 }

@@ -20,7 +20,8 @@ class DemoTransactionController extends Controller
     {
         return DemoTransactionResource::create(DemoTransaction::create([
             'token' => app('token_generator')->generate(16),
-            'state' => 'pending',
+            'state' => DemoTransaction::STATE_PENDING,
+            'organization_id' => $request->validated('organization_id'),
         ]));
     }
 
