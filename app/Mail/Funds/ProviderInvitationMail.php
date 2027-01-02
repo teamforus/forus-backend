@@ -27,7 +27,7 @@ class ProviderInvitationMail extends ImplementationMail
     {
         return [
             'invitation_link' => $this->makeLink($data['invitation_link'], 'hier'),
-            'invitation_button' => $this->makeButton($data['invitation_link'], 'AANMELDEN'),
+            'invitation_button' => $this->makeButton($data['invitation_link'], 'Aanmelden'),
         ];
     }
 }

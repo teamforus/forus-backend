@@ -75,4 +75,7 @@ return [
             'refunded_body' => 'De bijbetaling wordt binnen 14 dagen teruggestort.',
         ],
     ],
+    'provider_mobile_login' => [
+        'subject' => 'Inloggen op de Forus Aanbieder-app geldig tot :time',
+    ],
 ];

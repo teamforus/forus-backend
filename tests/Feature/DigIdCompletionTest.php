@@ -484,7 +484,7 @@ class DigIdCompletionTest extends TestCase
         $response->assertExactJson([
             'redirect_url' => 'https://webshop.example.test/auth-link?' . http_build_query([
                 'token' => $proxy->exchange_token,
-                ...($isTvs ? ['target' => 'home'] : []),
+                ...($isTvs ? ['target' => 'home', 'transport' => 'tvs'] : []),
             ]),
         ]);
 
