@@ -9,6 +9,7 @@ use App\Models\Organization;
 use App\Models\Permission;
 use App\Models\Profile;
 use App\Models\ProfileRecord;
+use App\Models\Record;
 use App\Models\RecordType;
 use App\Modules\RequesterImport\Models\RequesterImportRecord;
 use App\Modules\RequesterImport\Models\RequesterImportRow;
@@ -106,6 +107,7 @@ class RequesterImportProfileSyncTest extends TestCase
         $this->assertSame($profile->id, $response->json('data.0.profile_id'));
         $this->assertSame($profile->identity_id, $response->json('data.0.identity_id'));
         $this->assertSame($data['bsn'], $profile->identity->bsn);
+        $this->assertSame(Record::SOURCE_REQUESTER_IMPORT, $profile->identity->record_bsn->source);
         $this->assertSame(Identity::TYPE_PROFILE, $profile->identity->type);
         $this->assertSame($identities + 1, Identity::count());
         $this->assertSame($profiles + 1, Profile::count());
@@ -132,6 +134,8 @@ class RequesterImportProfileSyncTest extends TestCase
         ['organization' => $organization, 'name' => $name] = $this->makeProfileSyncFixture();
         $row = $this->makeRequesterImportRow($organization, $this->makeRequesterImportData($name));
         $identity = $this->makeIdentity($this->makeUniqueEmail(), $row->bsn);
+        $bsn = $identity->record_bsn;
+        $bsn->update(['source' => Record::SOURCE_HOUSEHOLD]);
         $profile = $organization->findOrMakeProfile($identity);
         $identities = Identity::count();
         $profiles = Profile::count();
@@ -143,6 +147,8 @@ class RequesterImportProfileSyncTest extends TestCase
             ->assertJsonPath('data.0.records_updated', 2);
 
         $this->assertSame($profile->id, $row->refresh()->profile_id);
+        $this->assertSame($bsn->id, $identity->record_bsn()->sole()->id);
+        $this->assertSame(Record::SOURCE_HOUSEHOLD, $bsn->refresh()->source);
         $this->assertSame($identities, Identity::count());
         $this->assertSame($profiles, Profile::count());
         $this->assertSame('Taylor', $profile->profile_records()->where('record_type_id', $name->id)->sole()->value);
@@ -370,7 +376,7 @@ class RequesterImportProfileSyncTest extends TestCase
 
         $invalid = $this->makeRequesterImportRow(
             $organization,
-            $this->makeRequesterImportData($name, [$address->key => 'A']),
+            $this->makeRequesterImportData($name, [$address->key => str_repeat('a', 101)]),
         );
 
         $valid = $this->makeRequesterImportRow(

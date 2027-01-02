@@ -205,22 +205,12 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function extendValidator(): void
     {
-        Validator::extend('city_name', function (
-            string $attribute,
-            mixed $value,
-            array $parameters,
-            ValidationValidator $validator,
-        ): bool {
-            return $validator->validateRegex($attribute, $value, ['/^[A-Za-z\- ]{0,100}$/']);
+        Validator::extend('city_name', function (string $attribute, mixed $value): bool {
+            return is_string($value) && mb_strlen($value) <= 100;
         });
 
-        Validator::extend('street_name', function (
-            string $attribute,
-            mixed $value,
-            array $parameters,
-            ValidationValidator $validator,
-        ): bool {
-            return $validator->validateRegex($attribute, $value, ['/^[A-Za-z\- ]{0,80}$/']);
+        Validator::extend('street_name', function (string $attribute, mixed $value): bool {
+            return is_string($value) && mb_strlen($value) <= 80;
         });
 
         Validator::extend('house_number', function (
@@ -247,7 +237,7 @@ class AppServiceProvider extends ServiceProvider
             array $parameters,
             ValidationValidator $validator,
         ): bool {
-            return $validator->validateRegex($attribute, $value, ['/^[a-zA-Z0-9\-]{1,4}$/']);
+            return $validator->validateRegex($attribute, $value, ['/^[a-zA-Z0-9\-]{1,10}$/D']);
         });
     }
 }

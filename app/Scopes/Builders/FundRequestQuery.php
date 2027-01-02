@@ -143,13 +143,15 @@ class FundRequestQuery
     /**
      * @param Builder|Relation|FundRequest $builder
      * @param string $q
+     * @param bool $searchBsn
      * @return Builder|Relation|FundRequest
      */
     public static function whereQueryFilter(
         Builder|Relation|FundRequest $builder,
         string $q,
+        bool $searchBsn,
     ): Builder|Relation|FundRequest {
-        return $builder->where(function (Builder $query) use ($q) {
+        return $builder->where(function (Builder $query) use ($q, $searchBsn) {
             $query->whereHas('fund', static function (Builder $builder) use ($q) {
                 $builder->where('name', 'LIKE', "%$q%");
             });
@@ -158,9 +160,11 @@ class FundRequestQuery
                 $builder->where('email', 'LIKE', "%$q%");
             });
 
-            $query->orWhereHas('identity', static function (Builder $builder) use ($q) {
-                IdentityQuery::whereBsnLike($builder, $q);
-            });
+            if ($searchBsn) {
+                $query->orWhereHas('identity', static function (Builder $builder) use ($q) {
+                    IdentityQuery::whereBsnLike($builder, $q);
+                });
+            }
 
             if (ctype_digit($q)) {
                 $query->orWhere('id', '=', $q);

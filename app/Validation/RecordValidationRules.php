@@ -16,7 +16,8 @@ class RecordValidationRules
     public static function rules(?RecordValidationKey $key): array
     {
         return match ($key) {
-            RecordValidationKey::PERSON_NAME, RecordValidationKey::SHORT_TEXT => ['min:2', 'max:40'],
+            RecordValidationKey::PERSON_NAME => ['min:1', 'max:100'],
+            RecordValidationKey::SHORT_TEXT => ['min:2', 'max:40'],
             RecordValidationKey::BIRTH_DATE => ['before_or_equal:today'],
             RecordValidationKey::CITY_NAME => ['city_name'],
             RecordValidationKey::STREET_NAME => ['street_name'],

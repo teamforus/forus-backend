@@ -3,7 +3,9 @@
 namespace App\Policies;
 
 use App\Models\Fund;
+use App\Models\FundConfig;
 use App\Models\FundCriterion;
+use App\Models\FundRequestMember;
 use App\Models\Identity;
 use App\Models\Organization;
 use App\Models\Permission;
@@ -12,6 +14,8 @@ use Carbon\CarbonImmutable;
 use Exception;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class FundPolicy
@@ -267,6 +271,10 @@ class FundPolicy
         ?string $logScope,
         ?CarbonImmutable $referenceDate = null,
     ): Response|bool {
+        if ($fund->blocksOrdinaryApplication()) {
+            return false;
+        }
+
         $restrictions = $this->checkAwardRestrictions($identity, $fund, $logScope);
 
         if ($restrictions !== true) {
@@ -275,12 +283,11 @@ class FundPolicy
 
         $referenceDate ??= $fund->effectiveReferenceDate();
 
-        $hasInvalidCriteria = $fund->criteria
-            ->loadMissing('fund_criterion_rules')
-            ->filter(fn (FundCriterion $criterion) => !$fund->checkFundCriteria($identity, $criterion, $referenceDate))
-            ->isNotEmpty();
+        $criteria = $fund->awardCriteria();
+        $keys = $criteria->flatMap(fn (FundCriterion $criterion) => $criterion->recordKeys());
+        $values = $fund->getTrustedRecordOfTypes($identity, $keys->all());
 
-        if ($hasInvalidCriteria) {
+        if (!$criteria->every(fn (FundCriterion $criterion) => $criterion->isSatisfiedBy($values, $referenceDate))) {
             return $this->deny(__('fund.unmet_criteria'));
         }
 
@@ -403,24 +410,59 @@ class FundPolicy
             $identity->bsn &&
             $fund->isConfigured() &&
             $fund->organization->bsn_enabled &&
+            !$fund->usesHouseholdForm() &&
             $fund->fund_config->allow_fund_request_prefill &&
             $fund->organization->hasIConnectApiOin();
     }
 
     /**
-     * @param Identity $identity
+     * Check all household members before issuing vouchers. New identities have no existing vouchers.
+     *
+     * @internal
+     * @param Fund $fund
+     * @param array<string, Identity|null> $identities
+     * @throws ValidationException
+     * @return array<string, Response|bool>
+     */
+    public function householdAwardRestrictions(Fund $fund, array $identities): array
+    {
+        if (
+            $fund->fund_config?->outcome_type !== FundConfig::OUTCOME_TYPE_VOUCHER ||
+            $fund->fund_config->partner_deny || $fund->checksPartnerBackoffice()
+        ) {
+            throw ValidationException::withMessages(['fund' => trans('validation.fund_request.household_fund')]);
+        }
+
+        $existing = new Collection(array_values(array_filter($identities)));
+        $existing->loadMissing('identity_provider_managed_membership');
+
+        $issued = $existing->isEmpty() ? [] : $fund->unexpiredVouchersQuery()
+            ->whereIn('identity_id', $existing->modelKeys())
+            ->orderBy('id')
+            ->pluck('identity_id')
+            ->all();
+
+        return array_map(function (?Identity $identity) use ($fund, $issued) {
+            return $this->checkAwardRestrictions($identity, $fund, null, issuedIdentityIds: $issued);
+        }, $identities);
+    }
+
+    /**
+     * @param Identity|null $identity
      * @param Fund $fund
      * @param string|null $logScope
      * @param bool $fromProfile
+     * @param int[]|null $issuedIdentityIds
      * @return Response|bool
      */
     private function checkAwardRestrictions(
-        Identity $identity,
+        ?Identity $identity,
         Fund $fund,
         ?string $logScope,
         bool $fromProfile = false,
+        ?array $issuedIdentityIds = null,
     ): Response|bool {
-        if (!$identity->canReceiveVouchers()) {
+        if ($identity && !$identity->canReceiveVouchers()) {
             return false;
         }
 
@@ -440,7 +482,11 @@ class FundPolicy
             return $this->deny(__('fund.state_' . $fund->state));
         }
 
-        if ($fund->isBackofficeApiAvailable() && $fund->fund_config->backoffice_check_partner && $identity->bsn) {
+        if (!$identity) {
+            return true;
+        }
+
+        if ($fund->checksPartnerBackoffice() && $identity->bsn) {
             try {
                 $response = $fund->getBackofficeApi()->partnerBsn($identity->bsn);
 
@@ -469,8 +515,14 @@ class FundPolicy
         }
 
         // The same identity can't apply twice to the same fund
-        if ($fund->identityHasActiveVoucher($identity)) {
-            return $this->deny(__('fund.already_received'));
+        $alreadyReceived = $issuedIdentityIds === null
+            ? $fund->identityHasActiveVoucher($identity)
+            : in_array($identity->id, $issuedIdentityIds, true);
+
+        if ($alreadyReceived) {
+            $code = $issuedIdentityIds === null ? null : FundRequestMember::REASON_EXISTING_VOUCHER;
+
+            return $this->deny(__('fund.already_received'), $code);
         }
 
         return true;

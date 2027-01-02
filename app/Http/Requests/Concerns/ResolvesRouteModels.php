@@ -5,10 +5,28 @@ namespace App\Http\Requests\Concerns;
 use App\Models\Implementation;
 use App\Models\ImplementationPage;
 use App\Models\Organization;
+use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
 trait ResolvesRouteModels
 {
+    /**
+     * @template T of Model
+     * @param string $name
+     * @param class-string<T> $class
+     * @return T
+     */
+    protected function getRouteModel(string $name, string $class): Model
+    {
+        $model = $this->route($name);
+
+        if (!$model instanceof $class) {
+            throw new LogicException("Expected $class for route parameter '$name'.");
+        }
+
+        return $model;
+    }
+
     /**
      * @return Organization
      */

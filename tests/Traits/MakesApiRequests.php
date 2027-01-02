@@ -30,6 +30,7 @@ use App\Modules\DCP\Models\DCPOrder;
 use App\Modules\DCP\Models\DCPOrderBulk;
 use App\Modules\RequesterImport\Models\RequesterImportRow;
 use App\Modules\VoucherPass\Models\VoucherPass;
+use App\Services\BIConnectionService\Models\BIConnection;
 use App\Services\DigIdService\Models\DigIdSession;
 use App\Services\FileService\Models\File;
 use App\Services\IdentityProviderService\Models\IdentityProviderConnection;
@@ -1794,6 +1795,61 @@ trait MakesApiRequests
     }
 
     /**
+     * @param Organization $organization
+     * @param string $ip
+     * @param array $dataTypes
+     * @return string
+     */
+    protected function createBiConnectionToken(Organization $organization, string $ip, array $dataTypes): string
+    {
+        $apiHeaders = $this->makeApiHeaders($this->makeIdentityProxy($organization->identity), [
+            'Client-Type' => 'sponsor',
+        ]);
+
+        $response = $this->postJson("/api/v1/platform/organizations/$organization->id/bi-connection", [
+            'ips' => [$ip],
+            'enabled' => true,
+            'data_types' => $dataTypes,
+            'expiration_period' => BIConnection::EXPIRATION_PERIODS[0],
+        ], $apiHeaders);
+
+        $response->assertSuccessful();
+
+        return $response->json('data.access_token');
+    }
+
+    /**
+     * @param string $token
+     * @return TestResponse
+     */
+    protected function getBiExportResponse(string $token): TestResponse
+    {
+        return $this->getJson('/api/v1/bi/export', [BIConnection::AUTH_TYPE_HEADER_NAME => $token]);
+    }
+
+    /**
+     * @param Employee $employee
+     * @return TestResponse
+     */
+    protected function apiExportFundRequestsRequest(Employee $employee): TestResponse
+    {
+        return $this->getJson(
+            "/api/v1/platform/organizations/$employee->organization_id/fund-requests/export?data_format=csv",
+            $this->makeApiHeaders($employee->identity),
+        );
+    }
+
+    /**
+     * @param Fund $fund
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    protected function apiGetFundPrefillsRequest(Fund $fund, Identity $identity): TestResponse
+    {
+        return $this->getJson("/api/v1/platform/funds/$fund->id/prefills", $this->makeWebshopHeaders($identity, $fund));
+    }
+
+    /**
      * @param int $productId
      * @param array $headers
      * @return TestResponse
@@ -2772,6 +2828,49 @@ trait MakesApiRequests
 
     /**
      * @param FundRequest $fundRequest
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    protected function apiGetWebshopFundRequestDetail(FundRequest $fundRequest, Identity $identity): TestResponse
+    {
+        return $this->getJson(
+            "/api/v1/platform/funds/$fundRequest->fund_id/requests/$fundRequest->id",
+            $this->makeWebshopHeaders($identity, $fundRequest->fund),
+        );
+    }
+
+    /**
+     * @param FundRequestRecord $record
+     * @param Identity $identity
+     * @return TestResponse
+     */
+    protected function apiGetWebshopFundRequestRecord(FundRequestRecord $record, Identity $identity): TestResponse
+    {
+        $fund = $record->fund_request->fund;
+
+        return $this->getJson(
+            "/api/v1/platform/funds/$fund->id/requests/$record->fund_request_id/records/$record->id",
+            $this->makeWebshopHeaders($identity, $fund),
+        );
+    }
+
+    /**
+     * @param FundRequest $fundRequest
+     * @param Employee $employee
+     * @return TestResponse
+     */
+    protected function apiFundRequestFormulaRequest(FundRequest $fundRequest, Employee $employee): TestResponse
+    {
+        $organization = $fundRequest->fund->organization;
+
+        return $this->getJson(
+            "/api/v1/platform/organizations/$organization->id/fund-requests/$fundRequest->id/formula",
+            $this->makeApiHeaders($employee->identity),
+        );
+    }
+
+    /**
+     * @param FundRequest $fundRequest
      * @param Employee $employee
      * @param array $data
      * @return TestResponse
@@ -2785,6 +2884,43 @@ trait MakesApiRequests
 
         return $this->patchJson(
             "/api/v1/platform/organizations/$organization->id/fund-requests/$fundRequest->id/approve",
+            $data,
+            $this->makeApiHeaders($employee->identity),
+        );
+    }
+
+    /**
+     * @param FundRequest $fundRequest
+     * @param Employee $employee
+     * @return TestResponse
+     */
+    protected function apiFundRequestHouseholdPreviewRequest(
+        FundRequest $fundRequest,
+        Employee $employee,
+    ): TestResponse {
+        $organization = $fundRequest->fund->organization;
+
+        return $this->getJson(
+            "/api/v1/platform/organizations/$organization->id/fund-requests/$fundRequest->id/household-preview",
+            $this->makeApiHeaders($employee->identity),
+        );
+    }
+
+    /**
+     * @param FundRequest $fundRequest
+     * @param Employee $employee
+     * @param array $data
+     * @return TestResponse
+     */
+    protected function apiFundRequestHouseholdApproveRequest(
+        FundRequest $fundRequest,
+        Employee $employee,
+        array $data,
+    ): TestResponse {
+        $organization = $fundRequest->fund->organization;
+
+        return $this->patchJson(
+            "/api/v1/platform/organizations/$organization->id/fund-requests/$fundRequest->id/household-approve",
             $data,
             $this->makeApiHeaders($employee->identity),
         );
@@ -3149,6 +3285,35 @@ trait MakesApiRequests
         return $this->postJson(
             "/api/v1/platform/organizations/$organization->id/fund-requests/$fundRequest->id/records",
             $data,
+            $this->makeApiHeaders($employee->identity),
+        );
+    }
+
+    /**
+     * @param FundRequest $request
+     * @param Employee $employee
+     * @return TestResponse
+     */
+    protected function apiGetFundRequestRecordsRequest(FundRequest $request, Employee $employee): TestResponse
+    {
+        return $this->getJson(
+            "/api/v1/platform/organizations/$employee->organization_id/fund-requests/$request->id/records?per_page=100",
+            $this->makeApiHeaders($employee->identity),
+        );
+    }
+
+    /**
+     * @param FundRequestRecord $record
+     * @param Employee $employee
+     * @return TestResponse
+     */
+    protected function apiGetFundRequestRecordRequest(FundRequestRecord $record, Employee $employee): TestResponse
+    {
+        $organizationId = $employee->organization_id;
+        $requestId = $record->fund_request_id;
+
+        return $this->getJson(
+            "/api/v1/platform/organizations/$organizationId/fund-requests/$requestId/records/$record->id",
             $this->makeApiHeaders($employee->identity),
         );
     }

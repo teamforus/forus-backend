@@ -79,14 +79,6 @@ $gelrepasCriteria = [
         'step' => $gelrepasPersonalDetailsStep,
         'group' => $gelrepasPersonalInformationGroup,
     ],
-    'gender' => [
-        ...$gelrepasCriterionDefaults,
-        'record_type_key' => 'gender',
-        'title' => 'Gender',
-        'order' => 60,
-        'step' => $gelrepasPersonalDetailsStep,
-        'group' => $gelrepasPersonalInformationGroup,
-    ],
     'municipality_code' => [
         ...$gelrepasCriterionDefaults,
         'record_type_key' => 'municipality_code',
@@ -249,7 +241,9 @@ $gelrepasAgeCriterion = static fn (int $minAge, ?int $maxAge = null): array => [
 $household = require __DIR__ . '/gelrepas_household.php';
 $applicantSteps = [1 => 'Uw persoonsgegevens', 2 => 'Uw adres'];
 $applicantGroups = [1 => 'Naam', 2 => 'Persoonsgegevens', 3 => 'Woonadres', 4 => 'Postadres'];
-$arnhemCriteria = [...$gelrepasCriteria, 'birth_date' => $gelrepasAgeCriterion(18)];
+$householdCriteria = array_diff_key($gelrepasCriteria, ['municipality_code' => true]);
+$householdCriteria['initials']['optional'] = false;
+$arnhemCriteria = [...$householdCriteria, 'birth_date' => $gelrepasAgeCriterion(18)];
 $arnhemRecordGroups = [];
 
 foreach ($arnhemCriteria as $key => $criterion) {
@@ -296,6 +290,7 @@ $arnhemCriteria['household_children_count'] = [
 ];
 
 $arnhemRecordGroups['Huishouden'] = ['household_has_partner', 'household_children_count'];
+$householdOrder = $arnhemCriteria['household_children_count']['order'];
 
 foreach ($household['members'] as $number => $member) {
     $partner = $member['key'] === 'partner';
@@ -330,22 +325,13 @@ foreach ($household['members'] as $number => $member) {
         'value' => 'Ja',
     ];
 
-    if ($partner) {
-        $arnhemRecordGroups[$recordGroup][] = 'household_partner_bsn';
-        $arnhemCriteria['household_partner_bsn'] = [
-            ...$gelrepasCriterionDefaults,
-            'record_type_key' => 'household_partner_bsn',
-            'title' => 'Burgerservicenummer (BSN)',
-            'description' => 'Gebruik voor deze test alleen een fictief BSN.',
-            'order' => 230,
-            'step' => $step,
-            'group' => $personal,
-            'rules' => [$rule],
-        ];
-    }
-
     $memberCriteria = [
-        ...$gelrepasCriteria,
+        ...$householdCriteria,
+        'bsn' => [
+            ...$gelrepasCriterionDefaults,
+            'description' => 'Gebruik voor deze test alleen een fictief BSN.',
+            'group' => $personal,
+        ],
         'birth_date' => $partner ? $gelrepasAgeCriterion(18) : $gelrepasAgeCriterion(0, 17),
         'has_different_address' => [
             ...$gelrepasCriterionDefaults,
@@ -366,12 +352,13 @@ foreach ($household['members'] as $number => $member) {
 
         $recordKey = "household_{$member['key']}_$key";
         $arnhemRecordGroups[$recordGroup][] = $recordKey;
+        $householdOrder += 10;
 
         $arnhemCriteria[$recordKey] = [
             ...$criterion,
             'record_type_key' => $recordKey,
             'title' => $field['name'],
-            'order' => (count($arnhemCriteria) + 1) * 10,
+            'order' => $householdOrder,
             'step' => $step,
             'group' => $group,
             'rules' => $group === $address ? [$rule, $addressRule] : [$rule],
@@ -2686,6 +2673,9 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-arnhem-adult-2027',
+            'reference_date' => today()->toDateString(),
+            'allow_fund_request_household_profiles' => true,
+            'backoffice_check_partner' => false,
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => true,
@@ -2725,6 +2715,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-arnhem-child-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -2762,6 +2753,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-arnhem-clothing-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -2796,6 +2788,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-arnhem-toddler-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -2840,6 +2833,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-arnhem-veterinary-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -2877,6 +2871,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-arnhem-school-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -2921,6 +2916,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-arnhem-companion-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -2964,14 +2960,7 @@ $funds = [
         'test_reservations' => false,
         'implementation_name' => 'Gelrepas',
         'organization_name' => 'Arnhem',
-        'fund_criteria' => [
-            ...$gelrepasCriteria,
-            'municipality_code' => [
-                ...$gelrepasCriteria['municipality_code'],
-                'operator' => '=',
-                'value' => '2020',
-            ],
-        ],
+        'fund_criteria' => $gelrepasCriteria,
         'fund' => [
             'criteria_editable_after_start' => true,
             'description' => $gelrepasDescription,
@@ -2984,6 +2973,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-arnhem-id-cards-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3018,9 +3008,10 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-brummen-adult-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
-            'allow_fund_requests' => false,
+            'allow_fund_requests' => true,
             'allow_prevalidations' => false,
             'allow_fund_request_profile_copy' => true,
             'allow_physical_cards' => false,
@@ -3062,6 +3053,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-brummen-companion-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3096,9 +3088,10 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-duiven-adult-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
-            'allow_fund_requests' => false,
+            'allow_fund_requests' => true,
             'allow_prevalidations' => false,
             'allow_fund_request_profile_copy' => true,
             'allow_physical_cards' => false,
@@ -3130,6 +3123,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-duiven-child-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3164,6 +3158,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-duiven-clothing-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3201,6 +3196,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-duiven-school-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3245,6 +3241,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-duiven-companion-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3282,9 +3279,10 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-renkum-adult-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
-            'allow_fund_requests' => false,
+            'allow_fund_requests' => true,
             'allow_prevalidations' => false,
             'allow_fund_request_profile_copy' => true,
             'allow_physical_cards' => false,
@@ -3319,6 +3317,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-renkum-child-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3356,6 +3355,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-renkum-clothing-school-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3400,6 +3400,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-renkum-companion-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3437,9 +3438,10 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-rheden-adult-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
-            'allow_fund_requests' => false,
+            'allow_fund_requests' => true,
             'allow_prevalidations' => false,
             'allow_fund_request_profile_copy' => true,
             'allow_physical_cards' => false,
@@ -3474,6 +3476,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-rheden-child-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3511,6 +3514,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-rheden-clothing-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3548,6 +3552,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-rheden-school-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3592,6 +3597,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-rheden-companion-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3629,9 +3635,10 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-rozendaal-adult-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
-            'allow_fund_requests' => false,
+            'allow_fund_requests' => true,
             'allow_prevalidations' => false,
             'allow_fund_request_profile_copy' => true,
             'allow_physical_cards' => false,
@@ -3666,6 +3673,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-rozendaal-child-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3703,6 +3711,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-rozendaal-clothing-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3740,6 +3749,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-rozendaal-school-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3784,6 +3794,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-rozendaal-companion-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3818,9 +3829,10 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-westervoort-adult-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
-            'allow_fund_requests' => false,
+            'allow_fund_requests' => true,
             'allow_prevalidations' => false,
             'allow_fund_request_profile_copy' => true,
             'allow_physical_cards' => false,
@@ -3852,6 +3864,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-westervoort-child-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3886,6 +3899,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-westervoort-clothing-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3920,6 +3934,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-westervoort-school-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3964,6 +3979,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-westervoort-companion-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -3998,9 +4014,10 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-zevenaar-adult-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
-            'allow_fund_requests' => false,
+            'allow_fund_requests' => true,
             'allow_prevalidations' => false,
             'allow_fund_request_profile_copy' => true,
             'allow_physical_cards' => false,
@@ -4032,6 +4049,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-zevenaar-child-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,
@@ -4076,6 +4094,7 @@ $funds = [
         ],
         'fund_config' => [
             'key' => 'gelrepas-zevenaar-companion-2027',
+            'reference_date' => today()->toDateString(),
             'outcome_type' => 'voucher',
             'is_configured' => true,
             'allow_fund_requests' => false,

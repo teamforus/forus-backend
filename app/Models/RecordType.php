@@ -166,6 +166,24 @@ class RecordType extends Model
 
     /**
      * @param string $key
+     * @return bool
+     */
+    public static function isBsnKey(string $key): bool
+    {
+        return in_array($key, [self::KEY_BSN, 'partner_bsn'], true) || self::isHouseholdBsnKey($key);
+    }
+
+    /**
+     * @param string $key
+     * @return bool
+     */
+    public static function isHouseholdBsnKey(string $key): bool
+    {
+        return $key === 'household_partner_bsn' || preg_match('/^household_child_[1-9][0-9]*_bsn$/D', $key);
+    }
+
+    /**
+     * @param string $key
      * @return RecordType|null
      */
     public static function findByKey(string $key): ?RecordType
@@ -256,6 +274,16 @@ class RecordType extends Model
     public function isTypeDate(): bool
     {
         return $this->type === self::TYPE_DATE;
+    }
+
+    /**
+     * Both number inputs and numeric selects accept numeric answers.
+     *
+     * @return bool
+     */
+    public function isTypeNumeric(): bool
+    {
+        return in_array($this->type, [self::TYPE_NUMBER, self::TYPE_SELECT_NUMBER], true);
     }
 
     /**

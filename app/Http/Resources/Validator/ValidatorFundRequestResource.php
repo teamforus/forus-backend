@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Crypt;
 
 /**
  * @property FundRequest $resource
@@ -55,6 +56,8 @@ class ValidatorFundRequestResource extends BaseJsonResource
         'fund.fund_formulas' => FundFormulaResource::class,
         'fund.fund_formula_products' => FundFormulaProductResource::class,
     ];
+    protected ?Employee $viewer = null;
+    protected bool $detail = false;
 
     /**
      * Transform the resource into an array.
@@ -70,21 +73,39 @@ class ValidatorFundRequestResource extends BaseJsonResource
         /** @var Organization $organization */
         $organization = $baseFormRequest->route('organization') or abort(403);
         $allowedEmployees = $this->getAllowedRequestEmployeesQuery($baseFormRequest, $organization)->get();
-        $bsn_enabled = $organization->bsn_enabled;
-        $visibleRecords = $this->getVisibleRecords($organization, $fundRequest);
-        $employee = $baseFormRequest->employee($organization) or abort(403);
+        $employee = $this->viewer ?? $baseFormRequest->employee($organization) or abort(403);
+        $bsnEnabled = $organization->bsn_enabled;
+
+        $visibleRecords = $bsnEnabled && $fundRequest->isAssignedOrAssignableTo($employee->id)
+            ? $fundRequest->records
+            : $fundRequest->records->reject->isBsn()->values();
+
+        $household = [];
+
+        if ($fundRequest->is_household) {
+            $visibleRecords = $visibleRecords->where('source', '!=', FundRequestRecord::SOURCE_SPONSOR)->values();
+            $household['is_household'] = true;
+
+            if (
+                $this->detail && $fundRequest->isApproved() && $fundRequest->employee_id === $employee->id &&
+                $organization->identityCan($baseFormRequest->identity(), Permission::VALIDATE_RECORDS)
+            ) {
+                $household['household_outcomes'] = ValidatorHouseholdResource::history($fundRequest);
+            }
+        }
 
         return [
+            ...$household,
             ...$fundRequest->only([
                 'id', 'state', 'fund_id', 'note', 'lead_time_days', 'lead_time_locale',
                 'contact_information', 'state_locale', 'employee_id', 'identity_id',
                 'missing_records_approved', 'expired',
             ]),
-            'bsn' => $bsn_enabled ? $fundRequest->identity->bsn : null,
+            'bsn' => $bsnEnabled ? $fundRequest->identity->bsn : null,
             'fund' => $this->fundDetails($fundRequest->fund),
             'email' => $fundRequest->identity->email,
             'records' => $visibleRecords
-                ->map(fn (FundRequestRecord $record) => static::recordToArray($record, $employee))
+                ->map(fn (FundRequestRecord $record) => static::recordToArray($record, $employee, $bsnEnabled))
                 ->toArray(),
             'record_groups' => $fundRequest->fund->getRecordGroups($visibleRecords),
             'missed_records' => FundRequestMissedRecordResource::collection($fundRequest->missed_records),
@@ -107,25 +128,29 @@ class ValidatorFundRequestResource extends BaseJsonResource
      *
      * @param FundRequestRecord $record
      * @param Employee $employee
+     * @param bool $bsnEnabled
      * @return array
      */
     public static function recordToArray(
         FundRequestRecord $record,
         Employee $employee,
+        bool $bsnEnabled,
     ): array {
-        $is_assigned = $record->fund_request->employee_id === $employee->id;
-        $is_assignable = !$is_assigned && !$record->fund_request->employee_id && $record->fund_request->isPending();
+        $visible = $record->fund_request->isAssignedOrAssignableTo($employee->id);
+        $hiddenBsn = $record->isBsn() && (!$bsnEnabled || !$visible);
 
         $baseFields = array_merge($record->only([
             'id', 'record_type_key', 'fund_request_id', 'fund_criterion_id', 'source',
         ]), [
-            'value' => $is_assignable || $is_assigned ? $record->value : null,
+            'value' => $visible && !$hiddenBsn ? $record->value : null,
         ]);
 
         $relations = [
-            'files' => FileResource::collection($record->files),
-            'history' => $is_assignable || $is_assigned ? static::getHistory($record)->values() : [],
-            'clarifications' => FundRequestClarificationResource::collection($record->fund_request_clarifications),
+            'files' => $hiddenBsn ? [] : FileResource::collection($record->files),
+            'history' => $visible && !$hiddenBsn ? self::getHistory($record)->values() : [],
+            'clarifications' => $hiddenBsn ? [] : FundRequestClarificationResource::collection(
+                $record->fund_request_clarifications,
+            ),
         ];
 
         return array_merge($baseFields, $relations, [
@@ -135,39 +160,6 @@ class ValidatorFundRequestResource extends BaseJsonResource
             ],
 
         ], static::staticTimestamps($record, 'created_at', 'updated_at'));
-    }
-
-    /**
-     * @param FundRequestRecord $record
-     * @return \Illuminate\Support\Collection
-     */
-    public static function getHistory(FundRequestRecord $record): Collection
-    {
-        return $record->historyLogs()->map(fn (EventLog $eventLog) => [
-            'id' => $eventLog->id,
-            'new_value' => $eventLog->data['fund_request_record_value'] ?? '',
-            'old_value' => $eventLog->data['fund_request_record_previous_value'] ?? '',
-            'employee_email' => $eventLog->data['employee_email'] ?? '',
-            ...self::makeTimestampsStatic($eventLog->only([
-                'created_at',
-            ])),
-        ]);
-    }
-
-    /**
-     * @param Organization $organization
-     * @param FundRequest $fundRequest
-     * @return Collection
-     */
-    protected function getVisibleRecords(Organization $organization, FundRequest $fundRequest): Collection
-    {
-        $bsnFields = ['bsn', 'partner_bsn'];
-
-        return $fundRequest->records
-            ->filter(function (FundRequestRecord $record) use ($organization, $bsnFields) {
-                return $organization->bsn_enabled || !in_array($record->record_type_key, $bsnFields, true);
-            })
-            ->values();
     }
 
     /**
@@ -231,5 +223,29 @@ class ValidatorFundRequestResource extends BaseJsonResource
             $request->fund->fund_requests()->where('id', '!=', $request->id),
             $request->identity_id,
         )->exists();
+    }
+
+    /**
+     * @param FundRequestRecord $record
+     * @return \Illuminate\Support\Collection
+     */
+    private static function getHistory(FundRequestRecord $record): Collection
+    {
+        return $record->historyLogs()->map(static function (EventLog $eventLog) {
+            $data = $eventLog->data;
+            $encrypted = $data['fund_request_record_encrypted_change'] ?? null;
+
+            return [
+                'id' => $eventLog->id,
+                ...($encrypted ? Crypt::decrypt($encrypted) : [
+                    'new_value' => $data['fund_request_record_value'] ?? '',
+                    'old_value' => $data['fund_request_record_previous_value'] ?? '',
+                ]),
+                'employee_email' => $data['employee_email'] ?? '',
+                ...self::makeTimestampsStatic($eventLog->only([
+                    'created_at',
+                ])),
+            ];
+        });
     }
 }

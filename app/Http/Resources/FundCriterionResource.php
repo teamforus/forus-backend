@@ -90,7 +90,7 @@ class FundCriterionResource extends BaseJsonResource
     {
         $checkCriteria = $request->get('check_criteria', false);
 
-        if ($checkCriteria && $identity) {
+        if ($checkCriteria && $identity && !$fund->usesHouseholdForm()) {
             return $fund->checkFundCriteria($identity, $this->resource, $this->referenceDate);
         }
 
@@ -107,7 +107,7 @@ class FundCriterionResource extends BaseJsonResource
     {
         $checkCriteria = $request->get('check_criteria', false);
 
-        if ($checkCriteria && $identity) {
+        if ($checkCriteria && $identity && !$fund->usesHouseholdForm()) {
             return !empty($fund->getTrustedRecordOfType($identity, $this->resource->record_type_key));
         }
 

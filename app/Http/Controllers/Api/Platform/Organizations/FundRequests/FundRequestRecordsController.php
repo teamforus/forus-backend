@@ -11,6 +11,7 @@ use App\Models\FundRequest;
 use App\Models\FundRequestRecord;
 use App\Models\Organization;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Throwable;
 
 class FundRequestRecordsController extends Controller
 {
@@ -32,7 +33,9 @@ class FundRequestRecordsController extends Controller
             FundRequestRecord::class, $fundRequest, $organization,
         ]);
 
-        return ValidatorFundRequestRecordResource::queryCollection($fundRequest->records(), $request);
+        return ValidatorFundRequestRecordResource::queryCollection($fundRequest->records(), $request, [
+            'viewer' => $organization->findEmployee($request->user()->address),
+        ]);
     }
 
     /**
@@ -64,7 +67,7 @@ class FundRequestRecordsController extends Controller
      * @param Organization $organization
      * @param FundRequest $fundRequest
      * @param FundRequestRecord $record
-     * @throws \Illuminate\Auth\Access\AuthorizationException
+     * @throws Throwable
      * @return ValidatorFundRequestRecordResource
      */
     public function update(
@@ -74,9 +77,19 @@ class FundRequestRecordsController extends Controller
         FundRequestRecord $record,
     ): ValidatorFundRequestRecordResource {
         $this->authorize('resolveAsValidator', [$fundRequest, $organization]);
-        $this->authorize('updateAsValidator', [$record, $fundRequest, $organization]);
 
-        $record->updateAsValidator($request->input('value'), $request->employee($organization));
+        $value = $request->validated('value');
+
+        $record = $record->withRecordUpdateLocks(
+            $fundRequest,
+            $value,
+            function (FundRequest $locked, FundRequestRecord $current) use ($request, $value) {
+                $organization = $locked->fund->organization;
+                $this->authorize('updateAsValidator', [$current, $locked, $organization]);
+
+                return $current->updateAsValidator($value, $request->employee($organization));
+            },
+        );
 
         return ValidatorFundRequestRecordResource::create($record);
     }

@@ -28,7 +28,6 @@ use App\Notifications\Identities\FundRequest\IdentityFundRequestRecordFeedbackRe
 use App\Notifications\Organizations\FundRequests\FundRequestCreatedValidatorNotification;
 use App\Notifications\Organizations\FundRequests\FundRequestRecordFeedbackReceivedNotification;
 use App\Scopes\Builders\FundQuery;
-use Exception;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\Gate;
 use Throwable;
@@ -37,23 +36,22 @@ class FundRequestSubscriber
 {
     /**
      * @param FundRequestCreated $fundRequestCreated
-     * @throws Exception
+     * @throws Throwable
      * @noinspection PhpUnused
      */
     public function onFundRequestCreated(FundRequestCreated $fundRequestCreated): void
     {
         $fund = $fundRequestCreated->getFund();
         $fundRequest = $fundRequestCreated->getFundRequest();
-        $identityBsn = $fundRequest->identity?->bsn;
 
-        // assign fund request to default validator
-        if ($fund->default_validator_employee) {
-            $fundRequest->assignEmployee($fund->default_validator_employee);
-        }
+        if (!$fundRequest->is_household) {
+            if ($fund->default_validator_employee) {
+                $fundRequest->assignEmployee($fund->default_validator_employee);
+            }
 
-        // auto approve request if required
-        if (!empty($identityBsn) && $fund->isAutoValidatingRequests()) {
-            $fundRequest->approve();
+            if ($fund->isAutoValidatingRequests() && !empty($fundRequest->identity?->bsn)) {
+                $fundRequest->approve();
+            }
         }
 
         $event = $fundRequest->log(
@@ -96,7 +94,7 @@ class FundRequestSubscriber
             IdentityFundRequestDisregardedNotification::send($eventLog);
         }
 
-        if ($fundRequest->isApproved()) {
+        if ($fundRequest->isApproved() && !$fundRequest->is_household) {
             /** @var Fund[] $funds */
             $funds = [];
             $logScope = 'fund_request@' . $fundRequest->id;
@@ -151,7 +149,9 @@ class FundRequestSubscriber
                     );
                 }
             }
+        }
 
+        if ($fundRequest->isApproved()) {
             IdentityFundRequestApprovedNotification::send($eventLog);
         } elseif (!$fundRequest->isDisregarded()) {
             IdentityFundRequestDeniedNotification::send($eventLog);
@@ -207,9 +207,7 @@ class FundRequestSubscriber
             'employee' => $event->getEmployee(),
         ]);
 
-        $fundRequestRecord->log($fundRequestRecord::EVENT_UPDATED, $eventModels, [
-            'fund_request_record_previous_value' => $event->getPreviousValue(),
-        ]);
+        $fundRequestRecord->log($fundRequestRecord::EVENT_UPDATED, $eventModels, $event->getChanges());
     }
 
     /**
@@ -252,7 +250,7 @@ class FundRequestSubscriber
 
     /**
      * @param FundRequestRecordsUpdatedEvent $event
-     * @throws Exception
+     * @throws Throwable
      * @noinspection PhpUnused
      */
     public function onFundRequestRecordsUpdated(FundRequestRecordsUpdatedEvent $event): void

@@ -65,38 +65,38 @@ jobs:
       - name: Set chrome download folder permissions
         run: docker compose exec -u root -T selenium bash -c "chown -R seluser:seluser /home/seluser/Downloads"
 
-      - name: "Set frontend branch value for manual, auto runs, and PR CI"
-        run: |
-          FRONTEND_BRANCH=""
-          
-          if [[ -n "${{ github.event.inputs.frontend_branch }}" ]]; then
-            FRONTEND_BRANCH=${{ github.event.inputs.frontend_branch }}
-            echo "Frontend branch param is set: $FRONTEND_BRANCH"
-          else
-            if [[ -n "${{ github.event.pull_request.head.ref }}" ]]; then
-              FRONTEND_BRANCH="${{ github.event.pull_request.head.ref }}"
-              echo "Trying to set FRONTEND_BRANCH from PR source branch: $FRONTEND_BRANCH"
-
-              if [[ $(git ls-remote --heads https://github.com/teamforus/forus-frontend-react.git "$FRONTEND_BRANCH") ]]; then
-                echo "Branch $FRONTEND_BRANCH exists in frontend repo, using it"
-              else
-                echo "Branch does not exist in 'forus-frontend', defaulting to 'develop'."
-                FRONTEND_BRANCH="develop"
-              fi
-            else
-              echo "PR source branch is not set, defaulting to 'develop'."
-              FRONTEND_BRANCH="develop"
-            fi
-          fi
-          
-          echo "FRONTEND_BRANCH=$FRONTEND_BRANCH" >> "$GITHUB_ENV"
-
       - name: Check out forus-frontend-react repo
         uses: actions/checkout@v4
         with:
           repository: teamforus/forus-frontend-react
           path: forus-frontend
-          ref: ${{ env.FRONTEND_BRANCH }}
+          ref: ${{ inputs.frontend_branch || 'develop' }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          filter: ${{ github.event_name == 'pull_request' && 'blob:none' || '' }}
+
+      - name: Prepare frontend for the pull request
+        if: github.event_name == 'pull_request'
+        working-directory: forus-frontend
+        run: |
+          source_ref="refs/remotes/origin/$GITHUB_HEAD_REF"
+          target_ref="refs/remotes/origin/$GITHUB_BASE_REF"
+
+          if git show-ref --verify --quiet "$source_ref"; then
+            echo "Using frontend branch $GITHUB_HEAD_REF"
+            git switch --detach "$source_ref"
+
+            if git show-ref --verify --quiet "$target_ref"; then
+              echo "Merging frontend $GITHUB_BASE_REF into $GITHUB_HEAD_REF for Dusk"
+              git -c user.name="Dusk CI" -c user.email="dusk@example.invalid" merge --no-commit --no-ff "$target_ref"
+            else
+              echo "::warning::Frontend target $GITHUB_BASE_REF is missing. Testing $GITHUB_HEAD_REF alone."
+            fi
+          elif git show-ref --verify --quiet "$target_ref"; then
+            echo "No matching frontend branch. Using $GITHUB_BASE_REF"
+            git switch --detach "$target_ref"
+          else
+            echo "::warning::Neither frontend branch exists. Testing develop."
+          fi
 
       - name: Create env.js for a frontend
         working-directory: forus-frontend

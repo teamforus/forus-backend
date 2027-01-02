@@ -30,16 +30,20 @@ class UpdateFundRequest extends BaseFundRequest
     public function rules(): array
     {
         $startAfter = $this->fund->created_at->addDays(5)->format('Y-m-d');
+        $rules = $this->baseRules(updating: true);
+
+        if ($this->fund->usesHouseholdForm()) {
+            $rules['auto_requests_validation'] .= '|declined';
+        }
 
         return [
-            ...$this->baseRules(updating: true),
+            ...$rules,
 
             'start_date' => $this->fund->isWaiting() ? 'required|date_format:Y-m-d|after:' . $startAfter : [],
             'end_date' => 'nullable|date_format:Y-m-d|after:start_date',
 
             ...$this->customAndPresetAmountRules(),
             ...$this->faqRules($this->fund->faq()->pluck('id')->toArray()),
-            ...$this->criteriaRule($this->fund->criteria()->pluck('id')->toArray()),
             ...$this->funConfigsRules(),
             ...$this->physicalCardTypeRules(),
             ...$this->fundFormulaProductsRules(),
@@ -102,6 +106,7 @@ class UpdateFundRequest extends BaseFundRequest
     {
         return [
             ...parent::messages(),
+            'auto_requests_validation.declined' => trans('validation.fund_request.household_fund'),
             'custom_amount_min.required_if_accepted' => trans('validation.required'),
             'custom_amount_max.required_if_accepted' => trans('validation.required'),
         ];

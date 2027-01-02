@@ -11,6 +11,7 @@ use App\Models\Permission;
 use App\Models\Voucher;
 use App\Scopes\Builders\FundRequestQuery;
 use App\Scopes\Builders\VoucherQuery;
+use App\Services\FundRequest\HouseholdMembership;
 use App\Statistics\Funds\FinancialOverviewStatistic;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -99,7 +100,10 @@ class FundResource extends BaseJsonResource
             'tags' => TagResource::collection($fund->tags_webshop->load('translations')),
             'implementation' => new ImplementationResource($fund->fund_config->implementation ?? null),
             'auto_validation' => $fund->isAutoValidatingRequests(),
-            ...($isWebShop ? ['effective_reference_date' => $referenceDate->toDateString()] : []),
+            ...($isWebShop ? [
+                'effective_reference_date' => $referenceDate->toDateString(),
+                'allow_fund_request_household_profiles' => $fund->usesHouseholdForm(),
+            ] : []),
             'logo' => new MediaResource($fund->logo),
             'start_date' => $fund->start_date->format('Y-m-d'),
             'end_date' => $fund->end_date->format('Y-m-d'),
@@ -307,6 +311,20 @@ class FundResource extends BaseJsonResource
     protected function getCriteriaData(Fund $fund, BaseFormRequest $baseRequest): array
     {
         if ($baseRequest->get('check_criteria', false)) {
+            if ($fund->usesHouseholdForm()) {
+                $identity = $baseRequest->identity();
+
+                return [
+                    'household_unavailable' => $fund->start_date?->isAfter(today()) || ($identity && (
+                        $fund->identityHasActiveVoucher($identity) ||
+                        resolve(HouseholdMembership::class)->hasHouseholdClaim($fund, $identity)
+                    )),
+                    'taken_by_partner' => false,
+                    'taken_by_partner_voucher' => false,
+                    'taken_by_partner_pending_fund_request' => false,
+                ];
+            }
+
             $byVoucher = $this->isTakenByPartnerVoucher($fund, $baseRequest);
             $byPendingFundRequest = $this->isTakenByPartnerPendingFundRequest($fund, $baseRequest);
 

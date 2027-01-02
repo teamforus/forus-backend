@@ -268,6 +268,22 @@ return [
         'employee_already_exists' => 'Er bestaat al een werknemer met hetzelfde e-mailadres.',
     ],
     'fund_request' => [
+        'household_fund' => 'Gebruik een intern fonds met tegoeden en handmatige beoordeling. ' .
+            'Schakel BSN-toegang en profielen in voor de organisatie.',
+        'household_overlap' => 'De looptijd overlapt met die van een ander fonds voor huishoudens van deze sponsor.',
+        'household_passes_disabled' => 'Schakel pasbeheer in om deze aanvraag te kunnen verwerken.',
+        'household_question' => 'Controleer bij :key het vraagtype, de voorwaarden en of de vraag verplicht is.',
+        'household_missing' => 'De vraag voor :key ontbreekt op het aanvraagformulier.',
+        'household_missing_answers' => 'Voor deze wijziging zijn antwoorden nodig die de aanvrager niet heeft gegeven.',
+        'household_duplicate' => 'Gebruik :key voor maximaal één vraag.',
+        'household_bsn_required' => 'Vul voor elk huishoudlid het BSN in.',
+        'household_duplicate_bsn' => 'Dit BSN is al ingevuld voor een ander huishoudlid. Controleer het BSN.',
+        'stale_review' => 'De gegevens zijn gewijzigd. Klik opnieuw op ‘Aanvraag beoordelen’ om ze te controleren.',
+        'print_requested' => 'Geef aan of u de nieuwe passen wilt laten afdrukken.',
+        'household_changed' => 'De aanvraag of de instellingen zijn gewijzigd. ' .
+            'Neem contact op met de organisatie die het fonds beheert.',
+        'household_conflict' => 'De aanvraag kan niet worden verwerkt. ' .
+            'Neem contact op met de organisatie die het fonds beheert.',
         'required_record' => 'Het veld :attribute is verplicht voor de fondaanvraag.',
         'invalid_record' => 'Het geselecteerde :attribute is niet toegestaan voor deze fondaanvraag.',
         'extra_records' => 'Er zijn extra records ingediend die niet zijn toegestaan.',

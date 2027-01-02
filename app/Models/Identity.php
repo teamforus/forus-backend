@@ -934,11 +934,7 @@ class Identity extends Model implements Authenticatable
         ?FundRequest $fundRequest = null,
         ?Prevalidation $prevalidation = null,
     ): ?Record {
-        $hasRecordOfSameType = $this->records()->where([
-            'record_type_id' => $type->id,
-        ])->exists();
-
-        if ($type->key === 'primary_email' && $hasRecordOfSameType) {
+        if ($type->key === 'primary_email' && $this->records()->where('record_type_id', $type->id)->exists()) {
             abort(403, 'record.exceptions.primary_email_already_exists');
         }
 

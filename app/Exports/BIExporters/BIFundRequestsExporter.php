@@ -19,7 +19,12 @@ class BIFundRequestsExporter extends BaseBIExporter
     {
         $employee = $this->organization->findEmployee($this->organization->identity_address);
         $search = (new FundRequestSearch([], FundRequest::query()))->setEmployee($employee);
-        $export = new FundRequestsExport($search->query(), FundRequestsExport::getExportFieldsRaw());
+
+        $export = new FundRequestsExport(
+            $search->query(),
+            FundRequestsExport::getExportFieldsRaw(),
+            allowAllBsnRecords: $this->organization->bsn_enabled,
+        );
 
         return $this->transformExportRows($export);
     }

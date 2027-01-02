@@ -10,8 +10,6 @@ return [
     ),
     'organizations' => [
         'funds' => [
-            // Enables criteria validation and syncing plus criteria update endpoints.
-            'criteria' => env('FUND_CRITERIA_EDITABLE_BY_USER', false),
             // Enables formula product validation and syncing plus the editor.
             'formula_products' => env('FUND_FORMULA_PRODUCTS_EDITABLE_BY_USER', false),
         ],

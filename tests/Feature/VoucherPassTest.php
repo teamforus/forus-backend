@@ -309,6 +309,19 @@ class VoucherPassTest extends TestCase
             ->assertJsonValidationErrors('external_id');
 
         $this->assertSame($before, $pass->refresh()->getAttributes());
+
+        $recipient = $this->makeVoucherPassParty($organization);
+
+        $this
+            ->apiUpdateVoucherPassRequest($organization, $pass, [
+                ...$data,
+                'target_bsn' => $recipient->bsn,
+            ], $organization->identity)
+            ->assertOk()
+            ->assertJsonPath('data.can_change_recipient', true);
+
+        $this->assertSame($recipient->id, $pass->refresh()->target_identity_id);
+        $this->assertSame($owner->id, $pass->owner_identity_id);
     }
 
     /**

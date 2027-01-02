@@ -5,10 +5,15 @@ namespace App\Models;
 use App\Events\FundRequestRecords\FundRequestRecordUpdated;
 use App\Services\EventLogService\Traits\HasLogs;
 use App\Services\FileService\Traits\HasFiles;
+use App\Services\FundRequest\HouseholdFormDefinition;
+use App\Services\FundRequest\HouseholdMembership;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use RuntimeException;
+use Throwable;
 
 /**
  * App\Models\FundRequestRecord.
@@ -58,10 +63,27 @@ class FundRequestRecord extends Model
 
     public const string SOURCE_BRP = 'brp';
     public const string SOURCE_FORM = 'form';
+    public const string SOURCE_SPONSOR = 'sponsor';
 
     protected $fillable = [
         'value', 'record_type_key', 'fund_request_id', 'fund_criterion_id', 'source',
     ];
+
+    /**
+     * @return bool
+     */
+    public function isBsn(): bool
+    {
+        return RecordType::isBsnKey($this->record_type_key);
+    }
+
+    /**
+     * @return bool
+     */
+    public function isVisibleToRequester(): bool
+    {
+        return !$this->isBsn() && $this->source !== self::SOURCE_SPONSOR;
+    }
 
     /**
      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
@@ -103,7 +125,41 @@ class FundRequestRecord extends Model
      */
     public function makeValidation(): self
     {
-        return $this->applyRecordAndValidation($this->record_type_key, $this->value);
+        $this->makeValidationFor($this->fund_request->identity, $this->record_type);
+
+        return $this;
+    }
+
+    /**
+     * The caller must roll back household approval if validation fails.
+     *
+     * @param Identity $identity
+     * @param RecordType $type
+     * @return bool
+     */
+    public function makeValidationFor(Identity $identity, RecordType $type): bool
+    {
+        $request = $this->fund_request;
+
+        if ($request->is_household) {
+            if ($type->organization_id !== null && $type->organization_id !== $request->fund->organization_id) {
+                return false;
+            }
+
+            $applicantAnswer = $identity->id === $request->identity_id &&
+                $type->key === $this->record_type_key &&
+                HouseholdFormDefinition::allowsAdditionalQuestion($type->key, $type->validation_key);
+
+            $memberField = HouseholdFormDefinition::mapsToMemberField($this->record_type_key, $type);
+
+            if (blank($this->value) || (!$applicantAnswer && !$memberField)) {
+                return false;
+            }
+        }
+
+        return $identity->makeRecord(type: $type, value: $this->value, fundRequest: $request)
+            ->makeValidationRequest()
+            ->approve($request->employee->identity, $request->fund->organization);
     }
 
     /**
@@ -115,35 +171,44 @@ class FundRequestRecord extends Model
     }
 
     /**
+     * @param FundRequest $request
+     * @param string $value
+     * @param Closure(FundRequest, self): self $callback
+     * @throws Throwable
+     * @return self
+     */
+    public function withRecordUpdateLocks(FundRequest $request, string $value, Closure $callback): self
+    {
+        $update = function (FundRequest $locked) use ($callback): self {
+            $records = $locked->is_household ? $locked->records : $locked->lockRecordsForUpdate();
+
+            /** @var self $current */
+            $current = $records->findOrFail($this->id);
+            $current->setRelation('fund_request', $locked);
+
+            return $callback($locked, $current);
+        };
+
+        return $request->is_household
+            ? resolve(HouseholdMembership::class)->withRecordUpdateLocks($request, $this, $value, $update)
+            : $request->withRequestLock($update);
+    }
+
+    /**
      * @param string $value
      * @param Employee $employee
+     * @throws RuntimeException
      * @return self
      */
     public function updateAsValidator(string $value, Employee $employee): self
     {
         $previousValue = $this->value;
-        $this->update(compact('value'));
+
+        if (!$this->update(compact('value'))) {
+            throw new RuntimeException('Could not update the fund request answer.');
+        }
 
         FundRequestRecordUpdated::dispatch($this, $employee, null, $previousValue);
-
-        return $this;
-    }
-
-    /**
-     * @param string $recordTypeKey
-     * @param string $value
-     * @return FundRequestRecord
-     */
-    private function applyRecordAndValidation(string $recordTypeKey, string $value): FundRequestRecord
-    {
-        $this->fund_request->identity
-            ->makeRecord(
-                type: RecordType::findByKey($recordTypeKey),
-                value: $value,
-                fundRequest: $this->fund_request,
-            )
-            ->makeValidationRequest()
-            ->approve($this->fund_request->employee->identity, $this->fund_request->fund->organization);
 
         return $this;
     }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\RecordValidationKey;
 use App\Models\Fund;
 use App\Models\FundCriterion;
 use App\Models\FundRequestRecord;
@@ -223,6 +224,151 @@ class FundRequestCriteriaStepsTest extends TestCase
 
         $stored = $fund->fund_requests()->sole()->records->sole('record_type_key', $answer->key);
         $this->assertSame('Submitted answer', $stored->value);
+    }
+
+    /**
+     * Reject invalid postcodes on submission and correction, but allow the applicant to leave the field blank.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testApplicationAndValidatorEditsUseTheConfiguredRecordPreset(): void
+    {
+        $sponsor = $this->makeTestOrganization($this->makeIdentity(), ['allow_fund_request_record_edit' => true]);
+        $fund = $this->makeTestFund($sponsor);
+        $requester = $this->makeIdentity($this->makeUniqueEmail(), $this->makeUniqueBsn());
+        $type = $this->makeCriteriaRecordType($sponsor, RecordType::TYPE_STRING, RecordType::CONTROL_TYPE_TEXT);
+        $this->makeFundCriteria($fund, [[...$this->makeCriterion($type->key, '', '*'), 'optional' => true]]);
+
+        $invalid = $this->makeRequestCriterionValue($fund, $type->key, 'invalid');
+        $valid = $this->makeRequestCriterionValue($fund, $type->key, '1234 AB');
+        $this->makeFundRequest($requester, $fund, [$invalid], true)->assertSuccessful();
+
+        $type->update(['validation_key' => RecordValidationKey::POSTCODE]);
+        $this->assertTrue($fund->refresh()->recordsIsValidByCriteria([$type->key => 'invalid']));
+
+        $this->makeValidatedIdentityRecordForFund($requester, $fund, $type->key, 'legacy');
+        $blank = $this->makeRequestCriterionValue($fund, $type->key, null);
+        $this->makeFundRequest($requester, $fund, [$blank], true)->assertSuccessful();
+
+        foreach ([true, false] as $validate) {
+            $this
+                ->makeFundRequest($requester, $fund, [$invalid], $validate)
+                ->assertUnprocessable()
+                ->assertOnlyJsonValidationErrors('records.0.value');
+        }
+
+        $this->makeFundRequest($requester, $fund, [$valid], false)->assertSuccessful();
+        $request = $fund->fund_requests()->sole();
+        $employee = $sponsor->findEmployee($sponsor->identity);
+        $request->assignEmployee($employee);
+        $record = $request->records()->sole();
+
+        $this
+            ->apiUpdateFundRequestRecordRequest($record, ['value' => 'invalid'], $employee)
+            ->assertUnprocessable()
+            ->assertOnlyJsonValidationErrors('value');
+
+        $this->assertSame('1234 AB', $record->refresh()->value);
+        $this->apiUpdateFundRequestRecordRequest($record, ['value' => '5678CD'], $employee)->assertOk();
+        $this->assertSame('5678CD', $record->refresh()->value);
+    }
+
+    /**
+     * Reject tomorrow's birthdate even if it meets the age requirement on the fund's reference date.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testBirthDatePresetChecksTheSubmittedDateIndependentlyOfCompletedYears(): void
+    {
+        $this->travelTo('2026-12-01 12:00:00');
+        $sponsor = $this->makeTestOrganization($this->makeIdentity());
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['reference_date' => '2027-01-01']);
+        $requester = $this->makeIdentity($this->makeUniqueEmail(), $this->makeUniqueBsn());
+        $type = $this->makeCriteriaRecordType($sponsor, RecordType::TYPE_DATE, RecordType::CONTROL_TYPE_DATE);
+        $type->update(['validation_key' => RecordValidationKey::BIRTH_DATE]);
+
+        $this->makeFundCriteria($fund, [$this->makeCriterion($type->key, '', '*')]);
+        $today = $this->makeRequestCriterionValue($fund, $type->key, '2026-12-01');
+        $tomorrow = $this->makeRequestCriterionValue($fund, $type->key, '2026-12-02');
+        $this->makeFundRequest($requester, $fund, [$today], true)->assertSuccessful();
+        $this->makeFundRequest($requester, $fund, [$tomorrow], true)->assertJsonValidationErrors('records.0.value');
+
+        $this->makeFundCriteria($fund, [[
+            ...$this->makeCriterion($type->key, '0', '='),
+            'compare_as_completed_years' => true,
+            'optional' => true,
+        ]]);
+
+        $fund->refresh();
+        $blank = $this->makeRequestCriterionValue($fund, $type->key, null);
+        $this->makeFundRequest($requester, $fund, [$blank], true)->assertSuccessful();
+
+        foreach (['02-12-2026', '2025-01-01'] as $date) {
+            $answer = $this->makeRequestCriterionValue($fund, $type->key, $date);
+
+            $this
+                ->makeFundRequest($requester, $fund, [$answer], true)
+                ->assertUnprocessable()
+                ->assertOnlyJsonValidationErrors('records.0.value');
+        }
+
+        $iso = $this->makeRequestCriterionValue($fund, $type->key, '2026-12-01');
+        $local = $this->makeRequestCriterionValue($fund, $type->key, '01-12-2026');
+        $this->makeFundRequest($requester, $fund, [$iso], true)->assertSuccessful();
+        $this->makeFundRequest($requester, $fund, [$local], false)->assertSuccessful();
+        $this->assertSame('01-12-2026', $fund->fund_requests()->sole()->records()->sole()->value);
+    }
+
+    /**
+     * Keep the BRP house number addition as supplied, but reject spaces in a validator's replacement.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testValidatorEditsMustMeetThePresetEvenWhenTheBrpPrefillDoesNot(): void
+    {
+        $bsn = $this->makeUniqueBsn();
+        Config::set('forus.person_bsn.fund_prefill_cache_time', 0);
+        Config::set('forus.person_bsn.test_response_profile', 'default');
+
+        Config::set("forus.person_bsn.test_response_data.default.$bsn", [
+            ...Config::get('forus.person_bsn.test_response_data.default.999993112'),
+            'burgerservicenummer' => $bsn,
+            'verblijfplaats' => ['huisnummertoevoeging' => '2 B'],
+        ]);
+
+        $this->fakePersonBsnApiResponses();
+        $sponsor = $this->makeTestOrganization($this->makeIdentity(), ['allow_fund_request_record_edit' => true]);
+        $this->enablePersonBsnApiForOrganization($sponsor);
+        $fund = $this->makeTestFund($sponsor, fundConfigsData: ['allow_fund_request_prefill' => true]);
+        $requester = $this->makeIdentity($this->makeUniqueEmail(), $bsn);
+        $type = $this->makePrefillRecordType($sponsor, 'address_addition', 'verblijfplaats.huisnummertoevoeging');
+        $type->update(['validation_key' => RecordValidationKey::HOUSE_ADDITION]);
+
+        $this->makeFundCriteria($fund, [[
+            ...$this->makeCriterion($type->key, '', '*'),
+            'fill_type' => FundCriterion::FILL_TYPE_PREFILL,
+        ]]);
+
+        $records = [$this->makeRequestCriterionValue($fund, $type->key, '2 B')];
+        $this->apiMakeFundRequestRequest($requester, $fund, compact('records'), true)->assertSuccessful();
+        $this->apiMakeFundRequestRequest($requester, $fund, compact('records'), false)->assertSuccessful();
+
+        $request = $fund->fund_requests()->sole();
+        $employee = $sponsor->findEmployee($sponsor->identity);
+        $request->assignEmployee($employee);
+        $record = $request->records->sole('record_type_key', $type->key);
+        $this->assertSame('2 B', $record->value);
+        $this->assertSame(FundRequestRecord::SOURCE_BRP, $record->source);
+
+        $this
+            ->apiUpdateFundRequestRecordRequest($record, ['value' => '3 B'], $employee)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('value');
+
+        $this->apiUpdateFundRequestRecordRequest($record, ['value' => '3-B'], $employee)->assertOk();
     }
 
     /**

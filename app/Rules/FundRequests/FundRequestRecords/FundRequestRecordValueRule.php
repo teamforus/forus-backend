@@ -2,38 +2,40 @@
 
 namespace App\Rules\FundRequests\FundRequestRecords;
 
-use App\Http\Requests\BaseFormRequest;
 use App\Models\Fund;
+use App\Models\Identity;
 use App\Rules\FundRequests\BaseFundRequestRule;
 use Carbon\CarbonImmutable;
 
 class FundRequestRecordValueRule extends BaseFundRequestRule
 {
+    private ?array $submittedRecordValues = null;
+
     /**
      * Create a new rule instance.
      *
      * @param Fund|null $fund
-     * @param BaseFormRequest|null $request
+     * @param Identity|null $requester
      * @param array $submittedRecords
      * @param array $submittedRawRecords
      * @param bool $isValidationRequest
-     * @param bool $forPrevalidationRequestsCSV
      * @param CarbonImmutable|null $referenceDate
      * @param array $prefillValues
      * @param string|null $prefillError
+     * @param bool $household
      */
     public function __construct(
         protected ?Fund $fund,
-        protected ?BaseFormRequest $request,
+        private readonly ?Identity $requester,
         protected array $submittedRecords,
         protected array $submittedRawRecords,
         protected bool $isValidationRequest = false,
-        protected bool $forPrevalidationRequestsCSV = false,
         protected ?CarbonImmutable $referenceDate = null,
         private readonly array $prefillValues = [],
         private readonly ?string $prefillError = null,
+        private readonly bool $household = false,
     ) {
-        parent::__construct($this->fund, $this->request);
+        parent::__construct($fund);
     }
 
     /**
@@ -46,7 +48,7 @@ class FundRequestRecordValueRule extends BaseFundRequestRule
     public function passes($attribute, mixed $value): bool
     {
         $criterion = $this->findCriterion($attribute, $this->submittedRawRecords);
-        $submittedRecordValues = $this->mapRecordValues($this->submittedRecords);
+        $this->submittedRecordValues ??= $this->mapRecordValues($this->submittedRecords);
 
         if (!$criterion) {
             return $this->reject(__('validation.in', compact('attribute')));
@@ -61,37 +63,41 @@ class FundRequestRecordValueRule extends BaseFundRequestRule
             return $this->reject($this->prefillError);
         }
 
-        if (
-            $criterion->fill_type === $criterion::FILL_TYPE_PREFILL &&
-            array_key_exists($criterion->record_type_key, $this->prefillValues) &&
-            !in_array($value, [null, ''], true) &&
-            !static::valuesIsEqual($this->prefillValues[$criterion->record_type_key], $value)
-        ) {
+        $key = $criterion->record_type_key;
+        $hasValue = $value !== null && $value !== '';
+        $prefilled = $criterion->fill_type === $criterion::FILL_TYPE_PREFILL &&
+            array_key_exists($key, $this->prefillValues);
+
+        if ($prefilled && $hasValue && !static::valuesIsEqual($this->prefillValues[$key], $value)) {
             return $this->reject(__('validation.fund_request.invalid_prefill_value', ['attribute' => $label]));
         }
 
-        $requiredRecordTypes = $criterion->fund_criterion_rules->pluck('record_type_key')->toArray();
+        $allRecordValues = $this->submittedRecordValues;
 
-        $requester = $this->forPrevalidationRequestsCSV ? null : $this->request->identity();
-
-        $existingRecordValues = $requester
-            ? $this->fund->getTrustedRecordOfTypes($requester, $requiredRecordTypes)
-            : [];
-
-        $allRecordValues = array_merge($existingRecordValues, $submittedRecordValues);
+        if ($this->requester) {
+            $keys = $criterion->fund_criterion_rules->pluck('record_type_key')->all();
+            $trusted = $this->fund->getTrustedRecordOfTypes($this->requester, $keys);
+            $allRecordValues = array_merge($trusted, $allRecordValues);
+        }
 
         if ($criterion->isExcludedByRules($allRecordValues, $this->isValidationRequest, $this->referenceDate)) {
             return $this->reject(__('validation.fund_request.invalid_record', compact('attribute')));
         }
 
-        if ($requester && $criterion->optional && ($value === null || $value === '')) {
-            $value = $this->fund->getTrustedRecordOfType($requester, $criterion->record_type_key)?->value;
+        if ($this->requester && $criterion->optional && !$hasValue) {
+            $value = $this->fund->getTrustedRecordOfType($this->requester, $key)?->value;
         }
 
         $rule = static::recordTypeRuleFor($criterion, $label, $this->referenceDate);
 
         if (!$rule->passes($attribute, $value)) {
             return $this->reject(trans($rule->message()));
+        }
+
+        $manualAnswer = $this->requester && $hasValue && !$prefilled;
+
+        if ($this->household || ($manualAnswer && $criterion->record_type->validation_key)) {
+            return $this->passesProfileRules($criterion->record_type, $value);
         }
 
         return true;

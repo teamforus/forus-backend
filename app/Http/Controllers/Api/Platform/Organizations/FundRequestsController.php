@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Platform\Organizations;
 use App\Exports\FundRequestsExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Platform\Funds\Requests\ApproveFundRequestsRequest;
+use App\Http\Requests\Api\Platform\Funds\Requests\ApproveHouseholdFundRequestRequest;
 use App\Http\Requests\Api\Platform\Funds\Requests\ApproveMissedRecordsRequest;
 use App\Http\Requests\Api\Platform\Funds\Requests\AssignEmployeeFundRequestRequest;
 use App\Http\Requests\Api\Platform\Funds\Requests\DeclineFundRequestsRequest;
@@ -16,12 +17,13 @@ use App\Http\Requests\BaseIndexFormRequest;
 use App\Http\Resources\Arr\ExportFieldArrResource;
 use App\Http\Resources\NoteResource;
 use App\Http\Resources\Validator\ValidatorFundRequestResource;
-use App\Models\Employee;
+use App\Http\Resources\Validator\ValidatorHouseholdResource;
 use App\Models\FundRequest;
 use App\Models\Note;
 use App\Models\Organization;
 use App\Scopes\Builders\FundRequestQuery;
 use App\Searches\FundRequestSearch;
+use App\Services\FundRequest\HouseholdApproval;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -45,16 +47,24 @@ class FundRequestsController extends Controller
     ): AnonymousResourceCollection {
         $this->authorize('viewAnyAsValidator', [FundRequest::class, $organization]);
 
+        $employee = $request->employee($organization);
+
         $search = (new FundRequestSearch($request->only([
             'q', 'state', 'employee_id', 'from', 'to', 'order_by', 'order_dir', 'assigned',
             'identity_id', 'fund_id',
-        ]), FundRequest::query()))->setEmployee($request->employee($organization));
+        ]), FundRequest::query()))->setEmployee($employee);
 
         $stateGroup = $request->input('state_group');
         $builder = $search->query();
         $query = $stateGroup ? FundRequestQuery::whereGroupState(clone $builder, $stateGroup) : $builder;
 
-        return ValidatorFundRequestResource::queryCollection($query, $request)->additional([
+        if ($organization->bsn_enabled) {
+            $query->with('identity.record_bsn');
+        }
+
+        return ValidatorFundRequestResource::queryCollection($query, $request, [
+            'viewer' => $employee,
+        ])->additional([
             'meta' => [
                 'totals' => [
                     'all' => (clone $builder)->count(),
@@ -81,7 +91,50 @@ class FundRequestsController extends Controller
     ): ValidatorFundRequestResource {
         $this->authorize('viewAsValidator', [$fundRequest, $organization]);
 
-        return ValidatorFundRequestResource::create($fundRequest);
+        return ValidatorFundRequestResource::create($fundRequest, ['detail' => true]);
+    }
+
+    /**
+     * @param Organization $organization
+     * @param FundRequest $fundRequest
+     * @throws Throwable
+     * @return JsonResponse
+     */
+    public function householdPreview(
+        Organization $organization,
+        FundRequest $fundRequest,
+    ): JsonResponse {
+        $this->authorize('reviewHousehold', [$fundRequest, $organization]);
+
+        $preview = resolve(HouseholdApproval::class)->preview($fundRequest);
+
+        return new JsonResponse(ValidatorHouseholdResource::create($preview)->resolve(), headers: [
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
+     * @param ApproveHouseholdFundRequestRequest $request
+     * @param Organization $organization
+     * @param FundRequest $fundRequest
+     * @throws Throwable
+     * @return ValidatorFundRequestResource
+     */
+    public function householdApprove(
+        ApproveHouseholdFundRequestRequest $request,
+        Organization $organization,
+        FundRequest $fundRequest,
+    ): ValidatorFundRequestResource {
+        $this->authorize('reviewHousehold', [$fundRequest, $organization]);
+
+        $approved = $fundRequest->approveHousehold(
+            $request->user(),
+            $request->validated('note'),
+            $request->validated('preview_version'),
+            $request->validated('print_requested'),
+        );
+
+        return ValidatorFundRequestResource::create($approved);
     }
 
     /**
@@ -131,11 +184,12 @@ class FundRequestsController extends Controller
         Organization $organization,
         FundRequest $fundRequest
     ): ValidatorFundRequestResource {
-        $this->authorize('assignAsValidator', [$fundRequest, $organization]);
+        return $fundRequest->withRequestLock(function (FundRequest $locked) use ($request, $organization) {
+            $this->authorize('assignAsValidator', [$locked, $organization]);
+            $locked->assignEmployee($request->employee($organization));
 
-        return ValidatorFundRequestResource::create($fundRequest->assignEmployee(
-            $request->employee($organization)
-        ));
+            return ValidatorFundRequestResource::create($locked);
+        });
     }
 
     /**
@@ -144,7 +198,7 @@ class FundRequestsController extends Controller
      * @param BaseFormRequest $request
      * @param Organization $organization
      * @param FundRequest $fundRequest
-     * @throws \Illuminate\Auth\Access\AuthorizationException
+     * @throws Throwable
      * @return ValidatorFundRequestResource
      * @noinspection PhpUnused
      */
@@ -153,11 +207,12 @@ class FundRequestsController extends Controller
         Organization $organization,
         FundRequest $fundRequest
     ): ValidatorFundRequestResource {
-        $this->authorize('resignAsValidator', [$fundRequest, $organization]);
+        return $fundRequest->withRequestLock(function (FundRequest $locked) use ($request, $organization) {
+            $this->authorize('resignAsValidator', [$locked, $organization]);
+            $locked->resignEmployee($request->employee($organization));
 
-        return ValidatorFundRequestResource::create($fundRequest->resignEmployee(
-            $request->employee($organization)
-        ));
+            return ValidatorFundRequestResource::create($locked);
+        });
     }
 
     /**
@@ -177,12 +232,8 @@ class FundRequestsController extends Controller
         $this->authorize('approveAsValidator', [$fundRequest, $organization]);
 
         $data = $request->input('fund_amount_preset_id') ?
-            $request->safe()->only([
-                'fund_amount_preset_id',
-            ]) :
-            $request->safe()->only([
-                'amount',
-            ]);
+            $request->safe()->only(['fund_amount_preset_id']) :
+            $request->safe()->only(['amount']);
 
         $fundRequest->approve(
             employee: $request->employee($organization),
@@ -200,7 +251,7 @@ class FundRequestsController extends Controller
      * @param DeclineFundRequestsRequest $request
      * @param Organization $organization
      * @param FundRequest $fundRequest
-     * @throws \Illuminate\Auth\Access\AuthorizationException|Throwable
+     * @throws Throwable
      * @return ValidatorFundRequestResource
      */
     public function decline(
@@ -208,11 +259,12 @@ class FundRequestsController extends Controller
         Organization $organization,
         FundRequest $fundRequest
     ): ValidatorFundRequestResource {
-        $this->authorize('resolveAsValidator', [$fundRequest, $organization]);
+        return $fundRequest->withRequestLock(function (FundRequest $locked) use ($request, $organization) {
+            $this->authorize('resolveAsValidator', [$locked, $organization]);
+            $locked->decline($request->input('note'));
 
-        return ValidatorFundRequestResource::create($fundRequest->decline(
-            $request->input('note'),
-        ));
+            return ValidatorFundRequestResource::create($locked);
+        });
     }
 
     /**
@@ -221,7 +273,7 @@ class FundRequestsController extends Controller
      * @param DisregardFundRequestsRequest $request
      * @param Organization $organization
      * @param FundRequest $fundRequest
-     * @throws \Illuminate\Auth\Access\AuthorizationException
+     * @throws Throwable
      * @return ValidatorFundRequestResource
      * @noinspection PhpUnused
      */
@@ -230,12 +282,12 @@ class FundRequestsController extends Controller
         Organization $organization,
         FundRequest $fundRequest
     ): ValidatorFundRequestResource {
-        $this->authorize('disregard', [$fundRequest, $organization]);
+        return $fundRequest->withRequestLock(function (FundRequest $locked) use ($request, $organization) {
+            $this->authorize('disregard', [$locked, $organization]);
+            $locked->disregard($request->input('note'), $request->input('notify'));
 
-        return ValidatorFundRequestResource::create($fundRequest->disregard(
-            $request->input('note'),
-            $request->input('notify'),
-        ));
+            return ValidatorFundRequestResource::create($locked);
+        });
     }
 
     /**
@@ -243,7 +295,7 @@ class FundRequestsController extends Controller
      *
      * @param Organization $organization
      * @param FundRequest $fundRequest
-     * @throws \Illuminate\Auth\Access\AuthorizationException
+     * @throws Throwable
      * @return ValidatorFundRequestResource
      * @noinspection PhpUnused
      */
@@ -284,12 +336,13 @@ class FundRequestsController extends Controller
         $this->authorize('exportAnyAsValidator', [FundRequest::class, $organization]);
 
         $fields = $request->input('fields', FundRequestsExport::getExportFieldsRaw());
+        $employee = $request->employee($organization);
 
         $search = (new FundRequestSearch($request->only([
             'q', 'state', 'employee_id', 'from', 'to', 'order_by', 'order_dir', 'assigned',
-        ]), FundRequest::query()))->setEmployee($request->employee($organization));
+        ]), FundRequest::query()))->setEmployee($employee);
 
-        $fileData = new FundRequestsExport($search->query(), $fields);
+        $fileData = new FundRequestsExport($search->query(), $fields, $organization->bsn_enabled ? $employee->id : null);
         $fileName = date('Y-m-d H:i:s') . '.' . $request->input('data_format', 'xls');
 
         return resolve('excel')->download($fileData, $fileName);
@@ -308,22 +361,23 @@ class FundRequestsController extends Controller
         Organization $organization,
         FundRequest $fundRequest
     ): ValidatorFundRequestResource {
-        $this->authorize('assignEmployeeAsSupervisor', [$fundRequest, $organization]);
+        return $fundRequest->withRequestLock(function (FundRequest $locked) use ($request, $organization) {
+            $this->authorize('assignEmployeeAsSupervisor', [$locked, $organization]);
 
-        /** @var Employee $employee */
-        $employee = $organization->employees()->findOrFail($request->input('employee_id'));
+            $locked->assignEmployee(
+                $organization->employees()->findOrFail($request->input('employee_id')),
+                $request->employee($organization),
+            );
 
-        return ValidatorFundRequestResource::create($fundRequest->assignEmployee(
-            $employee,
-            $organization->findEmployee($request->auth_address())
-        ));
+            return ValidatorFundRequestResource::create($locked);
+        });
     }
 
     /**
      * @param BaseFormRequest $request
      * @param Organization $organization
      * @param FundRequest $fundRequest
-     * @throws \Illuminate\Auth\Access\AuthorizationException
+     * @throws Throwable
      * @return ValidatorFundRequestResource
      * @noinspection PhpUnused
      */
@@ -332,12 +386,12 @@ class FundRequestsController extends Controller
         Organization $organization,
         FundRequest $fundRequest,
     ): ValidatorFundRequestResource {
-        $this->authorize('resignEmployeeAsSupervisor', [$fundRequest, $organization]);
+        return $fundRequest->withRequestLock(function (FundRequest $locked) use ($request, $organization) {
+            $this->authorize('resignEmployeeAsSupervisor', [$locked, $organization]);
+            $locked->resignEmployee($locked->employee, $request->employee($organization));
 
-        return ValidatorFundRequestResource::create($fundRequest->resignEmployee(
-            $fundRequest->employee,
-            $request->employee($organization),
-        ));
+            return ValidatorFundRequestResource::create($locked);
+        });
     }
 
     /**

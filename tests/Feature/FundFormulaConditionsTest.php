@@ -312,7 +312,7 @@ class FundFormulaConditionsTest extends TestCase
             ],
         ])->assertOk();
 
-        $this->assertSame([$first->id, $second->id], $fund->fund_formula_products()->orderBy('id')->pluck('id')->all());
+        $this->assertSame([$first->id, $second->id], $fund->fund_formula_products()->pluck('id')->all());
         $this->assertNull($first->refresh()->record_type_key_multiplier);
         $this->assertSame($firstConditions, $first->conditions()->get()->toArray());
         $this->assertSame($secondBefore, $second->refresh()->toArray());

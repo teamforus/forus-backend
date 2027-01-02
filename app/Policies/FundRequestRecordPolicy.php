@@ -66,7 +66,7 @@ class FundRequestRecordPolicy
             return $this->deny(__('policies.fund_requests.invalid_requester'));
         }
 
-        return true;
+        return $requestRecord->isVisibleToRequester();
     }
 
     /**
@@ -118,7 +118,13 @@ class FundRequestRecordPolicy
             return $this->deny(__('policies.fund_requests.invalid_validator'));
         }
 
-        return true;
+        if (!$requestRecord->isBsn()) {
+            return true;
+        }
+
+        $employee = $organization->findEmployee($identity->address);
+
+        return $organization->bsn_enabled && $employee && $request->isAssignedOrAssignableTo($employee->id);
     }
 
     /**
@@ -151,8 +157,10 @@ class FundRequestRecordPolicy
 
         return
             $request->isPending() &&
-            $request->fund->organization->allow_fund_request_record_edit &&
-            ($requestRecord->fund_request->employee->identity_address === $identity->address);
+            $requestRecord->source !== FundRequestRecord::SOURCE_SPONSOR &&
+            $organization->allow_fund_request_record_edit &&
+            $request->employee?->identity_address === $identity->address &&
+            (!$requestRecord->isBsn() || $organization->bsn_enabled);
     }
 
     /**

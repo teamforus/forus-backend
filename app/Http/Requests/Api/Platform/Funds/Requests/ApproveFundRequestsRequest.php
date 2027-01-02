@@ -9,9 +9,6 @@ use App\Models\Organization;
 use Exception;
 use Illuminate\Validation\Rule;
 
-/**
- * @property FundRequest $fund_request
- */
 class ApproveFundRequestsRequest extends BaseFormRequest
 {
     /**
@@ -21,7 +18,9 @@ class ApproveFundRequestsRequest extends BaseFormRequest
      */
     public function authorize(): bool
     {
-        if (!$this->supportsChangingAmount($this->fund_request->fund) &&
+        $fundRequest = $this->getRouteModel('fund_request', FundRequest::class);
+
+        if (!$this->supportsChangingAmount($fundRequest->fund) &&
             ($this->input('amount') || $this->input('fund_amount_preset_id'))) {
             return false;
         }
@@ -36,11 +35,13 @@ class ApproveFundRequestsRequest extends BaseFormRequest
      */
     public function rules(): array
     {
+        $fundRequest = $this->getRouteModel('fund_request', FundRequest::class);
+
         return [
             'note' => 'nullable|string|between:0,2000',
             'copy_to_profile' => 'sometimes|boolean',
-            'amount' => $this->amountRules($this->fund_request->fund),
-            'fund_amount_preset_id' => $this->amountPresetRules($this->fund_request->fund),
+            'amount' => $this->amountRules($fundRequest->fund),
+            'fund_amount_preset_id' => $this->amountPresetRules($fundRequest->fund),
         ];
     }
 

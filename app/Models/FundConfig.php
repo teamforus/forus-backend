@@ -44,6 +44,7 @@ use League\CommonMark\Exception\CommonMarkException;
  * @property bool $allow_fund_requests
  * @property bool $allow_fund_request_prefill
  * @property bool $allow_fund_request_profile_copy
+ * @property bool $allow_fund_request_household_profiles
  * @property bool $allow_prevalidations
  * @property bool $allow_direct_requests
  * @property bool $allow_blocking_vouchers
@@ -303,6 +304,7 @@ class FundConfig extends Model
         'allow_direct_payments', 'allow_voucher_top_ups', 'allow_voucher_records',
         'limit_voucher_top_up_amount', 'limit_voucher_total_amount', 'allow_generator_direct_payments',
         'allow_provider_sign_up', 'allow_fund_request_prefill', 'allow_fund_request_profile_copy',
+        'allow_fund_request_household_profiles',
     ];
 
     /**
@@ -316,6 +318,7 @@ class FundConfig extends Model
         'allow_fund_requests' => 'boolean',
         'allow_fund_request_prefill' => 'boolean',
         'allow_fund_request_profile_copy' => 'boolean',
+        'allow_fund_request_household_profiles' => 'boolean',
         'allow_prevalidations' => 'boolean',
         'allow_physical_cards' => 'boolean',
         'allow_direct_requests' => 'boolean',

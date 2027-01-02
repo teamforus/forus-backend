@@ -123,10 +123,7 @@ class FundsController extends Controller
             ]));
 
             $fund->syncTagsOptional($request->input('tag_ids'));
-
-            if (Config::get('forus.features.dashboard.organizations.funds.criteria')) {
-                $fund->syncCriteria($request->input('criteria', []));
-            }
+            $fund->syncCriteria($request->input('criteria', []));
 
             if (Config::get('forus.features.dashboard.organizations.funds.formula_products') &&
                 $request->has('formula_products')) {
@@ -264,10 +261,6 @@ class FundsController extends Controller
                 $fund->syncTagsOptional($request->input('tag_ids'));
             }
 
-            if (Config::get('forus.features.dashboard.organizations.funds.criteria') && $request->has('criteria')) {
-                $fund->syncCriteria($request->input('criteria'), !$manageFund);
-            }
-
             if ($manageFund && Config::get('forus.features.dashboard.organizations.funds.formula_products') &&
                 $request->has('formula_products')) {
                 $fund->updateFormulaProducts($request->input('formula_products', []));
@@ -303,9 +296,7 @@ class FundsController extends Controller
         $this->authorize('show', $organization);
         $this->authorize('update', [$fund, $organization]);
 
-        if (config('forus.features.dashboard.organizations.funds.criteria')) {
-            DB::transaction(fn () => $fund->syncCriteria($request->input('criteria')));
-        }
+        $fund->syncCriteria($request->input('criteria'));
 
         return FundResource::create($fund);
     }

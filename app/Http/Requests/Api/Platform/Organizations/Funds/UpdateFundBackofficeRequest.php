@@ -34,9 +34,10 @@ class UpdateFundBackofficeRequest extends BaseFormRequest
     public function rules(): array
     {
         $ineligiblePolicies = implode(',', FundConfig::BACKOFFICE_INELIGIBLE_POLICIES);
+        $partnerCheck = $this->fund->usesHouseholdForm() && $this->fund->fund_config->backoffice_check_partner;
 
         return [
-            'backoffice_enabled' => 'nullable|boolean',
+            'backoffice_enabled' => $partnerCheck ? 'sometimes|boolean|declined' : 'nullable|boolean',
             'backoffice_url' => 'nullable|string|min:0|max:191|url|starts_with:https://',
             'backoffice_key' => 'nullable|string|min:0|max:191',
             'backoffice_certificate' => 'nullable|string|min:0|max:8000',

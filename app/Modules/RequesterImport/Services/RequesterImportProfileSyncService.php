@@ -7,6 +7,7 @@ use App\Models\Identity;
 use App\Models\Organization;
 use App\Models\Profile;
 use App\Models\ProfileRecord;
+use App\Models\Record;
 use App\Models\RecordType;
 use App\Modules\RequesterImport\Data\RequesterImportProfileRecordChange;
 use App\Modules\RequesterImport\Data\RequesterImportSyncPreview;
@@ -231,31 +232,19 @@ class RequesterImportProfileSyncService
      * @throws Throwable
      * @return Profile
      */
-    public function resolveProfile(RequesterImportRow $row, Employee $employee): Profile
+    private function resolveProfile(RequesterImportRow $row, Employee $employee): Profile
     {
-        abort_unless($row->organization_id === $employee->organization_id, 403);
-
-        $service = resolve(IdentityBsnService::class);
-
         try {
-            return $service->transactionWithBsnLock($row->bsn, function () use ($row, $employee, $service) {
-                $identity = $service->findIdentityByBsnForUpdate($row->bsn);
-
-                if (!$identity) {
-                    $identity = Identity::build(
-                        type: Identity::TYPE_PROFILE,
-                        employeeId: $employee->id,
-                        organizationId: $row->organization_id,
-                    );
-
-                    $identity->setBsnRecord($row->bsn);
-                }
-
-                return Organization::findOrFail($row->organization_id)->findOrMakeProfile($identity);
-            });
+            $identity = resolve(IdentityBsnService::class)->resolveProfileIdentity(
+                $row->bsn,
+                $employee,
+                Record::SOURCE_REQUESTER_IMPORT,
+            );
         } catch (IdentityBsnException $exception) {
             throw $this->mapRowIdentityException($row, $exception);
         }
+
+        return Organization::findOrFail($row->organization_id)->findOrMakeProfile($identity);
     }
 
     /**
@@ -377,8 +366,7 @@ class RequesterImportProfileSyncService
 
         $this->assertProfileLink($row, $profile);
 
-        $currentRecords = $profile?->profile_records()->whereNull('deleted_at')->get()
-            ->unique('record_type_id')->keyBy('record_type_id');
+        $currentRecords = $profile?->currentRecordsByType();
 
         $changes = [];
 

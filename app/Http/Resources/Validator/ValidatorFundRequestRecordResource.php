@@ -6,6 +6,7 @@ use App\Http\Requests\BaseFormRequest;
 use App\Http\Resources\BaseJsonResource;
 use App\Http\Resources\FileResource;
 use App\Http\Resources\FundRequestClarificationResource;
+use App\Models\Employee;
 use App\Models\FundRequestRecord;
 use App\Models\Organization;
 use Illuminate\Http\Request;
@@ -27,6 +28,8 @@ class ValidatorFundRequestRecordResource extends BaseJsonResource
         'fund_request_clarifications' => FundRequestClarificationResource::class,
     ];
 
+    protected ?Employee $viewer = null;
+
     /**
      * Transform the resource into an array.
      *
@@ -35,13 +38,10 @@ class ValidatorFundRequestRecordResource extends BaseJsonResource
      */
     public function toArray(Request $request): array
     {
-        $baseRequest = BaseFormRequest::createFrom($request);
-        $identityAddress = $baseRequest->auth_address() or abort(403);
-
         /** @var Organization $organization */
         $organization = $request->route('organization') or abort(403);
-        $employee = $organization->findEmployee($identityAddress) or abort(403);
+        $employee = $this->viewer ?? BaseFormRequest::createFrom($request)->employee($organization) or abort(403);
 
-        return ValidatorFundRequestResource::recordToArray($this->resource, $employee);
+        return ValidatorFundRequestResource::recordToArray($this->resource, $employee, $organization->bsn_enabled);
     }
 }

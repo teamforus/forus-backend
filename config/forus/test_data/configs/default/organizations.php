@@ -59,14 +59,17 @@ return [
             'Gelrepas' => [
                 ...$passTypeGelrepas,
                 'fund_keys' => ['nijmegen-gelrepas-adult'],
+                'auto_allocate_fund_keys' => ['nijmegen-gelrepas-adult'],
             ],
             'Gelrepas Kind' => [
                 ...$passTypeGelrepasKind,
                 'fund_keys' => ['nijmegen-gelrepas-child'],
+                'auto_allocate_fund_keys' => ['nijmegen-gelrepas-child'],
             ],
         ],
         'allocate_voucher_passes' => true,
         'organization' => [
+            'municipality_code' => '2020',
             'allow_voucher_passes' => true,
             'backoffice_available' => true,
             'translations_enabled' => true,
@@ -525,6 +528,7 @@ return [
                 'fund_keys' => [
                     'gelrepas-arnhem-adult-2027', 'gelrepas-arnhem-veterinary-2027', 'gelrepas-arnhem-id-cards-2027',
                 ],
+                'auto_allocate_fund_keys' => ['gelrepas-arnhem-adult-2027'],
             ],
             'Gelrepas Kind' => [
                 ...$passTypeGelrepasKind,
@@ -532,6 +536,7 @@ return [
                     'gelrepas-arnhem-child-2027', 'gelrepas-arnhem-clothing-2027', 'gelrepas-arnhem-toddler-2027',
                     'gelrepas-arnhem-school-2027', 'gelrepas-arnhem-id-cards-2027',
                 ],
+                'auto_allocate_fund_keys' => ['gelrepas-arnhem-child-2027'],
             ],
             'Gelrepas Begeleider' => [
                 ...$passTypeGelrepasBegeleider,
@@ -540,6 +545,7 @@ return [
         ],
         'allocate_voucher_passes' => true,
         'organization' => [
+            'municipality_code' => '2020',
             'allow_voucher_passes' => true,
             'business_type_id' => 585,
             'is_sponsor' => true,
@@ -579,6 +585,7 @@ return [
             ],
         ],
         'organization' => [
+            'municipality_code' => '2021',
             'allow_voucher_passes' => true,
             'business_type_id' => 585,
             'is_sponsor' => true,
@@ -624,6 +631,7 @@ return [
             ],
         ],
         'organization' => [
+            'municipality_code' => '2022',
             'allow_voucher_passes' => true,
             'business_type_id' => 585,
             'is_sponsor' => true,
@@ -667,6 +675,7 @@ return [
             ],
         ],
         'organization' => [
+            'municipality_code' => '2023',
             'allow_voucher_passes' => true,
             'business_type_id' => 585,
             'is_sponsor' => true,
@@ -712,6 +721,7 @@ return [
             ],
         ],
         'organization' => [
+            'municipality_code' => '2024',
             'allow_voucher_passes' => true,
             'business_type_id' => 585,
             'is_sponsor' => true,
@@ -757,6 +767,7 @@ return [
             ],
         ],
         'organization' => [
+            'municipality_code' => '2025',
             'allow_voucher_passes' => true,
             'business_type_id' => 585,
             'is_sponsor' => true,
@@ -803,6 +814,7 @@ return [
             ],
         ],
         'organization' => [
+            'municipality_code' => '2026',
             'allow_voucher_passes' => true,
             'business_type_id' => 585,
             'is_sponsor' => true,
@@ -846,6 +858,7 @@ return [
             ],
         ],
         'organization' => [
+            'municipality_code' => '2027',
             'allow_voucher_passes' => true,
             'business_type_id' => 585,
             'is_sponsor' => true,

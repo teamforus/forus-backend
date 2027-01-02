@@ -36,6 +36,47 @@ class ProfileVoucherAwardTest extends TestCase
     use MakesTestRequesterImports;
 
     /**
+     * Profile awards use the imported code even when the sponsor supplies a different code on household forms.
+     *
+     * @throws Throwable
+     * @return void
+     */
+    public function testProfileAwardUsesImportedMunicipalityCodeInsteadOfHouseholdDefault(): void
+    {
+        ['organization' => $sponsor, 'name' => $name] = $this->makeRequesterImportFixture();
+        $sponsor->forceFill(['municipality_code' => '2020', 'allow_vouchers_from_profiles' => true])->save();
+
+        $type = RecordType::where('key', 'municipality_code')->sole();
+        $type->update(['type' => RecordType::TYPE_STRING, 'requester_imports' => true, 'profile_records' => true]);
+
+        $row = $this->makeRequesterImportData($name, ['municipality_code' => '0268']);
+
+        $import = $this
+            ->apiStoreRequesterImportRowsRequest($sponsor, [$row], $sponsor->identity)
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'created');
+
+        $data = ['row_ids' => [$import->json('data.0.id')]];
+        $sync = $this->apiSyncRequesterImportRowsRequest($sponsor, $data, $sponsor->identity)->assertOk();
+
+        $profile = $sponsor->profiles()->findOrFail($sync->json('data.0.profile_id'));
+        $this->assertSame('0268', $profile->getCurrentRecordsForVoucherAward()->get('municipality_code')->value);
+
+        $fund = $this->makeTestFund($sponsor);
+        $this->makeFundCriteria($fund, [$this->makeCriterion('municipality_code', '0268', '=')]);
+
+        $this
+            ->apiStoreVouchersFromProfilesRequest($sponsor, [
+                'fund_ids' => [$fund->id],
+                'profile_ids' => [$profile->id],
+            ], $sponsor->identity)
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'created');
+
+        $this->assertSame($profile->identity_id, $fund->vouchers()->sole()->identity_id);
+    }
+
+    /**
      * @throws Throwable
      * @return void
      */

@@ -3,26 +3,25 @@
 namespace App\Rules\FundRequests\Sponsor;
 
 use App\Http\Requests\BaseFormRequest;
-use App\Models\Fund;
 use App\Models\FundRequest;
 use App\Models\FundRequestRecord;
+use App\Models\RecordType;
+use App\Rules\BsnRule;
 use App\Rules\FundRequests\BaseFundRequestRule;
 
 class FundRequestRecordValueSponsorRule extends BaseFundRequestRule
 {
     /**
-     * @param Fund|null $fund
      * @param BaseFormRequest|null $request
      * @param FundRequestRecord $record
      * @param FundRequest $fund_request
      */
     public function __construct(
-        protected ?Fund $fund,
         protected ?BaseFormRequest $request,
         protected FundRequestRecord $record,
         protected FundRequest $fund_request,
     ) {
-        parent::__construct($fund, $request);
+        parent::__construct($fund_request->fund, $request);
     }
 
     /**
@@ -34,33 +33,48 @@ class FundRequestRecordValueSponsorRule extends BaseFundRequestRule
      */
     public function passes($attribute, mixed $value): bool
     {
-        $values = $this->fund_request->records->pluck('value', 'record_type_key')->toArray();
+        $criterion = $this->record->fund_criterion;
+        $household = $this->fund_request->is_household;
 
-        if ($this->record->fund_criterion) {
-            $records = $this->record->fund_criterion->fund_criterion_rules->pluck('record_type_key')->toArray();
-            $recordsValues = $this->fund->getTrustedRecordOfTypes($this->request->identity(), $records);
+        if (!$household && $this->record->isBsn()) {
+            $rule = new BsnRule(exactlyNineDigits: RecordType::isHouseholdBsnKey($this->record->record_type_key));
 
-            $values = array_merge($recordsValues, $values);
+            if (!$rule->passes($attribute, $value)) {
+                return $this->reject($rule->message());
+            }
+        }
+
+        if ($criterion) {
+            $values = $this->fund_request->records->pluck('value', 'record_type_key')->all();
+
+            if (!$household) {
+                $keys = $criterion->fund_criterion_rules->pluck('record_type_key')->all();
+                $values = array_merge($this->fund->getTrustedRecordOfTypes($this->request->identity(), $keys), $values);
+            }
 
             $referenceDate = $this->fund->effectiveReferenceDate();
-            $criterion = $this->record->fund_criterion;
             $validator = static::validateRecordValue($criterion, $value, referenceDate: $referenceDate);
 
             if (!$criterion->isExcludedByRules($values, referenceDate: $referenceDate) && !$validator->passes()) {
                 return $this->reject($validator->errors()->first('value'));
             }
 
-            return true;
+            $type = $criterion->record_type;
         } elseif ($this->record->source === $this->record::SOURCE_BRP) {
-            $validator = static::validateSponsorRecordValueByType($this->record->record_type, $value);
+            $type = $this->record->record_type;
+            $validator = static::validateSponsorRecordValueByType($type, $value);
 
             if (!$validator->passes()) {
                 return $this->reject($validator->errors()->first('value'));
             }
-
-            return true;
+        } else {
+            return $this->reject(trans('validation.fund_request.record_edit_forbidden'));
         }
 
-        return $this->reject(trans('validation.fund_request.record_edit_forbidden'));
+        if ($household || $type->validation_key) {
+            return $this->passesProfileRules($type, $value);
+        }
+
+        return true;
     }
 }

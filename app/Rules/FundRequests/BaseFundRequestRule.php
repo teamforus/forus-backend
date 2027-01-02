@@ -3,6 +3,7 @@
 namespace App\Rules\FundRequests;
 
 use App\Helpers\Arr;
+use App\Helpers\RecordDate;
 use App\Helpers\Validation;
 use App\Http\Requests\BaseFormRequest;
 use App\Models\Fund;
@@ -23,6 +24,7 @@ use App\Rules\FundRequests\Sponsor\RecordTypes\SponsorBaseRecordTypeRule;
 use App\Rules\FundRequests\Sponsor\RecordTypes\SponsorRecordTypeDateRule;
 use App\Rules\FundRequests\Sponsor\RecordTypes\SponsorRecordTypeNumericRule;
 use App\Rules\FundRequests\Sponsor\RecordTypes\SponsorRecordTypeStringRule;
+use App\Rules\ProfileRecordValueRule;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -53,7 +55,7 @@ abstract class BaseFundRequestRule extends BaseRule
         ?string $label = null,
         ?CarbonImmutable $referenceDate = null,
     ): ?BaseRecordTypeRule {
-        $recordType = RecordType::where('key', Arr::get($criterion, 'record_type_key'))->first();
+        $recordType = $criterion->record_type;
 
         return match ($recordType->type) {
             $recordType::TYPE_STRING => new RecordTypeStringRule($criterion, $label),
@@ -133,6 +135,22 @@ abstract class BaseFundRequestRule extends BaseRule
     }
 
     /**
+     * @param RecordType $type
+     * @param mixed $value
+     * @return bool
+     */
+    protected function passesProfileRules(RecordType $type, mixed $value): bool
+    {
+        if ($type->isTypeDate() && filled($value)) {
+            $value = RecordDate::parse($value)?->format('Y-m-d') ?? $value;
+        }
+
+        $validator = Validation::check($value, [new ProfileRecordValueRule($type)]);
+
+        return $validator->passes() || $this->reject($validator->errors()->first('value'));
+    }
+
+    /**
      * @param string $attribute
      * @param array $records
      * @return FundCriterion|null
@@ -157,17 +175,14 @@ abstract class BaseFundRequestRule extends BaseRule
     {
         $fundCriteriaById = $this->fund->criteria->pluck('record_type_key', 'id');
 
-        return array_reduce(array_keys($records), function ($list, $fund_criterion_id) use (
-            $fundCriteriaById,
-            $records,
-        ) {
-            $value = $records[$fund_criterion_id] ?? null;
+        $values = [];
 
-            if ($fundCriteriaById[$fund_criterion_id] ?? false) {
-                return [...$list, $fundCriteriaById[$fund_criterion_id] => $value];
+        foreach ($records as $id => $value) {
+            if ($key = $fundCriteriaById[$id] ?? null) {
+                $values[$key] = $value;
             }
+        }
 
-            return $list;
-        }, []);
+        return $values;
     }
 }

@@ -360,7 +360,7 @@ class FundRequestProfileCopyTest extends TestCase
             if ($variant === 'conflict') {
                 $request->records()->create(['record_type_key' => $name->key, 'value' => 'Different']);
             } else {
-                $request->records()->where('record_type_key', $name->key)->update(['value' => 'A']);
+                $request->records()->where('record_type_key', $name->key)->update(['value' => str_repeat('a', 101)]);
             }
 
             $before = $this->copyState($request);

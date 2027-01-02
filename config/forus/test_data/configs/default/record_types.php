@@ -53,7 +53,16 @@ $recordTypes = [[
     'criteria' => true,
     'profile_records' => true,
     'requester_imports' => true,
-    'options' => $household['fields']['municipality_code']['options'],
+    'options' => [
+        ['2020', 'Arnhem'],
+        ['2021', 'Brummen'],
+        ['2022', 'Duiven'],
+        ['2023', 'Renkum'],
+        ['2024', 'Rheden'],
+        ['2025', 'Rozendaal'],
+        ['2026', 'Westervoort'],
+        ['2027', 'Zevenaar'],
+    ],
 ], [
     'key' => 'has_different_mailing_address',
     'name' => 'Different mailing address',
@@ -494,12 +503,6 @@ $recordTypes[] = [
     'type' => RecordType::TYPE_SELECT_NUMBER,
     'control_type' => RecordType::CONTROL_TYPE_SELECT,
     'options' => array_map(static fn (int $count) => [(string) $count, (string) $count], range(0, 10)),
-];
-
-$recordTypes[] = [
-    ...$householdDefaults,
-    'key' => 'household_partner_bsn',
-    'name' => 'Burgerservicenummer van uw partner',
 ];
 
 foreach ($household['members'] as $member) {

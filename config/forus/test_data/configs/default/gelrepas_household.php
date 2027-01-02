@@ -12,6 +12,7 @@ foreach (range(1, 10) as $number) {
 return [
     'members' => $members,
     'fields' => [
+        'bsn' => ['name' => 'Burgerservicenummer', 'validation_key' => RecordValidationKey::BSN],
         'given_name' => ['name' => 'Voornaam', 'validation_key' => RecordValidationKey::PERSON_NAME],
         'initials' => ['name' => 'Voorletters', 'validation_key' => RecordValidationKey::NAME_PART],
         'family_name_prefix' => ['name' => 'Tussenvoegsel', 'validation_key' => RecordValidationKey::NAME_PART],
@@ -22,36 +23,10 @@ return [
             'control_type' => RecordType::CONTROL_TYPE_DATE,
             'validation_key' => RecordValidationKey::BIRTH_DATE,
         ],
-        'gender' => [
-            'name' => 'Geslacht',
-            'type' => RecordType::TYPE_SELECT,
-            'control_type' => RecordType::CONTROL_TYPE_SELECT,
-            'options' => [
-                ['onbekend', 'Onbekend'],
-                ['mannelijk', 'Mannelijk'],
-                ['vrouwelijk', 'Vrouwelijk'],
-                ['niet gespecificeerd', 'Niet gespecificeerd'],
-            ],
-        ],
         'has_different_address' => [
             'name' => 'Ander woonadres',
             'type' => RecordType::TYPE_BOOL,
             'control_type' => RecordType::CONTROL_TYPE_CHECKBOX,
-        ],
-        'municipality_code' => [
-            'name' => 'Gemeente',
-            'type' => RecordType::TYPE_SELECT,
-            'control_type' => RecordType::CONTROL_TYPE_SELECT,
-            'options' => [
-                ['2020', 'Arnhem'],
-                ['2021', 'Brummen'],
-                ['2022', 'Duiven'],
-                ['2023', 'Renkum'],
-                ['2024', 'Rheden'],
-                ['2025', 'Rozendaal'],
-                ['2026', 'Westervoort'],
-                ['2027', 'Zevenaar'],
-            ],
         ],
         'street' => ['name' => 'Straatnaam', 'validation_key' => RecordValidationKey::STREET_NAME],
         'house_number' => ['name' => 'Huisnummer', 'validation_key' => RecordValidationKey::HOUSE_NUMBER],

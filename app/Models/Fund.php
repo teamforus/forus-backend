@@ -4,14 +4,15 @@ namespace App\Models;
 
 use App\Events\Funds\FundArchivedEvent;
 use App\Events\Funds\FundUnArchivedEvent;
-use App\Http\Requests\Api\Platform\Funds\Requests\StoreFundRequestRequest;
 use App\Mail\Forus\FundStatisticsMail;
 use App\Models\Data\BankAccount;
+use App\Models\Data\FundVoucherCalculation;
 use App\Models\Enums\ProductPaymentSource;
 use App\Models\Traits\HasFaq;
 use App\Models\Traits\HasTags;
 use App\Modules\VoucherPass\Models\VoucherPassType;
 use App\Rules\FundRequests\BaseFundRequestRule;
+use App\Rules\FundRequests\FundRequestRecordRules;
 use App\Scopes\Builders\FundProviderQuery;
 use App\Scopes\Builders\FundQuery;
 use App\Scopes\Builders\FundRequestQuery;
@@ -27,6 +28,7 @@ use App\Services\BankService\Models\Bank;
 use App\Services\EventLogService\Traits\HasDigests;
 use App\Services\EventLogService\Traits\HasLogs;
 use App\Services\Forus\Notification\EmailFrom;
+use App\Services\FundRequest\HouseholdFormDefinition;
 use App\Services\MediaService\Models\Media;
 use App\Services\MediaService\Traits\HasMedia;
 use App\Services\TranslationService\Traits\HasOnDemandTranslations;
@@ -50,7 +52,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use League\CommonMark\Exception\CommonMarkException;
+use LogicException;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -459,6 +464,17 @@ class Fund extends Model
     }
 
     /**
+     * @return Collection<int, FundCriterion>
+     */
+    public function awardCriteria(): Collection
+    {
+        return $this->criteria->loadMissing([
+            'record_type.translations', 'record_type.record_type_options.translations',
+            'fund_criterion_rules.record_type.record_type_options.translations',
+        ]);
+    }
+
+    /**
      * @return MorphOne
      * @noinspection PhpUnused
      */
@@ -812,6 +828,30 @@ class Fund extends Model
     }
 
     /**
+     * @return bool
+     */
+    public function usesHouseholdForm(): bool
+    {
+        return $this->fund_config->allow_fund_request_household_profiles ?? false;
+    }
+
+    /**
+     * @return bool
+     */
+    public function blocksOrdinaryApplication(): bool
+    {
+        return $this->usesHouseholdForm() || HouseholdFormDefinition::containsHouseholdQuestions($this->criteria);
+    }
+
+    /**
+     * @return bool
+     */
+    public function checksPartnerBackoffice(): bool
+    {
+        return $this->isBackofficeApiAvailable() && $this->fund_config->backoffice_check_partner;
+    }
+
+    /**
      * @param Product|null $product
      * @return bool
      */
@@ -1012,7 +1052,7 @@ class Fund extends Model
      */
     public function fund_formulas(): HasMany
     {
-        return $this->hasMany(FundFormula::class);
+        return $this->hasMany(FundFormula::class)->orderBy('id');
     }
 
     /**
@@ -1047,7 +1087,7 @@ class Fund extends Model
      */
     public function fund_formula_products(): HasMany
     {
-        return $this->hasMany(FundFormulaProduct::class);
+        return $this->hasMany(FundFormulaProduct::class)->orderBy('id');
     }
 
     /**
@@ -1146,15 +1186,12 @@ class Fund extends Model
 
     /**
      * @param Identity $identity
-     * @param array $recordTypes
-     * @return array|Record[]
+     * @param string[] $recordTypes
+     * @return array<string, string|null>
      */
     public function getTrustedRecordOfTypes(Identity $identity, array $recordTypes): array
     {
-        return array_combine($recordTypes, array_map(fn ($record_type) => $this->getTrustedRecordOfType(
-            $identity,
-            $record_type,
-        )?->value, $recordTypes));
+        return $this->trustedRecordValues([$identity], $recordTypes)[0];
     }
 
     /**
@@ -1164,38 +1201,83 @@ class Fund extends Model
      */
     public function getTrustedRecordOfType(Identity $identity, string $record_type): Record|Model|null
     {
-        $fund = $this;
-        $daysTrusted = $this->getTrustedDays($record_type);
+        $search = new RecordSearch(['type' => $record_type], $identity->records()->getQuery());
+
+        return RecordValidationQuery::trustedRecords(
+            $search->query(),
+            $this,
+            $this->getTrustedDays($record_type),
+            $this->validatorEmployees(),
+            CarbonImmutable::now(),
+        )->first();
+    }
+
+    /**
+     * Keep the original keys so the caller can match trusted records to each person.
+     * A null identity has no stored records.
+     *
+     * @param array<int|string, Identity|null> $identities
+     * @param string[] $recordTypes
+     * @param Employee|null $validator
+     * @param array<int|string, array<string, FundRequestRecord>> $proposed
+     * @return array<int|string, array<string, string|null>>
+     */
+    public function trustedRecordValues(
+        array $identities,
+        array $recordTypes,
+        ?Employee $validator = null,
+        array $proposed = [],
+    ): array {
+        $empty = array_fill_keys($recordTypes, null);
+        $values = array_fill_keys(array_keys($identities), $empty);
+
+        if (!$identities || !$recordTypes) {
+            return $values;
+        }
+
+        $addresses = collect($identities)->filter()->pluck('address')->unique()->all();
+        $validators = $this->validatorEmployees();
+        $now = CarbonImmutable::now()->startOfSecond();
         $startDate = $this->fund_config?->record_validity_start_date;
 
-        $search = new RecordSearch(['type' => $record_type], $identity->records());
+        $canValidate = $validator && $validator->organization_id === $this->organization_id &&
+            in_array($validator->identity_address, $validators, true) && (!$startDate || $now->gte($startDate));
 
-        $builder = $search->query()->whereHas('validations', function (Builder $query) use ($daysTrusted, $fund, $startDate) {
-            RecordValidationQuery::whereStillTrustedQuery($query, $daysTrusted, $startDate);
-            RecordValidationQuery::whereTrustedByQuery($query, $fund);
-        });
+        $keys = array_keys($empty);
+        $groups = $addresses ? collect($keys)->groupBy(fn (string $key) => $this->getTrustedDays($key)) : [];
+        $latest = [];
 
-        $validationSubQuery = RecordValidation::where(function (Builder $query) use ($daysTrusted, $fund, $startDate) {
-            $query->whereColumn('records.id', '=', 'record_validations.record_id');
-            RecordValidationQuery::whereStillTrustedQuery($query, $daysTrusted, $startDate);
-            RecordValidationQuery::whereTrustedByQuery($query, $fund);
-        });
+        foreach ($groups as $days => $group) {
+            $records = Record::query()
+                ->join('record_types', 'record_types.id', '=', 'records.record_type_id')
+                ->whereIn('records.identity_address', $addresses)
+                ->whereIn('record_types.key', $group)
+                ->select([
+                    'records.id', 'records.identity_address', 'records.value', 'records.deleted_at',
+                    'record_types.key as record_key',
+                ]);
 
-        $builder->addSelect([
-            'validated_at_validation' => (clone $validationSubQuery)->select('created_at'),
-            'validated_at_prevalidation' => (clone $validationSubQuery)->select([
-                'validated_at_prevalidation' => Prevalidation::whereColumn([
-                    'prevalidations.id' => 'record_validations.prevalidation_id',
-                ])->select('prevalidations.validated_at'),
-            ]),
-        ]);
+            $query = RecordValidationQuery::trustedRecords($records, $this, $days, $validators, $now);
 
-        $builder = Record::fromSub($builder->getQuery(), 'records')->select([
-            '*',
-            DB::raw('IF(`validated_at_prevalidation`, `validated_at_prevalidation`, `validated_at_validation`) as `validated_at`'),
-        ])->orderByDesc('validated_at')->orderByDesc('id');
+            foreach ($query->toBase()->cursor() as $record) {
+                $latest[$record->identity_address][$record->record_key] ??= $record;
+            }
+        }
 
-        return $builder->first();
+        $timestamp = $now->toDateTimeString();
+
+        foreach ($identities as $person => $identity) {
+            foreach ($keys as $key) {
+                $record = $latest[$identity?->address][$key] ?? null;
+                $answer = $proposed[$person][$key]->value ?? null;
+
+                // If the timestamps match, the new record takes precedence because it has a higher ID.
+                $useAnswer = $canValidate && filled($answer) && (!$record || $record->validated_at <= $timestamp);
+                $values[$person][$key] = $useAnswer ? $answer : $record?->value;
+            }
+        }
+
+        return $values;
     }
 
     /**
@@ -1247,11 +1329,65 @@ class Fund extends Model
     {
         $referenceDate ??= $this->effectiveReferenceDate();
 
-        $budgetAmount = $this->matchingBudgetFormulas($values, $referenceDate)->sum(
-            fn (FundFormula $formula) => $formula->calculateAmount($values),
+        return $this->amountForMatches(
+            $values,
+            $this->matchingBudgetFormulas($values, $referenceDate),
+            $this->matchingProductFormulas($values, $referenceDate),
         );
+    }
 
-        return $budgetAmount + $this->matchingProductFormulas($values, $referenceDate)->sum('price');
+    /**
+     * @param array<string, mixed> $values
+     * @param CarbonImmutable $referenceDate
+     * @throws ValidationException
+     * @return FundVoucherCalculation
+     */
+    public function calculateHouseholdVouchers(array $values, CarbonImmutable $referenceDate): FundVoucherCalculation
+    {
+        $budget = $this->matchingBudgetFormulas($values, $referenceDate);
+        $products = $this->matchingProductFormulas($values, $referenceDate);
+
+        FundFormulaProduct::validateQuantities($products, $values);
+
+        $multipleVouchers = [];
+        $separateAmount = 0;
+
+        foreach ($budget->where('type', FundFormula::TYPE_MULTIPLY_VOUCHERS) as $formula) {
+            $quantity = $formula->multipleVoucherCount($values);
+            $separateAmount += $formula->amount * $quantity;
+
+            $multipleVouchers[] = [
+                'amount' => $formula->amount,
+                'quantity' => $quantity,
+            ];
+        }
+
+        $amount = $budget->isEmpty() ? null : $this->amountForMatches($values, $budget, $products);
+
+        if ($amount === 0.0 && $separateAmount > 0) {
+            $amount = null;
+        }
+
+        $productVouchers = [];
+
+        foreach ($products as $formula) {
+            $productVouchers[] = [
+                'product_id' => $formula->product_id,
+                'amount' => (float) $formula->price ?: (float) $formula->product->price,
+                'quantity' => $formula->quantityForValues($values),
+                'expire_at' => $formula->voucherExpireAt($this->end_date, null)->toImmutable(),
+            ];
+        }
+
+        return new FundVoucherCalculation(
+            fundId: $this->id,
+            hasBudgetFormulas: $budget->isNotEmpty(),
+            amount: $amount,
+            limitMultiplier: $this->limitMultiplierForValues($this->fund_limit_multipliers, $values),
+            expireAt: $this->end_date->toImmutable(),
+            multipleVouchers: $multipleVouchers,
+            products: $productVouchers,
+        );
     }
 
     /**
@@ -1277,8 +1413,11 @@ class Fund extends Model
     {
         $referenceDate ??= $this->effectiveReferenceDate();
 
-        return $this->fund_formula_products->filter(fn (FundFormulaProduct $formula) =>
-            $formula->matchesConditions($values, $referenceDate))->values();
+        return $this->fund_formula_products
+            ->filter(function (FundFormulaProduct $formula) use ($values, $referenceDate) {
+                return $formula->matchesConditions($values, $referenceDate);
+            })
+            ->values();
     }
 
     /**
@@ -1391,16 +1530,12 @@ class Fund extends Model
             return 1;
         }
 
-        return $multipliers->map(function (FundLimitMultiplier $multiplier) use ($identity, $records) {
-            if ($records) {
-                $value = (int) ($records[$multiplier->record_type_key] ?: 1);
-            } else {
-                $record = $this->getTrustedRecordOfType($identity, $multiplier->record_type_key);
-                $value = (int) ($record ? $record->value : 1);
-            }
+        // Treat a zero multiplier as one to match the existing precheck calculation.
+        $values = $records
+            ? array_map(static fn ($value) => $value ?: 1, $records)
+            : $this->getTrustedRecordOfTypes($identity, $multipliers->pluck('record_type_key')->all());
 
-            return $value * $multiplier->multiplier;
-        })->sum();
+        return $this->limitMultiplierForValues($multipliers, $values);
     }
 
     /**
@@ -1578,11 +1713,14 @@ class Fund extends Model
             $referenceDate ??= $this->effectiveReferenceDate();
             $values = $this->formulaTrustedRecordValues($identity);
 
-            if ($this->matchingBudgetFormulas($values, $referenceDate)->isEmpty()) {
+            $budget = $this->matchingBudgetFormulas($values, $referenceDate);
+
+            if ($budget->isEmpty()) {
                 return null;
             }
 
-            $amount = (string) $this->amountForRecordValues($values, $referenceDate);
+            $products = $this->matchingProductFormulas($values, $referenceDate);
+            $amount = (string) $this->amountForMatches($values, $budget, $products);
         }
 
         $amount = $presetModel ? $presetModel->amount : $amount;
@@ -1598,23 +1736,79 @@ class Fund extends Model
             return null;
         }
 
-        $voucher = Voucher::createWithAddresses([
-            'number' => Voucher::makeUniqueNumber(),
-            'identity_id' => $identity?->id,
+        $voucher = Voucher::createWithAddresses($this->voucherAttributes($identity, [
             'amount' => $amount,
             'expire_at' => $expireAt ?: $this->end_date,
-            'fund_id' => $this->id,
-            'returnable' => false,
             'limit_multiplier' => $limitMultiplier ?: $this->multiplierForIdentity($identity),
             'fund_amount_preset_id' => $presetModel?->id,
             ...$voucherFields,
-        ]);
+        ]));
 
         if ($dispatchCreated) {
             $voucher->dispatchCreated();
         }
 
         return $voucher;
+    }
+
+    /**
+     * Issue the calculated vouchers for one household member within the approval transaction.
+     *
+     * @param Identity $identity
+     * @param FundVoucherCalculation $calculation
+     * @param FundRequestMember $member
+     * @param Employee $employee
+     * @param int|null $fundRequestId
+     * @throws Throwable
+     * @return void
+     */
+    public function makeHouseholdVouchers(
+        Identity $identity,
+        FundVoucherCalculation $calculation,
+        FundRequestMember $member,
+        Employee $employee,
+        ?int $fundRequestId,
+    ): void {
+        if (!$identity->exists || $calculation->fundId !== $this->id) {
+            throw new LogicException('Voucher issuance requires a saved identity and a calculation for this fund.');
+        }
+
+        $budgets = $calculation->multipleVouchers;
+
+        if ($calculation->amount !== null) {
+            array_unshift($budgets, [
+                'amount' => (string) $calculation->amount,
+                'quantity' => 1,
+                'limit_multiplier' => $calculation->limitMultiplier,
+            ]);
+        }
+
+        foreach ($budgets as $budget) {
+            for ($i = 0; $i < $budget['quantity']; $i++) {
+                $attributes = $this->voucherAttributes($identity, [
+                    'amount' => $budget['amount'],
+                    'expire_at' => $calculation->expireAt,
+                    'limit_multiplier' => $budget['limit_multiplier'] ?? 1,
+                    'fund_request_id' => $fundRequestId,
+                ]);
+
+                Voucher::createWithAddressesInTransaction($attributes, $member, $employee)->dispatchCreated();
+            }
+        }
+
+        foreach ($calculation->products as $product) {
+            for ($i = 0; $i < $product['quantity']; $i++) {
+                $attributes = $this->voucherAttributes($identity, [
+                    'amount' => $product['amount'],
+                    'expire_at' => $product['expire_at'],
+                    'product_id' => $product['product_id'],
+                    'fund_request_id' => $fundRequestId,
+                ]);
+
+                Voucher::createWithAddressesInTransaction($attributes, $member, $employee)
+                    ->dispatchCreated(notifyRequesterReserved: false, notifyProviderReserved: false);
+            }
+        }
     }
 
     /**
@@ -1678,9 +1872,7 @@ class Fund extends Model
         $values = $this->formulaTrustedRecordValues($identity);
 
         foreach ($this->matchingProductFormulas($values, $referenceDate) as $formulaProduct) {
-            $productExpireDate = $formulaProduct->product->expire_at;
-            $voucherExpireAt = $productExpireDate && $fundEndDate->gt($productExpireDate) ? $productExpireDate : $fundEndDate;
-            $voucherExpireAt = $expireAt && $voucherExpireAt->gt($expireAt) ? $expireAt : $voucherExpireAt;
+            $voucherExpireAt = $formulaProduct->voucherExpireAt($fundEndDate, $expireAt);
             $multiplier = $formulaProduct->getIdentityMultiplier($identity, $values);
 
             $vouchers = array_merge(
@@ -1723,16 +1915,12 @@ class Fund extends Model
         float $price = null,
         bool $dispatchCreated = true,
     ): Voucher {
-        $voucher = Voucher::createWithAddresses([
-            'number' => Voucher::makeUniqueNumber(),
+        $voucher = Voucher::createWithAddresses($this->voucherAttributes($identity, [
             'amount' => $price ?: Product::findOrFail($productId)->price,
-            'fund_id' => $this->id,
             'expire_at' => $expireAt ?: $this->end_date,
             'product_id' => $productId,
-            'returnable' => false,
-            'identity_id' => $identity?->id,
             ...$voucherFields,
-        ]);
+        ]));
 
         if ($dispatchCreated) {
             $voucher->dispatchCreated(notifyRequesterReserved: false);
@@ -1810,6 +1998,8 @@ class Fund extends Model
      * @param array $records
      * @param string|null $contactInformation
      * @param array|null $iConnectPrefills
+     * @param bool $isHousehold
+     * @throws RuntimeException
      * @return FundRequest
      */
     public function makeFundRequest(
@@ -1817,9 +2007,10 @@ class Fund extends Model
         array $records,
         ?string $contactInformation = null,
         ?array $iConnectPrefills = null,
+        bool $isHousehold = false,
     ): FundRequest {
         /** @var FundRequest $fundRequest */
-        $fundRequest = $this->fund_requests()->create([
+        $fundRequest = $this->fund_requests()->make([
             'identity_id' => $identity->id,
             'expire_at' => $this->end_date,
             ...($this->fund_config->contact_info_enabled ? [
@@ -1827,25 +2018,46 @@ class Fund extends Model
             ] : []),
         ]);
 
-        foreach ($records as $record) {
-            /** @var FundCriterion $criteria */
-            $criteria = $this->criteria()->find($record['fund_criterion_id'] ?? null);
-            $value = Arr::get($record, 'value');
+        $fundRequest->is_household = $isHousehold;
 
-            if ($criteria->optional && ($value === '' || $value === null)) {
+        if (!$fundRequest->save()) {
+            throw new RuntimeException('Could not save the fund request.');
+        }
+
+        $criteria = $this->criteria->keyBy('id');
+
+        foreach ($records as $record) {
+            $criterion = $criteria->get((int) $record['fund_criterion_id']);
+            $value = $record['value'] ?? ($isHousehold ? '' : null);
+
+            if (!$isHousehold && $criterion->optional && ($value === '' || $value === null)) {
                 continue;
             }
 
             /** @var FundRequestRecord $requestRecord */
             $requestRecord = $fundRequest->records()->create([
-                ...$record,
-                'record_type_key' => $criteria->record_type_key,
-                'source' => $criteria->fill_type === $criteria::FILL_TYPE_PREFILL
+                'fund_criterion_id' => $criterion->id,
+                'value' => $value,
+                'record_type_key' => $criterion->record_type_key,
+                'source' => $criterion->fill_type === $criterion::FILL_TYPE_PREFILL
                     ? FundRequestRecord::SOURCE_BRP
                     : FundRequestRecord::SOURCE_FORM,
             ]);
 
-            $requestRecord->appendFilesByUid($record['files'] ?? []);
+            if (!$requestRecord->exists) {
+                throw new RuntimeException('Could not save the fund request answer.');
+            }
+
+            if ($files = $record['files'] ?? []) {
+                $requestRecord->appendFilesByUid($files);
+
+                if (
+                    $isHousehold &&
+                    $requestRecord->files()->whereIn('uid', $files)->count() !== count($files)
+                ) {
+                    throw new RuntimeException('Could not attach all files to the fund request answer.');
+                }
+            }
         }
 
         if ($iConnectPrefills) {
@@ -1886,26 +2098,31 @@ class Fund extends Model
     }
 
     /**
-     * Update criteria for existing fund.
      * @param array $criteria
-     * @param bool $textsOnly
+     * @throws Throwable
      * @return $this
      */
-    public function syncCriteria(array $criteria, bool $textsOnly = false): self
+    public function syncCriteria(array $criteria): self
     {
-        // remove criteria not listed in the array
-        if ($this->criteriaIsEditable() && !$textsOnly) {
-            $this->criteria()->whereNotIn('id', array_filter(
-                Arr::pluck($criteria, 'id'),
-                fn ($id) => !empty($id)
-            ))->delete();
-        }
+        $this->loadMissing('fund_config');
 
-        foreach ($criteria as $criterion) {
-            $this->syncCriterion($criterion, $textsOnly);
-        }
+        return DB::transaction(function () use ($criteria): self {
+            HouseholdFormDefinition::prepareCriteriaUpdate($this, $criteria);
 
-        return $this;
+            if ($this->criteriaIsEditable()) {
+                $this->criteria()->whereNotIn('id', array_filter(Arr::pluck($criteria, 'id')))->delete();
+            }
+
+            foreach ($criteria as $criterion) {
+                $this->syncCriterion($criterion);
+            }
+
+            if ($this->usesHouseholdForm()) {
+                HouseholdFormDefinition::forFund($this->unsetRelation('criteria'));
+            }
+
+            return $this;
+        });
     }
 
     /**
@@ -1920,15 +2137,9 @@ class Fund extends Model
         ?CarbonImmutable $referenceDate = null,
     ): bool {
         $referenceDate ??= $this->effectiveReferenceDate();
-        $record_type = $criterion->record_type;
-        $value = $this->getTrustedRecordOfType($identity, $record_type->key)?->value;
+        $values = $this->getTrustedRecordOfTypes($identity, $criterion->recordKeys());
 
-        $records = $criterion->fund_criterion_rules->pluck('record_type_key')->unique()->toArray();
-        $recordsValues = $this->getTrustedRecordOfTypes($identity, $records);
-
-        return
-            $criterion->isExcludedByRules($recordsValues, referenceDate: $referenceDate) ||
-            BaseFundRequestRule::validateRecordValue($criterion, $value, referenceDate: $referenceDate)->passes();
+        return $criterion->isSatisfiedBy($values, $referenceDate);
     }
 
     /**
@@ -2171,15 +2382,21 @@ class Fund extends Model
      */
     public function identityHasActiveVoucher(Identity $identity): bool
     {
-        $builder = VoucherQuery::whereNotExpired($this->vouchers()->getQuery())->where([
-            'identity_id' => $identity->id,
-        ]);
+        return $this->unexpiredVouchersQuery()->where('identity_id', $identity->id)->exists();
+    }
+
+    /**
+     * @return Builder<Voucher>
+     */
+    public function unexpiredVouchersQuery(): Builder
+    {
+        $builder = VoucherQuery::whereNotExpired($this->vouchers()->getQuery());
 
         if (DB::transactionLevel() > 0) {
             $builder->lockForUpdate();
         }
 
-        return $builder->exists();
+        return $builder;
     }
 
     /**
@@ -2190,6 +2407,11 @@ class Fund extends Model
     public function checkBackofficeIfAvailable(
         Identity $identity,
     ): EligibilityResponse|ResidencyResponse|PartnerBsnResponse|null {
+        // Skip the backoffice check because it could issue a voucher before household approval.
+        if ($this->blocksOrdinaryApplication()) {
+            return null;
+        }
+
         return $identity->transactionWithFundAwardLock(function (
             Identity $identity,
         ): EligibilityResponse|ResidencyResponse|PartnerBsnResponse|null {
@@ -2528,15 +2750,12 @@ class Fund extends Model
             ] : null;
         }, $data, array_keys($data))));
 
-        $validator = Validator::make(
-            [
-                ...compact('records'),
-                'criteria_groups' => $this->criteria_groups->pluck('id', 'id')->toArray(),
-            ],
-            (new StoreFundRequestRequest())->recordsRule($this, $records, true, $referenceDate)
-        );
+        $rules = new FundRequestRecordRules($this, $records, $referenceDate);
 
-        return $validator->passes();
+        return Validator::make([
+            'records' => $records,
+            'criteria_groups' => $this->criteria_groups->pluck('id', 'id')->all(),
+        ], $rules->forStandalone())->passes();
     }
 
     /**
@@ -2572,17 +2791,15 @@ class Fund extends Model
             return 0;
         }
 
-        $value = $values[$formula->record_type_key] ?? null;
-
-        return is_numeric($value) ? min(max(intval($value), 0), FundFormula::MULTIPLY_VOUCHERS_MAX) : 0;
+        return $formula->multipleVoucherCount($values);
     }
 
     /**
      * Update existing or create new fund criterion.
+     *
      * @param array $criterion
-     * @param bool $textsOnly
      */
-    protected function syncCriterion(array $criterion, bool $textsOnly = false): void
+    protected function syncCriterion(array $criterion): void
     {
         $fundCriterion = $this->criteria()->find($criterion['id'] ?? null);
 
@@ -2610,10 +2827,8 @@ class Fund extends Model
         }
 
         if ($fundCriterion) {
-            $fundCriterion->update($textsOnly ? Arr::only($data_criterion, [
-                'title', 'description', 'extra_description',
-            ]) : $data_criterion);
-        } elseif (!$textsOnly) {
+            $fundCriterion->update($data_criterion);
+        } else {
             $this->criteria()->create($data_criterion);
         }
     }
@@ -2629,6 +2844,51 @@ class Fund extends Model
             'backoffice_error' => 1,
             'backoffice_error_key' => $error_key,
             'backoffice_fallback' => $fallback ? 1 : 0,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @param Collection<int, FundFormula> $budget
+     * @param Collection<int, FundFormulaProduct> $products
+     * @return float
+     */
+    private function amountForMatches(array $values, Collection $budget, Collection $products): float
+    {
+        $budgetAmount = $budget->sum(fn (FundFormula $formula) => $formula->calculateAmount($values));
+
+        return $budgetAmount + $products->sum('price');
+    }
+
+    /**
+     * @param Collection<int, FundLimitMultiplier> $multipliers
+     * @param array<string, mixed> $values
+     * @return int
+     */
+    private function limitMultiplierForValues(Collection $multipliers, array $values): int
+    {
+        if ($multipliers->isEmpty()) {
+            return 1;
+        }
+
+        return $multipliers->sum(function (FundLimitMultiplier $multiplier) use ($values) {
+            return (int) ($values[$multiplier->record_type_key] ?? 1) * $multiplier->multiplier;
+        });
+    }
+
+    /**
+     * @param Identity|null $identity
+     * @param array $fields
+     * @return array
+     */
+    private function voucherAttributes(?Identity $identity, array $fields): array
+    {
+        return [
+            'number' => Voucher::makeUniqueNumber(),
+            'identity_id' => $identity?->id,
+            'fund_id' => $this->id,
+            'returnable' => false,
+            ...$fields,
         ];
     }
 

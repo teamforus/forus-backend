@@ -4,10 +4,11 @@ namespace App\Events\FundRequestRecords;
 
 use App\Models\Employee;
 use App\Models\FundRequestRecord;
+use Illuminate\Support\Facades\Crypt;
 
 class FundRequestRecordUpdated extends BaseFundRequestRecordEvent
 {
-    protected string $previousValue;
+    private readonly array $changes;
 
     /**
      * @param FundRequestRecord $fundRequestRecord
@@ -17,19 +18,27 @@ class FundRequestRecordUpdated extends BaseFundRequestRecordEvent
      */
     public function __construct(
         FundRequestRecord $fundRequestRecord,
-        Employee $employee = null,
+        ?Employee $employee = null,
         ?Employee $supervisorEmployee = null,
-        string $previousValue = null,
+        ?string $previousValue = null,
     ) {
         parent::__construct($fundRequestRecord, $employee, $supervisorEmployee);
-        $this->previousValue = (string) $previousValue;
+
+        $this->changes = $fundRequestRecord->isBsn() ? [
+            'fund_request_record_encrypted_change' => Crypt::encrypt([
+                'old_value' => (string) $previousValue,
+                'new_value' => $fundRequestRecord->value,
+            ]),
+        ] : [
+            'fund_request_record_previous_value' => (string) $previousValue,
+        ];
     }
 
     /**
-     * @return string
+     * @return array
      */
-    public function getPreviousValue(): string
+    public function getChanges(): array
     {
-        return $this->previousValue;
+        return $this->changes;
     }
 }

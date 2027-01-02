@@ -15,7 +15,6 @@ use App\Rules\FundCriteria\FundCriteriaOperatorRule;
 use App\Rules\FundCriteria\FundCriteriaValueRule;
 use App\Rules\MediaUidRule;
 use App\Traits\ValidatesFaq;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Validation\Rule;
 
@@ -45,62 +44,6 @@ abstract class BaseFundRequest extends BaseFormRequest
         return [
             'external_page_url.required_if' => 'Het external URL veld is verplicht',
         ];
-    }
-
-    /**
-     * @return void
-     */
-    protected function prepareForValidation(): void
-    {
-        $fund = $this->route('fund');
-        $criteria = $this->input('criteria');
-
-        if (!$fund instanceof Fund || !is_array($criteria) || !$criteria) {
-            return;
-        }
-
-        $ids = array_filter(Arr::pluck($criteria, 'id'), 'is_numeric');
-
-        if (!$ids) {
-            return;
-        }
-
-        $existing = $fund->criteria()
-            ->whereKey($ids)
-            ->whereRelation('record_type', 'type', RecordType::TYPE_DATE)
-            ->get()
-            ->keyBy('id');
-
-        foreach ($criteria as $index => $row) {
-            $criterion = is_numeric($row['id'] ?? null) ? $existing->get($row['id']) : null;
-
-            if (!$criterion) {
-                continue;
-            }
-
-            if (!Arr::hasAny($row, [
-                'record_type_key', 'operator', 'value', 'min', 'max', 'compare_as_completed_years',
-            ])) {
-                $row += $criterion->only([
-                    'record_type_key', 'operator', 'value',
-                ]);
-            }
-
-            if (($row['record_type_key'] ?? null) !== $criterion->record_type_key) {
-                $criteria[$index] += ['compare_as_completed_years' => false, 'min' => null, 'max' => null];
-                continue;
-            }
-
-            $row += ['compare_as_completed_years' => $criterion->compare_as_completed_years];
-
-            if ((bool) $row['compare_as_completed_years'] === $criterion->compare_as_completed_years) {
-                $row += $criterion->only(['min', 'max']);
-            }
-
-            $criteria[$index] = $row;
-        }
-
-        $this->merge(compact('criteria'));
     }
 
     /**
@@ -226,10 +169,6 @@ abstract class BaseFundRequest extends BaseFormRequest
      */
     protected function criteriaRule(array $criteriaIds = []): array
     {
-        if (!Config::get('forus.features.dashboard.organizations.funds.criteria')) {
-            return [];
-        }
-
         $organization = $this->organization;
         $keys = array_filter($this->input('criteria.*.record_type_key', []), 'is_string');
         $dateKeys = $keys ? RecordType::whereIn('key', $keys)

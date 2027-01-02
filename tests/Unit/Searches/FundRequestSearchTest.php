@@ -44,7 +44,7 @@ class FundRequestSearchTest extends SearchTestCase
         $bsnPart1 = '11111';
         $bsnPart2 = '22222';
 
-        $organization = $this->makeTestOrganization($this->makeIdentity());
+        $organization = $this->makeTestOrganization($this->makeIdentity(), ['bsn_enabled' => true]);
         $employee = $organization->employees()->first();
 
         $fund1 = $this->makeTestFund($organization, ['name' => "$fundNamePart1 fund name"]);

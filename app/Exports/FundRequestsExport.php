@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Exports\Base\BaseExport;
 use App\Models\FundRequest;
 use App\Models\FundRequestRecord;
+use App\Models\RecordType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -12,11 +13,10 @@ use Illuminate\Support\Collection;
 
 class FundRequestsExport extends BaseExport
 {
-    protected static string $transKey = 'fund_requests';
-    protected Collection $recordKeyList;
-
     protected const string DYNAMIC_FIELD_RECORDS = 'records';
     protected const array DYNAMIC_FIELDS_KEYS = [self::DYNAMIC_FIELD_RECORDS];
+    protected static string $transKey = 'fund_requests';
+    protected Collection $recordKeyList;
 
     /**
      * @var array|string[]
@@ -46,14 +46,21 @@ class FundRequestsExport extends BaseExport
     /**
      * @param Builder|Relation|FundRequest $builder
      * @param array $fields
+     * @param int|null $bsnViewerId
+     * @param bool $allowAllBsnRecords
      */
-    public function __construct(Builder|Relation|FundRequest $builder, array $fields)
-    {
+    public function __construct(
+        Builder|Relation|FundRequest $builder,
+        array $fields,
+        private readonly ?int $bsnViewerId = null,
+        private readonly bool $allowAllBsnRecords = false,
+    ) {
         $this->recordKeyList = in_array(static::DYNAMIC_FIELD_RECORDS, $fields, true)
             ? FundRequestRecord::query()
                 ->whereIn('fund_request_id', (clone $builder)->select('id'))
                 ->pluck('record_type_key')
                 ->unique()
+                ->reject(fn (string $key) => !$this->canViewBsnRecords() && RecordType::isBsnKey($key))
                 ->values()
             : collect();
 
@@ -67,7 +74,7 @@ class FundRequestsExport extends BaseExport
     protected function getRow(Model|FundRequest $model): array
     {
         return [
-            'bsn' => $model->identity?->record_bsn?->value ?: '-',
+            'bsn' => $this->canViewBsnRecords() ? ($model->identity?->record_bsn?->value ?: '-') : '-',
             'fund_name' => $model->fund->name,
             'status' => trans("export.fund_requests.state-values.$model->state"),
             'validator' => $model->employee?->identity?->email ?: '-',
@@ -84,7 +91,7 @@ class FundRequestsExport extends BaseExport
      */
     protected static function getRecords(Collection|array $records): array
     {
-        return array_map(fn (FundRequestRecord|null $record = null) => $record?->value ?: '-', $records);
+        return array_map(fn (?FundRequestRecord $record) => filled($record?->value) ? $record->value : '-', $records);
     }
 
     /**
@@ -114,14 +121,24 @@ class FundRequestsExport extends BaseExport
             return [];
         }
 
-        $records = $this->recordKeyList->mapWithKeys(fn (string $key) => [
-            $key => $model->records->firstWhere('record_type_key', $key),
-        ])->all();
-
-        $records = static::getRecords($records);
+        $visible = $this->canViewBsnRecords($model) ? $model->records : $model->records->reject->isBsn();
+        $records = static::getRecords($visible->unique('record_type_key')->keyBy('record_type_key')->all());
 
         return $this->recordKeyList->mapWithKeys(fn (string $key) => [
-            static::makeDynamicColumnKey($key, 'fund_request_record') => $records[$key] ?? null,
+            static::makeDynamicColumnKey($key, 'fund_request_record') => $records[$key] ?? '-',
         ])->all();
+    }
+
+    /**
+     * @param FundRequest|null $request
+     * @return bool
+     */
+    private function canViewBsnRecords(?FundRequest $request = null): bool
+    {
+        if ($this->allowAllBsnRecords) {
+            return true;
+        }
+
+        return $this->bsnViewerId && (!$request || $request->isAssignedOrAssignableTo($this->bsnViewerId));
     }
 }

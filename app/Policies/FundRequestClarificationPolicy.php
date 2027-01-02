@@ -10,6 +10,7 @@ use App\Models\Organization;
 use App\Models\Permission;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Support\Facades\Gate;
 
 class FundRequestClarificationPolicy
 {
@@ -40,6 +41,10 @@ class FundRequestClarificationPolicy
         // only fund requester is allowed to see records
         if ($fundRequest->identity_id !== $identity->id) {
             return $this->deny('fund_requests.not_requester');
+        }
+
+        if ($requestClarification->fund_request_record->isBsn()) {
+            return false;
         }
 
         if ($requestClarification->state !== $requestClarification::STATE_PENDING) {
@@ -82,15 +87,9 @@ class FundRequestClarificationPolicy
         FundRequest $request,
         Organization $organization
     ): Response|bool {
-        if (!$this->checkIntegrityValidator($organization, $request, $requestClarification)) {
-            return $this->deny('fund_requests.invalid_endpoint');
-        }
-
-        if (!$organization->identityCan($identity, Permission::VALIDATE_RECORDS)) {
-            return $this->deny('fund_requests.invalid_validator');
-        }
-
-        return true;
+        return Gate::forUser($identity)->inspect('viewAsValidator', [
+            $requestClarification->fund_request_record, $request, $organization,
+        ]);
     }
 
     /**
@@ -125,7 +124,8 @@ class FundRequestClarificationPolicy
             return $access;
         }
 
-        return $requestClarification->state === $requestClarification::STATE_PENDING;
+        return !$requestClarification->fund_request_record->isBsn() &&
+            $requestClarification->state === $requestClarification::STATE_PENDING;
     }
 
     /**
@@ -170,6 +170,10 @@ class FundRequestClarificationPolicy
 
         if ($access !== true) {
             return $access;
+        }
+
+        if ($record->isBsn()) {
+            return false;
         }
 
         $hasPendingClarification = $record

@@ -92,11 +92,9 @@ class FundRequestResource extends BaseJsonResource
      */
     public function getRecordsDetails(FundRequest $fundRequest): array
     {
-        $bsnFields = ['bsn', 'partner_bsn'];
+        $records = $fundRequest->records->filter(fn (FundRequestRecord $record) => $record->isVisibleToRequester());
 
-        return $fundRequest->records->filter(function (FundRequestRecord $record) use ($bsnFields) {
-            return !in_array($record->record_type_key, $bsnFields, true);
-        })->map(function (FundRequestRecord $record) {
+        return $records->values()->map(function (FundRequestRecord $record) {
             return array_merge($record->only([
                 'id', 'state', 'record_type_key', 'fund_request_id', 'value',
             ]), [

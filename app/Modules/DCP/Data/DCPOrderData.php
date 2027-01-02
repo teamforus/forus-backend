@@ -5,7 +5,6 @@ namespace App\Modules\DCP\Data;
 use App\Modules\DCP\Models\DCPOrder;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use JsonException;
@@ -14,6 +13,9 @@ readonly class DCPOrderData
 {
     public const string LABEL = 'Gelrepas';
     public const string ROW_KEY = 'OrderRow_001';
+    public const int FIELD_MAX = 200;
+    public const int ADDRESS_MAX = 400;
+    public const int POSTCODE_MAX = 20;
 
     /**
      * @param DCPDeliveryAddress $deliveryAddress
@@ -82,14 +84,7 @@ readonly class DCPOrderData
     public function normalizedForDraft(): self
     {
         return new self(
-            new DCPDeliveryAddress(
-                trim($this->deliveryAddress->firstName),
-                trim($this->deliveryAddress->lastName),
-                trim($this->deliveryAddress->address1),
-                Str::upper(str_replace(' ', '', trim($this->deliveryAddress->postalCode))),
-                Str::upper(trim($this->deliveryAddress->city)),
-                country: $this->deliveryAddress->country,
-            ),
+            $this->deliveryAddress->normalizedForDraft(),
             new GelrepasCardData(
                 trim($this->card->printLabel),
                 trim($this->card->firstName),
@@ -172,11 +167,11 @@ readonly class DCPOrderData
     {
         Validator::make($payload, [
             'label' => ['required', Rule::in([self::LABEL])],
-            'deliveryAddress.firstname' => ['required', 'string', 'max:200'],
-            'deliveryAddress.lastname' => ['required', 'string', 'max:200'],
-            'deliveryAddress.address1' => ['required', 'string', 'max:400'],
-            'deliveryAddress.zipcode' => ['required', 'string', 'max:20'],
-            'deliveryAddress.city' => ['required', 'string', 'max:200'],
+            'deliveryAddress.firstname' => ['required', 'string', 'max:' . self::FIELD_MAX],
+            'deliveryAddress.lastname' => ['required', 'string', 'max:' . self::FIELD_MAX],
+            'deliveryAddress.address1' => ['required', 'string', 'max:' . self::ADDRESS_MAX],
+            'deliveryAddress.zipcode' => ['required', 'string', 'max:' . self::POSTCODE_MAX],
+            'deliveryAddress.city' => ['required', 'string', 'max:' . self::FIELD_MAX],
             'deliveryAddress.country' => ['required', Rule::in([DCPDeliveryAddress::COUNTRY])],
             'orderRows' => ['required', 'array', 'list', 'size:1'],
             'orderRows.0' => ['required', 'array:key,item,tagIds'],
@@ -189,10 +184,10 @@ readonly class DCPOrderData
             ])],
             'orderRows.0.tagIds.0.key' => ['required', 'string'],
             'orderRows.0.tagIds.0.printedCardType' => ['sometimes', 'string', 'max:200'],
-            'orderRows.0.tagIds.0.printedFirstName' => ['required', 'string', 'max:200'],
-            'orderRows.0.tagIds.0.printedLastName' => ['required', 'string', 'max:200'],
+            'orderRows.0.tagIds.0.printedFirstName' => ['required', 'string', 'max:' . self::FIELD_MAX],
+            'orderRows.0.tagIds.0.printedLastName' => ['required', 'string', 'max:' . self::FIELD_MAX],
             'orderRows.0.tagIds.0.printedDateOfBirth' => ['required', 'date_format:d-m-Y'],
-            'orderRows.0.tagIds.0.printedCityCode' => ['required', 'string', 'max:200'],
+            'orderRows.0.tagIds.0.printedCityCode' => ['required', 'string', 'max:' . self::FIELD_MAX],
             'orderRows.0.tagIds.0.printedCardNumber' => ['required', 'string', 'max:20'],
             'orderRows.0.tagIds.0.printedQrCode' => ['required', 'string', 'json'],
         ])->validate();

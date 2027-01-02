@@ -3,9 +3,13 @@
 namespace App\Models;
 
 use App\Models\Traits\HasFormulaConditions;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 /**
  * App\Models\FundFormulaProduct.
@@ -86,12 +90,57 @@ class FundFormulaProduct extends Model
      */
     public function getIdentityMultiplier(?Identity $identity, array $values): int
     {
-        if (!$identity?->exists() || is_null($this->record_type_key_multiplier)) {
+        return $identity?->exists() ? $this->quantityForValues($values) : 1;
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return int
+     */
+    public function quantityForValues(array $values): int
+    {
+        if ($this->record_type_key_multiplier === null) {
             return 1;
         }
 
         $value = $values[$this->record_type_key_multiplier] ?? null;
 
         return is_numeric($value) ? intval($value) : 0;
+    }
+
+    /**
+     * @param Collection<int, FundFormulaProduct> $formulas Matching product formulas only.
+     * @param array<string, mixed> $values
+     * @throws ValidationException
+     * @return void
+     */
+    public static function validateQuantities(Collection $formulas, array $values): void
+    {
+        $rules = [];
+
+        foreach ($formulas as $formula) {
+            $key = $formula->record_type_key_multiplier;
+
+            if ($key !== null && filled($values[$key] ?? null)) {
+                $rules[$key] = ['bail', 'required', 'numeric', 'integer', 'between:0,100'];
+            }
+        }
+
+        if ($rules) {
+            Validator::make($values, $rules)->validate();
+        }
+    }
+
+    /**
+     * @param Carbon $fundEndDate
+     * @param Carbon|null $expireAt
+     * @return Carbon
+     */
+    public function voucherExpireAt(Carbon $fundEndDate, ?Carbon $expireAt): Carbon
+    {
+        $productEndDate = $this->product->expire_at;
+        $endDate = $productEndDate && $productEndDate->lt($fundEndDate) ? $productEndDate : $fundEndDate;
+
+        return $expireAt && $expireAt->lt($endDate) ? $expireAt : $endDate;
     }
 }
